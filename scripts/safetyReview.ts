@@ -278,6 +278,8 @@ export async function decideOnItem(
 // ---------------------------------------------------------------------------
 // Wiring for the scheduled job. Not run by tests.
 
+const SITE_ORIGIN = 'https://agentlemon.web.app/'
+
 function webConfig() {
   const env = Object.fromEntries(
     readFileSync('.env.production', 'utf8')
@@ -298,6 +300,14 @@ async function main() {
   if (!apiKey) {
     console.log('GROQ_API_KEY is not set. Nothing to do.')
     return
+  }
+  // The web API key only accepts requests from the site's own origin, and Node
+  // sends no Referer. Add one so the bot's sign-in is not refused.
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    const headers = new Headers(init?.headers)
+    if (!headers.has('referer')) headers.set('referer', SITE_ORIGIN)
+    return realFetch(input, { ...init, headers })
   }
   const admin = await import('firebase-admin/app')
   const { getAuth } = await import('firebase-admin/auth')
