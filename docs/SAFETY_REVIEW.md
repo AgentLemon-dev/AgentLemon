@@ -8,7 +8,7 @@ Applies to skills, agents, councils and public stacks. Everything is free: Fireb
 
 1. The author makes an item public. The privacy check runs as today.
 2. The browser linter (`docs/SAFETY_LINTER.md`) runs. A blocking finding stops the submission and shows the line.
-3. The item is **Under review**. Everyone except admins goes through the review, first come, first served.
+3. The item is **Under review**. Everyone except admins goes through the review, first come, first served. An admin's own items skip the AI and are approved by the bot at the next run.
 4. A scheduled job re-lints it, sends the text to a free model API as quoted data, and gets a fixed JSON verdict: pass, unsure or reject, with reasons.
 5. Pass: approved and published at the next catalog build. Unsure: an admin decides. Reject: the author sees the reasons and what to fix, and can edit and resubmit.
 6. If the model is out of quota or down, the item waits. A failure never approves anything.
