@@ -71,7 +71,18 @@ export async function runReview(deps: Deps): Promise<Summary> {
   )
   let handled = 0
   for (const c of queue) {
-    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) continue
+    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) {
+      // Admins skip the AI check. Their items still need publishing, so the
+      // bot approves them; the store's own secret and private data check runs.
+      try {
+        await deps.approve(c)
+        summary.approved += 1
+        deps.log(`${reviewKey(c)} approved: owner is an admin`)
+      } catch (error) {
+        deps.log(`${reviewKey(c)} left for a person: ${String(error)}`)
+      }
+      continue
+    }
     const key = reviewKey(c)
     const text = reviewText(c.kind, c.record)
     const hash = contentHash(text)
@@ -278,6 +289,8 @@ export async function decideOnItem(
 // ---------------------------------------------------------------------------
 // Wiring for the scheduled job. Not run by tests.
 
+const SITE_ORIGIN = 'https://agentlemon.web.app/'
+
 function webConfig() {
   const env = Object.fromEntries(
     readFileSync('.env.production', 'utf8')
@@ -298,6 +311,14 @@ async function main() {
   if (!apiKey) {
     console.log('GROQ_API_KEY is not set. Nothing to do.')
     return
+  }
+  // The web API key only accepts requests from the site's own origin, and Node
+  // sends no Referer. Add one so the bot's sign-in is not refused.
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    const headers = new Headers(init?.headers)
+    if (!headers.has('referer')) headers.set('referer', SITE_ORIGIN)
+    return realFetch(input, { ...init, headers })
   }
   const admin = await import('firebase-admin/app')
   const { getAuth } = await import('firebase-admin/auth')

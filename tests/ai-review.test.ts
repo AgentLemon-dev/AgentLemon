@@ -194,7 +194,7 @@ function deps(candidates: Candidate[], answers: string[]) {
 const PASS = '{"verdict":"pass","reasons":[]}'
 const UNSURE = '{"verdict":"unsure","reasons":[]}'
 
-test('the queue is first come first served and admins skip it', async () => {
+test('the queue is first come first served; admin items skip the model and are approved', async () => {
   const items = [
     agent('b'),
     agent('a'),
@@ -202,9 +202,9 @@ test('the queue is first come first served and admins skip it', async () => {
   ]
   const { d, calls } = deps(items, [PASS, PASS])
   const summary = await runReview(d)
-  assert.deepEqual(calls.approved, ['a', 'b'])
+  assert.deepEqual(calls.approved.sort(), ['a', 'b', 'boss-item'])
   assert.equal(calls.ask, 2)
-  assert.equal(summary.approved, 2)
+  assert.equal(summary.approved, 3)
 })
 
 test('with no free quota left, items wait and nothing is approved', async () => {
