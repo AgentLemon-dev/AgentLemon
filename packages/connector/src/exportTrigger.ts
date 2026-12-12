@@ -21,18 +21,40 @@ export async function triggerExport(
   env: ExportTriggerEnv,
   fetcher: Fetch = fetch,
 ): Promise<void> {
+  await dispatch(env, 'ci.yml', { scheduled: 'true' }, fetcher)
+}
+
+/**
+ * Safety review cron: the same trigger for the two workflows that screen
+ * public items, which GitHub's own schedule also fires only now and then.
+ * Both take no inputs.
+ */
+export async function triggerReviews(
+  env: ExportTriggerEnv,
+  fetcher: Fetch = fetch,
+): Promise<void> {
+  await dispatch(env, 'safety-review.yml', undefined, fetcher)
+  await dispatch(env, 'safety-watch.yml', undefined, fetcher)
+}
+
+async function dispatch(
+  env: ExportTriggerEnv,
+  workflow: string,
+  inputs: Record<string, string> | undefined,
+  fetcher: Fetch,
+): Promise<void> {
   const token = env.GITHUB_DISPATCH_TOKEN
   if (typeof token !== 'string' || token === '') return
 
   const repo = env.GITHUB_REPO
   if (typeof repo !== 'string' || !REPO_PATTERN.test(repo)) {
-    console.error('Export trigger skipped: GITHUB_REPO is not set correctly')
+    console.error('Trigger skipped: GITHUB_REPO is not set correctly')
     return
   }
 
   try {
     const response = await fetcher(
-      `https://api.github.com/repos/${repo}/actions/workflows/ci.yml/dispatches`,
+      `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`,
       {
         method: 'POST',
         headers: {
@@ -45,14 +67,20 @@ export async function triggerExport(
         // Workers reject 'error'; a test forbids it.
         redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
-        body: JSON.stringify({ ref: 'main', inputs: { scheduled: 'true' } }),
+        body: JSON.stringify(
+          inputs ? { ref: 'main', inputs } : { ref: 'main' },
+        ),
       },
     )
     await response.body?.cancel()
     if (response.status !== 204) {
-      console.error(`Export trigger failed: GitHub returned ${response.status}`)
+      console.error(
+        `Trigger failed for ${workflow}: GitHub returned ${response.status}`,
+      )
     }
   } catch {
-    console.error('Export trigger failed: the request did not complete')
+    console.error(
+      `Trigger failed for ${workflow}: the request did not complete`,
+    )
   }
 }

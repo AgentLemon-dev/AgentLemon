@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
   triggerExport,
+  triggerReviews,
   type ExportTriggerEnv,
 } from '../packages/connector/src/exportTrigger'
 
@@ -85,9 +86,21 @@ test('export trigger logs only the status code when GitHub refuses', async () =>
     const lines = await captureErrors(() => triggerExport(env, fetcher))
     assert.equal(calls.length, 1)
     assert.deepEqual(lines, [
-      `Export trigger failed: GitHub returned ${status}`,
+      `Trigger failed for ci.yml: GitHub returned ${status}`,
     ])
   }
+})
+
+test('review trigger dispatches both safety workflows on main with no inputs', async () => {
+  const { calls, fetcher } = recorder(() => new Response(null, { status: 204 }))
+  const lines = await captureErrors(() => triggerReviews(env, fetcher))
+  assert.deepEqual(lines, [])
+  assert.deepEqual(
+    calls.map((c) => c.url.split('/workflows/')[1]),
+    ['safety-review.yml/dispatches', 'safety-watch.yml/dispatches'],
+  )
+  for (const { init } of calls)
+    assert.deepEqual(JSON.parse(String(init.body)), { ref: 'main' })
 })
 
 test('export trigger never logs the token, even when the request throws', async () => {
@@ -154,19 +167,34 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
     await Promise.all(pending)
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url, URL_OF_CI)
+
+    // The 15 minute cron starts the two safety workflows, not CI.
+    calls.length = 0
+    worker.scheduled(
+      { cron: '4,19,34,49 * * * *' } as ScheduledController,
+      env,
+      ctx,
+    )
+    await Promise.all(pending)
+    assert.deepEqual(
+      calls.map((c) => c.url.split('/workflows/')[1]),
+      ['safety-review.yml/dispatches', 'safety-watch.yml/dispatches'],
+    )
   } finally {
     globalThis.fetch = original
   }
 })
 
-test('wrangler.toml has one cron at minute 17 and no bindings', async () => {
+test('wrangler.toml has the two crons and no bindings', async () => {
   const config = await readFile('packages/connector/wrangler.toml', 'utf8')
   const settings = config
     .split('\n')
     .filter((line) => !line.trim().startsWith('#'))
     .join('\n')
 
-  assert.deepEqual(settings.match(/crons\s*=.*/g), ['crons = ["17 * * * *"]'])
+  assert.deepEqual(settings.match(/crons\s*=.*/g), [
+    'crons = ["17 * * * *", "4,19,34,49 * * * *"]',
+  ])
   assert.match(settings, /^\[triggers\]$/m)
   assert.match(settings, /^GITHUB_REPO = "aarmenia10\/AgentLemon"$/m)
 
