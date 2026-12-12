@@ -110,8 +110,8 @@ test('the bot admin approves, rejects and defers through the real rules and revi
     assert.equal(await status('skills/pdf-forms'), 'approved')
     assert.equal(await status('agents/bad-agent'), 'rejected')
     assert.equal(await status('agents/unsure-agent'), 'pending')
-    assert.equal(await status('agents/boss-agent'), 'pending')
-    assert.equal(summary.approved, 2)
+    assert.equal(await status('agents/boss-agent'), 'approved')
+    assert.equal(summary.approved, 3)
     assert.equal(summary.rejected, 1)
     assert.equal(summary.unsure, 1)
     // Approval went through the real code: the version snapshot exists, and
