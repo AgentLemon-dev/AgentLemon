@@ -302,8 +302,15 @@ async function main() {
   const admin = await import('firebase-admin/app')
   const { getAuth } = await import('firebase-admin/auth')
   const { getFirestore } = await import('firebase-admin/firestore')
+  // Signing a custom token needs the key itself. applicationDefault() would
+  // call the IAM signBlob API, which is disabled in the project.
+  const keyFile = process.env.GOOGLE_APPLICATION_CREDENTIALS
   const adminApp = admin.initializeApp({
-    credential: admin.applicationDefault(),
+    credential: keyFile
+      ? admin.cert(
+          JSON.parse((await import('node:fs')).readFileSync(keyFile, 'utf8')),
+        )
+      : admin.applicationDefault(),
     projectId: process.env.GOOGLE_CLOUD_PROJECT,
   })
   const adminDb = getFirestore(adminApp)
