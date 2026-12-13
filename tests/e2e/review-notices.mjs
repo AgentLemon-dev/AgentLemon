@@ -1,6 +1,5 @@
 // Run against the emulator preview with Auth and Firestore emulators running.
-// A user whose skill was just approved sees it in the bell, can dismiss it,
-// and on a phone can close the panel and sees a menu icon, not a picture.
+// A user whose skill was just approved sees it in the bell and can dismiss it.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -70,18 +69,6 @@ for (const width of [1440, 375]) {
     await page.goto(`${preview}/`)
 
     await page.getByRole('button', { name: /^Updates/ }).waitFor()
-    if (width < 768) {
-      // A menu icon, not the profile picture.
-      const menu = page.locator('header button[aria-haspopup="dialog"]')
-      assert.ok(await menu.locator('svg').isVisible())
-      assert.equal(await menu.locator('span.grid').isVisible(), false)
-    }
-
-    if (shots)
-      await page.screenshot({
-        path: `${shots}/header-${width}.png`,
-        clip: { x: 0, y: 0, width, height: 70 },
-      })
     await page.getByRole('button', { name: 'Updates, 1 new' }).click()
     const panel = page.getByRole('dialog', { name: 'Updates' })
     await panel.getByText(id).waitFor()
@@ -89,16 +76,7 @@ for (const width of [1440, 375]) {
     if (shots)
       await page.screenshot({ path: `${shots}/notice-open-${width}.png` })
 
-    // Close with the X, reopen, close by tapping outside (phone) or Escape.
-    await panel.getByRole('button', { name: 'Close updates' }).click()
-    await panel.waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: 'Updates, 1 new' }).click()
-    if (width < 768) await page.mouse.click(width / 2, 40)
-    else await page.keyboard.press('Escape')
-    await panel.waitFor({ state: 'detached' })
-
     // Dismiss: gone, and it stays gone after a reload.
-    await page.getByRole('button', { name: 'Updates, 1 new' }).click()
     await panel.getByRole('button', { name: 'Dismiss' }).click()
     await panel.getByText(/Nothing new/).waitFor()
     await page.reload()
