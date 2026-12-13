@@ -21,6 +21,7 @@ import {
   type PinInfo,
 } from './BellAlerts'
 import { cn } from '../ui'
+import { ReviewNoticeRow, useReviewNotices } from './ReviewNotices'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -48,13 +49,14 @@ async function currentVersions(): Promise<Map<PinKey, string> | null> {
 export function UpdatesBell() {
   const { status, user } = useAuth()
   if (status !== 'signed-in' || !user) return null
-  return <BellPanel key={user.uid} />
+  return <BellPanel key={user.uid} uid={user.uid} />
 }
 
 const pinAlertId = (update: PinUpdate) =>
   `${update.key}@${update.to ?? 'removed'}`
 
-function BellPanel() {
+function BellPanel({ uid }: { uid: string }) {
+  const { notices, dismiss } = useReviewNotices(uid)
   const [phase, setPhase] = useState<Phase>('idle')
   const [updates, setUpdates] = useState<PinUpdate[]>([])
   const [open, setOpen] = useState(false)
@@ -144,7 +146,7 @@ function BellPanel() {
     }
   }
 
-  const count = updates.length + extra.alerts.length
+  const count = updates.length + extra.alerts.length + notices.length
   const feed = newestFirst([
     ...updates.map((update) => ({
       type: 'pin' as const,
@@ -155,6 +157,11 @@ function BellPanel() {
       type: 'alert' as const,
       at: alert.at,
       alert,
+    })),
+    ...notices.map((notice) => ({
+      type: 'review' as const,
+      at: notice.at,
+      notice,
     })),
   ])
   const label = count > 0 ? `Updates, ${count} new` : 'Updates, nothing new'
@@ -203,12 +210,21 @@ function BellPanel() {
               </p>
             ) : count === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
-                Nothing new. New versions of items you pinned or saved, and
-                follow requests, show up here.
+                Nothing new. New versions of items you pinned or saved, review
+                results for your own items, and follow requests show up here.
               </p>
             ) : (
               <ul>
                 {feed.map((entry) => {
+                  if (entry.type === 'review')
+                    return (
+                      <ReviewNoticeRow
+                        key={entry.notice.key}
+                        notice={entry.notice}
+                        onDismiss={dismiss}
+                        onNavigate={() => setOpen(false)}
+                      />
+                    )
                   if (entry.type === 'alert')
                     return entry.alert.kind === 'saved-version' ? (
                       <SavedAlertRow
