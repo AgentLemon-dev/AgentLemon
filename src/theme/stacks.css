@@ -19,6 +19,17 @@
   --st-warn: #f59e5b;
   --st-tile-ink: #1c1814;
 
+  /* By category orbit (README section 4, 2026-12-13). */
+  --st-o-pink: #ff90ba;
+  --st-o-violet: #a895ff;
+  --st-o-teal: #55dbca;
+  --st-o-sand: #dfbe80;
+  --st-node: #141117;
+  --st-hub: #18151b;
+  --st-chip: #1a161c;
+  --st-hover: #2c2534;
+  --st-focus: #ffdf45;
+
   --st-c-teal: #4fc3b4;
   --st-c-orange: #f59e5b;
   --st-c-pink: #f28cb8;
@@ -492,4 +503,13 @@
     scale: 0.85;
     opacity: 0.5;
   }
+}
+
+/* My Workspace core of the By category orbit. Still: it does not animate. */
+.st-o-core {
+  background:
+    radial-gradient(circle at 35% 24%, #fffbcc, transparent 50%),
+    conic-gradient(#76d8cb, #a89bff, #f296c2, #ffb25d, #76d8cb);
+  color: var(--st-tile-ink);
+  box-shadow: 0 0 60px color-mix(in srgb, var(--st-agent) 40%, transparent);
 }

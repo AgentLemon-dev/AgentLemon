@@ -10,7 +10,12 @@ import type { CategoryGroup, WorkItemKey } from '@/lib/workCategories'
  * list stays one click away (a hub opens it, "+N more" opens it).
  */
 
-const TINTS = ['#ff90ba', '#a895ff', '#55dbca', '#dfbe80']
+const TINTS = [
+  'var(--st-o-pink)',
+  'var(--st-o-violet)',
+  'var(--st-o-teal)',
+  'var(--st-o-sand)',
+]
 const PREVIEWS = 5
 const PER_PAGE = 4
 const W = 1100
@@ -24,10 +29,10 @@ const HUBS = [
 ]
 
 const KIND_SHAPE: Record<string, string> = {
-  agent: 'rotate-45 bg-[#a68cff]',
-  skill: 'rounded-full bg-[#fad628]',
+  agent: 'rotate-45 bg-[var(--st-agent)]',
+  skill: 'rounded-full bg-[var(--st-lemon)]',
   council:
-    'bg-[#5cdb92] [clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]',
+    'bg-[var(--st-council)] [clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]',
 }
 
 function slots(count: number, base: number, step: number, radius: number) {
@@ -100,7 +105,7 @@ export function WorkOrbit({
   return (
     <section
       aria-label="Orbit view"
-      className="overflow-hidden rounded-3xl border border-white/10 bg-[#110f12] text-[#f6f1e7]"
+      className="overflow-hidden rounded-3xl border border-[var(--st-line)] bg-[var(--st-ground)] text-[var(--st-text)]"
     >
       <div
         className="relative mx-auto w-full"
@@ -153,7 +158,7 @@ export function WorkOrbit({
                 rx="106"
                 ry="36"
                 fill="none"
-                stroke="#fff"
+                stroke="var(--st-text)"
                 strokeOpacity=".22"
                 transform={`rotate(${angle} ${CORE.x} ${CORE.y})`}
               />
@@ -166,12 +171,8 @@ export function WorkOrbit({
             onClick={onAll}
             aria-pressed={selectedGroup === 'all'}
             aria-label={`My Workspace, ${total} items`}
-            style={{
-              ...pct(CORE.x, CORE.y),
-              background:
-                'radial-gradient(circle at 35% 24%, #fffbcc, transparent 50%), conic-gradient(#76d8cb, #a89bff, #f296c2, #ffb25d, #76d8cb)',
-            }}
-            className="absolute flex size-[9.3%] min-h-[64px] min-w-[64px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full text-[#201822] shadow-[0_0_60px_#c29aff66] outline-offset-4 focus-visible:outline-3 focus-visible:outline-[#ffdf45]"
+            style={pct(CORE.x, CORE.y)}
+            className="absolute flex aspect-square w-[9.3%] min-h-[64px] min-w-[64px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full st-o-core outline-offset-4 focus-visible:outline-3 focus-visible:outline-[var(--st-focus)]"
           >
             <span className="text-2xl leading-none font-bold">{total}</span>
             <span className="text-[11px]">items</span>
@@ -180,7 +181,7 @@ export function WorkOrbit({
         {!phone && (
           <span
             style={pct(CORE.x, CORE.y + 74)}
-            className="pointer-events-none absolute -translate-x-1/2 rounded-full border border-white/20 bg-[#1a161c] px-3 py-1 font-mono text-xs tracking-wider whitespace-nowrap uppercase"
+            className="pointer-events-none absolute -translate-x-1/2 rounded-full border border-[var(--st-line)] bg-[var(--st-chip)] px-3 py-1 font-mono text-xs tracking-wider whitespace-nowrap uppercase"
           >
             My Workspace
           </span>
@@ -196,12 +197,12 @@ export function WorkOrbit({
               style={{
                 ...pct(hub.x, hub.y),
                 borderColor: color,
-                boxShadow: `0 0 0 5px #151219, 0 0 40px ${color}38`,
+                boxShadow: `0 0 0 5px var(--st-node), 0 0 40px color-mix(in srgb, ${color} 22%, transparent)`,
               }}
               className={cn(
-                'absolute flex aspect-square w-[16%] min-w-[96px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 bg-[#18151b] px-2 text-center outline-offset-6 hover:bg-[#2c2534] focus-visible:outline-3 focus-visible:outline-[#ffdf45]',
+                'absolute flex aspect-square w-[16%] min-w-[96px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 bg-[var(--st-hub)] px-2 text-center outline-offset-6 hover:bg-[var(--st-hover)] focus-visible:outline-3 focus-visible:outline-[var(--st-focus)]',
                 phone && 'w-[34%]',
-                selectedGroup === group.id && 'bg-[#2c2534]',
+                selectedGroup === group.id && 'bg-[var(--st-hover)]',
               )}
             >
               <span className="max-w-full truncate text-sm font-semibold">
@@ -228,14 +229,14 @@ export function WorkOrbit({
                   onClick={() => onItem(key)}
                   style={{ ...pct(x, y), borderColor: color }}
                   className={cn(
-                    'absolute flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] bg-[#141117] outline-offset-2 hover:bg-[#2c2534] focus-visible:outline-3 focus-visible:outline-[#ffdf45]',
-                    on && 'outline-2 outline-dashed outline-[#fad628]',
+                    'absolute flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] bg-[var(--st-node)] outline-offset-2 hover:bg-[var(--st-hover)] focus-visible:outline-3 focus-visible:outline-[var(--st-focus)]',
+                    on && 'outline-2 outline-dashed outline-[var(--st-lemon)]',
                   )}
                 >
                   <i className={cn('block size-3', KIND_SHAPE[item.kind])} />
                   <span
                     className={cn(
-                      'pointer-events-none absolute text-left text-[13px] leading-tight whitespace-nowrap [text-shadow:0_1px_4px_#000]',
+                      'pointer-events-none absolute text-left text-[13px] leading-tight whitespace-nowrap [text-shadow:0_1px_4px_var(--st-ground)]',
                       phone
                         ? 'top-full mt-0.5 max-w-[96px] -translate-x-0 text-center text-[11px]'
                         : west
@@ -247,7 +248,7 @@ export function WorkOrbit({
                       {item.name}
                     </span>
                     {!phone && (
-                      <span className="block max-w-[130px] truncate text-[11px] text-[#d2c9bf]">
+                      <span className="block max-w-[130px] truncate text-[11px] text-[var(--st-muted)]">
                         {info}
                       </span>
                     )}
@@ -273,7 +274,7 @@ export function WorkOrbit({
         <div
           role="group"
           aria-label="Orbit pages"
-          className="flex flex-wrap justify-center gap-2 border-t border-white/10 p-3"
+          className="flex flex-wrap justify-center gap-2 border-t border-[var(--st-line)] p-3"
         >
           {Array.from({ length: pages }, (_, at) => (
             <button
@@ -282,10 +283,10 @@ export function WorkOrbit({
               aria-pressed={page === at}
               onClick={() => setPage(at)}
               className={cn(
-                'min-h-11 max-w-40 truncate rounded-full border border-white/20 px-4 text-sm',
+                'min-h-11 max-w-40 truncate rounded-full border border-[var(--st-line)] px-4 text-sm',
                 page === at
-                  ? 'bg-[#f6f1e7] text-[#1c1814]'
-                  : 'hover:bg-white/10',
+                  ? 'bg-[var(--st-text)] text-[var(--st-tile-ink)]'
+                  : 'hover:bg-[var(--st-hover)]',
               )}
             >
               {phone
