@@ -1,6 +1,5 @@
-import { BadgeCheck, Link2, Lock } from 'lucide-react'
+import { Link2, Lock } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { VERIFIED_AUTHOR_LABEL } from '@/components/ui'
 import { linkLabel, safeLink, type ProfileDetails } from '@/lib/profileDetails'
 import { ProfileAvatar, ProfileBanner } from './ProfileVisuals'
 
@@ -19,7 +18,6 @@ export interface HeroCount {
 export function ProfileHero({
   name,
   handle,
-  verified = false,
   isPrivate = false,
   googleUrl,
   details,
@@ -31,7 +29,6 @@ export function ProfileHero({
 }: {
   name: string
   handle: string | null
-  verified?: boolean
   isPrivate?: boolean
   googleUrl: string | null
   details: ProfileDetails | null
@@ -91,15 +88,6 @@ export function ProfileHero({
               <span className="inline-flex items-center gap-1.5">
                 <Lock className="size-4 shrink-0" aria-hidden="true" />
                 Private account
-              </span>
-            )}
-            {verified && (
-              <span
-                className="inline-flex items-center gap-1 font-medium text-accent-fg"
-                title="The registry confirmed who this author is. It is not a safety check or a review of their agents."
-              >
-                <BadgeCheck className="size-4" aria-hidden="true" />
-                {VERIFIED_AUTHOR_LABEL}
               </span>
             )}
           </div>

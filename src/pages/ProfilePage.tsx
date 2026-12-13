@@ -221,7 +221,6 @@ export default function ProfilePage() {
         <ProfileHero
           name={name}
           handle={cleanHandle}
-          verified={profile?.verified}
           isPrivate={extras?.isPrivate}
           googleUrl={extras?.googleUrl ?? null}
           details={extras?.details ?? null}
