@@ -26,7 +26,6 @@ import { fetchRatings, type RatingData } from '@/services/ratings'
 import { AuthorLink, cn, CopyButton, FrameworkBadge } from '../ui'
 import { agentInstallText } from '@/lib/installText'
 import { InstallDialog } from './InstallDialog'
-import { UnverifiedAuthorNote } from './UnverifiedAuthorNote'
 import { SchemaViewer } from './SchemaViewer'
 
 type TabId = 'overview' | 'tools' | 'schema'
@@ -181,7 +180,7 @@ export function AgentDetailModal({
                 {agent.name}
               </h2>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
-                <AuthorLink author={agent.author} showVerifiedLabel />
+                <AuthorLink author={agent.author} />
                 <VoteButtons
                   kind="agent"
                   itemId={agent.id}
@@ -279,7 +278,6 @@ export function AgentDetailModal({
         >
           {tab === 'overview' && (
             <div className="space-y-6">
-              <UnverifiedAuthorNote agent={agent} />
               <ItemNeeds item={agent} privateOwner={agent.visibility === 'private' && uid === agent.author.uid} />
               <OverviewPanel agent={agent} rating={rating} />
             </div>

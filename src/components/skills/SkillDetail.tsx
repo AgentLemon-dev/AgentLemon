@@ -3,7 +3,7 @@ import { ItemNeeds } from '@/components/me/PublishingReview'
 import { Loader2, X } from 'lucide-react'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { AuthorLink, CopyButton, VERIFIED_AUTHOR_LABEL } from '@/components/ui'
+import { AuthorLink, CopyButton } from '@/components/ui'
 import { Notice, smallButton, VisibilityLabel } from '@/components/studio/parts'
 import { VoteButtons } from '@/components/ratings/VoteButtons'
 import { CommentsSection } from '@/components/ratings/CommentsSection'
@@ -119,7 +119,7 @@ export function SkillDetail({
           {showAuthor && (
             <Row term="Author">
               <span className="inline-flex flex-wrap items-center gap-2">
-                <AuthorLink author={skill.author} showVerifiedLabel />
+                <AuthorLink author={skill.author} />
                 <span className="text-fg-muted">
                   {displayAuthorName(skill.author)}
                 </span>
@@ -179,12 +179,6 @@ export function SkillDetail({
             </ul>
           </Row>
         </dl>
-        {skill.author.verified && (
-          <p className="text-xs text-fg-muted">
-            {VERIFIED_AUTHOR_LABEL} means the registry confirmed who the author
-            is. It is not a safety check or a review of the skill.
-          </p>
-        )}
         {isPublic && <VerificationBadge kind="skill" id={skill.id} />}
         {isPublic && publicOriginLabel(skill.origin_app) && (
           <p className="text-xs text-fg-muted">

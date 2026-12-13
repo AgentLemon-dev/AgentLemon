@@ -1,5 +1,5 @@
 import { displayAuthorHandle } from '@/lib/authorBranding'
-import { ArrowRight, BadgeCheck, Check, Copy } from 'lucide-react'
+import { ArrowRight, Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FRAMEWORK_LABELS, type AgentAuthor, type AgentFramework } from '@/types/agent'
 import { Link } from '@/router/Router'
@@ -64,30 +64,12 @@ export function FrameworkBadge({ framework }: { framework: AgentFramework }) {
 }
 
 /**
- * "Verified author" means the registry confirmed who the author is. It is not
- * a review of the agent, so the wording never shortens to just "Verified".
+ * The admin queues still show whether an author is marked "Verified author".
+ * The public site does not show it for now (README section 4, 2026-12-13).
  */
 export const VERIFIED_AUTHOR_LABEL = 'Verified author'
-const VERIFIED_AUTHOR_HINT =
-  'Verified author: the registry confirmed who this author is. It is not a safety check or a review of the agent.'
 
-export function AuthorTag({
-  author,
-  showVerifiedLabel = false,
-}: {
-  author: AgentAuthor
-  /** Spell the badge out beside the name. Cards stay icon-only for space. */
-  showVerifiedLabel?: boolean
-}) {
-  const badge = author.verified && (
-    <span
-      className="inline-flex shrink-0 items-center gap-1 text-accent-fg"
-      title={VERIFIED_AUTHOR_HINT}
-    >
-      <BadgeCheck className="size-3.5" aria-hidden={showVerifiedLabel} aria-label={showVerifiedLabel ? undefined : VERIFIED_AUTHOR_LABEL} />
-      {showVerifiedLabel && <span>{VERIFIED_AUTHOR_LABEL}</span>}
-    </span>
-  )
+export function AuthorTag({ author }: { author: AgentAuthor }) {
   const className =
     'inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-fg-muted'
   return (
@@ -95,7 +77,6 @@ export function AuthorTag({
       <span className="truncate underline-offset-2 group-hover/author:underline">
         @{displayAuthorHandle(author.handle)}
       </span>
-      {badge}
     </span>
   )
 }
@@ -106,11 +87,9 @@ export function AuthorTag({
  */
 export function AuthorLink({
   author,
-  showVerifiedLabel = false,
   onNavigate,
 }: {
   author: AgentAuthor
-  showVerifiedLabel?: boolean
   onNavigate?: () => void
 }) {
   return (
@@ -120,7 +99,7 @@ export function AuthorLink({
       title={`See all public agents from @${displayAuthorHandle(author.handle)}`}
       className="group/author relative z-10 inline-flex min-w-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
     >
-      <AuthorTag author={author} showVerifiedLabel={showVerifiedLabel} />
+      <AuthorTag author={author} />
     </Link>
   )
 }

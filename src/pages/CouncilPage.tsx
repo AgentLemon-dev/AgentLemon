@@ -248,9 +248,7 @@ export default function CouncilPage() {
           privateOwner={!!owned && council.visibility === 'private'}
         />
         <p className="break-all text-xs">
-          @{displayAuthorHandle(council.author.handle)}
-          {council.author.verified ? ' · Verified author' : ''} ·{' '}
-          <code>{ref}</code>
+          @{displayAuthorHandle(council.author.handle)} · <code>{ref}</code>
           {origin && ' · ' + origin}
         </p>
         {view.public && <VerificationBadge kind="council" id={council.id} />}
