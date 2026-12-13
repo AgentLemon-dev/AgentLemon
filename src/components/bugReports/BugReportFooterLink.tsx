@@ -60,7 +60,7 @@ export function BugReportFooterLink() {
         onClick={(event) => {
           if (event.target === event.currentTarget) dialog.current?.close()
         }}
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-3xl border border-line bg-surface p-0 text-fg shadow-lift backdrop:bg-page/80 backdrop:backdrop-blur-sm"
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-3xl border border-line bg-surface p-0 text-fg shadow-lift backdrop:bg-page/80"
       >
         <div className="p-6 sm:p-8">
           <div className="mb-5 flex items-start justify-between gap-4">

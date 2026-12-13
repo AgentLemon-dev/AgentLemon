@@ -273,7 +273,7 @@ export default function SignInDialog({
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6">
       <div
-        className="absolute inset-0 bg-scrim/60 backdrop-blur-sm"
+        className="absolute inset-0 bg-scrim/60"
         onClick={dismiss}
         aria-hidden="true"
       />

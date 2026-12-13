@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { MyCouncils } from '@/components/councils/MyCouncils'
 import RequireAccount from '@/components/RequireAccount'
 import { MyAgents } from '@/components/me/MyAgents'
@@ -39,15 +39,28 @@ export default function MePage() {
     councils: initialCount,
   })
 
-  const updateCount = useCallback(
-    (kind: ItemKind) => (count: number, hasMore: boolean, loading: boolean) => {
-      setCounts((current) => ({
-        ...current,
-        [kind]: { count, hasMore, loading },
-      }))
-    },
-    [],
-  )
+  // One stable callback per kind. A new function on every render re-ran each
+  // list's count effect, which set state again: an endless render loop that
+  // kept a CPU core busy for as long as this page was open.
+  const onCount = useMemo(() => {
+    const make =
+      (kind: ItemKind) => (count: number, hasMore: boolean, loading: boolean) =>
+        setCounts((current) => {
+          const was = current[kind]
+          if (
+            was.count === count &&
+            was.hasMore === hasMore &&
+            was.loading === loading
+          )
+            return current
+          return { ...current, [kind]: { count, hasMore, loading } }
+        })
+    return {
+      agents: make('agents'),
+      skills: make('skills'),
+      councils: make('councils'),
+    }
+  }, [])
 
   const [savedCount, setSavedCount] = useState<number | null>(null)
 
@@ -176,7 +189,7 @@ export default function MePage() {
                 New agent
               </Link>
             </div>
-            <MyAgents onCount={updateCount('agents')} />
+            <MyAgents onCount={onCount.agents} />
           </section>
 
           <section
@@ -194,7 +207,7 @@ export default function MePage() {
                 New skill
               </Link>
             </div>
-            <MySkills onCount={updateCount('skills')} />
+            <MySkills onCount={onCount.skills} />
           </section>
 
           <section
@@ -212,7 +225,7 @@ export default function MePage() {
                 Browse councils
               </Link>
             </div>
-            <MyCouncils onCount={updateCount('councils')} />
+            <MyCouncils onCount={onCount.councils} />
           </section>
 
           <section
