@@ -1,5 +1,4 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { MCP_CONNECTOR_URL } from '@/lib/mcpConfig'
 import { ACCOUNT_RESOURCE } from '@/services/connectorConfig'
 import { CopyButton, primaryButtonClass } from '../ui'
 
@@ -40,7 +39,9 @@ export function InstallDialog({
   const heading = useId()
   const [platform, setPlatform] = useState<Platform>('ChatGPT')
   const [manual, setManual] = useState('')
-  const link = account ? ACCOUNT_RESOURCE : MCP_CONNECTOR_URL
+  // One link for everything (README section 4, 2026-12-13). Browsing needs no
+  // sign-in; the connector asks only when an account tool such as save is used.
+  const link = ACCOUNT_RESOURCE
   const platforms: Platform[] = account
     ? ['ChatGPT', 'Claude']
     : ['ChatGPT', 'Claude', 'Codex', 'Cursor']
@@ -145,10 +146,10 @@ export function InstallDialog({
               </h4>
               <p className="text-sm">{guidance[platform]}</p>
               <p className="text-xs text-fg-muted">
-                {account
-                  ? 'Use OAuth sign-in and approve access to your AgentLemon account.'
-                  : 'For this public connection, choose No authentication or No sign in.'}{' '}
-                Already connected with this link? Skip this step.
+                Choose OAuth or sign in when your AI app asks, and approve
+                access to your AgentLemon account. Browsing works without
+                signing in; saving items and using your stacks needs it. Already
+                connected with this link? Skip this step.
               </p>
               <CopyButton
                 key={`link-${copySession}`}

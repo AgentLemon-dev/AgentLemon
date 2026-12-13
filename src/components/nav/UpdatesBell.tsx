@@ -1,8 +1,15 @@
-import { Bell, Check, Copy } from 'lucide-react'
+import { Bell, Check, Copy, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { agentRepository } from '@/lib/agentRepository'
 import { copyText, COPY_CONFIRMATION_MS } from '@/lib/clipboard'
+import {
+  findReviewNotices,
+  loadDismissed,
+  saveDismissed,
+  type ReviewedItem,
+  type ReviewNotice,
+} from '@/lib/reviewNotices'
 import { skillRepository } from '@/lib/skillRepository'
 import {
   applyUpdateKeep,
@@ -41,10 +48,44 @@ async function currentVersions(): Promise<Map<PinKey, string> | null> {
 export function UpdatesBell() {
   const { status, user } = useAuth()
   if (status !== 'signed-in' || !user) return null
-  return <BellPanel key={user.uid} />
+  return <BellPanel key={user.uid} uid={user.uid} />
 }
 
-function BellPanel() {
+/** The user's own skills and agents with their review outcome (first 20 of each). */
+async function ownItems(): Promise<ReviewedItem[]> {
+  // Each list stands alone, so one failing read does not hide the other.
+  const [skills, agents] = await Promise.allSettled([
+    import('@/services/skills').then((module) => module.listMySkills()),
+    import('@/services/agents').then((module) => module.listMyAgents()),
+  ])
+  return [
+    ...(skills.status === 'fulfilled' ? skills.value.items : []).map(
+      (skill) => ({
+        kind: 'skill' as const,
+        id: skill.id,
+        name: skill.name,
+        version: skill.version,
+        visibility: skill.visibility,
+        review_status: skill.review_status,
+        updated_at: skill.stats.updated_at,
+      }),
+    ),
+    ...(agents.status === 'fulfilled' ? agents.value.items : []).map(
+      (agent) => ({
+        kind: 'agent' as const,
+        id: agent.id,
+        name: agent.name,
+        version: agent.version,
+        visibility: agent.visibility,
+        review_status: agent.review_status,
+        updated_at: agent.stats.updated_at,
+      }),
+    ),
+  ]
+}
+
+function BellPanel({ uid }: { uid: string }) {
+  const [notices, setNotices] = useState<ReviewNotice[]>([])
   const [phase, setPhase] = useState<Phase>('idle')
   const [updates, setUpdates] = useState<PinUpdate[]>([])
   const [open, setOpen] = useState(false)
@@ -54,6 +95,28 @@ function BellPanel() {
   const panelId = useId()
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
+
+  // Review outcomes for the user's own items. A failure here never hides the
+  // pinned-item updates below.
+  useEffect(() => {
+    let active = true
+    void ownItems()
+      .then((items) => {
+        if (active)
+          setNotices(findReviewNotices(items, loadDismissed(uid), new Date()))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [uid])
+
+  function dismissNotice(notice: ReviewNotice) {
+    const seen = loadDismissed(uid)
+    seen.add(notice.key)
+    saveDismissed(uid, seen)
+    setNotices((list) => list.filter((entry) => entry.key !== notice.key))
+  }
 
   useEffect(() => {
     let active = true
@@ -122,7 +185,7 @@ function BellPanel() {
     }
   }
 
-  const count = updates.length
+  const count = updates.length + notices.length
   const label = count > 0 ? `Updates, ${count} new` : 'Updates, nothing new'
 
   return (
@@ -150,6 +213,7 @@ function BellPanel() {
         <>
           <div
             aria-hidden="true"
+            onClick={close}
             className="fixed inset-0 z-40 bg-scrim md:hidden"
           />
           <div
@@ -158,20 +222,73 @@ function BellPanel() {
             aria-label="Updates"
             className="fixed inset-x-0 bottom-0 z-50 max-h-[86vh] overflow-y-auto rounded-t-3xl border border-line bg-page shadow-lift md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-12 md:max-h-[70vh] md:w-[400px] md:rounded-3xl"
           >
-            <div className="border-b border-line px-4 py-3.5 font-semibold">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5 font-semibold">
               Updates
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close updates"
+                className="inline-flex size-10 items-center justify-center rounded-full hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
             </div>
-            {phase !== 'ready' && count === 0 ? (
+            {notices.length > 0 && (
+              <ul>
+                {notices.map((notice) => (
+                  <li
+                    key={notice.key}
+                    className="space-y-2 border-b border-line px-4 py-3.5"
+                  >
+                    <p className="[overflow-wrap:anywhere]">
+                      <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
+                        {notice.kind}
+                      </span>
+                      <span className="font-semibold">{notice.name}</span>
+                    </p>
+                    <p className="text-sm text-fg-muted">
+                      {notice.outcome === 'approved'
+                        ? `v${notice.version} was approved and is public.`
+                        : `v${notice.version} was not approved. Open it to see why.`}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        to={
+                          notice.kind === 'skill'
+                            ? `/skills/${notice.id}`
+                            : `/agents?agent=${notice.id}`
+                        }
+                        onClick={() => setOpen(false)}
+                        className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink"
+                      >
+                        View item
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => dismissNotice(notice)}
+                        className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-surface-2 px-3.5 text-[13px] font-semibold"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {phase !== 'ready' && updates.length === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
                 {phase === 'error'
                   ? 'Updates could not be checked right now. Try again later.'
                   : 'Checking your pinned items…'}
               </p>
-            ) : count === 0 ? (
-              <p className="px-4 py-6 text-sm text-fg-muted">
-                Nothing new. When the author of an item you pinned in a stack
-                publishes a new version, it shows up here.
-              </p>
+            ) : updates.length === 0 ? (
+              notices.length === 0 && (
+                <p className="px-4 py-6 text-sm text-fg-muted">
+                  Nothing new. When the author of an item you pinned in a stack
+                  publishes a new version, it shows up here. You also see when a
+                  review decides one of your own items.
+                </p>
+              )
             ) : (
               <ul>
                 {updates.map((update) => (

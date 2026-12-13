@@ -355,7 +355,7 @@ export function createConnector(options: ConnectorOptions = {}) {
           'AgentLemon remote connector',
           '',
           'This is an MCP server for AI apps, not a web page.',
-          `Add ${url.origin}/mcp as a custom connector in your AI app's settings.`,
+          `Add ${url.origin}/account/mcp as a custom connector in your AI app's settings.`,
           '',
           `Agents available: ${agents.length} (${source} catalog)`,
           `Browse them: ${SITE_URL}`,

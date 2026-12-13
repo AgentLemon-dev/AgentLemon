@@ -282,7 +282,8 @@ test('connector HTTP surface: info page, CORS, and method handling', async () =>
   assert.equal(home.status, 200)
   const body = await home.text()
   assert.match(body, /AgentLemon remote connector/)
-  assert.ok(body.includes(`${ORIGIN}/mcp`))
+  assert.ok(body.includes(`${ORIGIN}/account/mcp`))
+  assert.ok(!body.includes(`${ORIGIN}/mcp`))
 
   const preflight = await handle(
     new Request(`${ORIGIN}/mcp`, { method: 'OPTIONS' }),

@@ -15,8 +15,10 @@ export const MCP_SERVER_VERSION = '0.3.14'
 export const MCP_SERVER_SPEC = `https://agentlemon.web.app/mcp/${MCP_SERVER_PACKAGE}-${MCP_SERVER_VERSION}.tgz`
 
 /**
- * The remote connector (README 7.6): one URL a user pastes into their AI
- * app's connector settings. Hosted on Cloudflare Workers; the path is /mcp.
+ * The old public-only connector address. It keeps answering so existing
+ * setups work, but the site never shows it (README section 4, 2026-12-13):
+ * the one connector people are told about is ACCOUNT_RESOURCE in
+ * `services/connectorConfig.ts`. A test fails if source code imports this.
  */
 export const MCP_CONNECTOR_URL =
   'https://agentlemon-connector.lesslimit.workers.dev/mcp'
