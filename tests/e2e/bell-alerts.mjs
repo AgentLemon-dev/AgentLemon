@@ -110,3 +110,51 @@ for (const width of [1440, 375]) {
     assert.deepEqual(errors, [])
   })
 }
+
+for (const width of [1440, 375]) {
+  test(`New follower alert on a public account at ${width}px`, async (t) => {
+    const browser = await chromium.launch({
+      channel: process.env.CHROME_CHANNEL,
+    })
+    t.after(() => browser.close())
+    const stamp = String(Date.now()).slice(-6)
+    const handle = `pubfol-${width}-${stamp}`
+    const uid = await person(handle, 'Public Person')
+    const fan = await person(`fan-${width}-${stamp}`, 'Fran Fan')
+    await db.doc(`users/${uid}/followers/${fan}`).set({
+      follower_uid: fan,
+      target_uid: uid,
+      status: 'active',
+      created_at: FieldValue.serverTimestamp(),
+    })
+    await db.doc(`users/${uid}/private/bell_seen`).set({
+      bell_seen_schema_version: 1,
+      saved: {},
+      first_seen: { 'followers-seen': '2026-12-01T00:00:00.000Z' },
+      updated_at: '2026-12-13T00:00:00.000Z',
+    })
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(12000)
+    await page.goto(`${preview}/skills/new`)
+    await page.locator('input[type=email]').fill(`${handle}@example.com`)
+    await page.locator('input[type=password]').fill(password)
+    await page.locator('button[type=submit]').click()
+    await page.locator('input[type=email]').waitFor({ state: 'detached' })
+    await page.goto(`${preview}/skills/${skillId}`)
+    const bell = page.getByRole('button', { name: 'Updates, 1 new' })
+    await bell.waitFor()
+    await bell.click()
+    const panel = page.getByRole('dialog', { name: 'Updates' })
+    await panel.getByText('new follower', { exact: true }).waitFor()
+    await panel.getByText('Fran Fan').waitFor()
+    if (shots)
+      await page.screenshot({ path: `${shots}/bell-follower-${width}.png` })
+    await panel.getByRole('button', { name: 'Dismiss' }).click()
+    await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+    await page.reload()
+    await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+  })
+}
