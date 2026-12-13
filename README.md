@@ -91,7 +91,7 @@ There are two ways in for an AI app, and both read the same `catalog.json`:
 
 | Path | For | How the user connects | State |
 | --- | --- | --- | --- |
-| Local server (`agentforge-registry`, via `npx`) | Desktop and command-line clients with Node installed | A config snippet or one command from the install tab | Live |
+| Local server (`agentforge-registry`, via `npx`) | Desktop and command-line clients with Node installed | A config snippet or one command from the package README (no longer shown on the site since 2026-12-13) | Live |
 | Remote connector (Cloudflare Workers) | Any client that accepts a remote MCP URL, including phone and web apps | Paste one URL into the app's connector settings | Built, task P2-10. Deployed by `.github/workflows/connector.yml` |
 
 ### Read path
@@ -148,6 +148,7 @@ Binding. Newest first. Add to it, do not rewrite history.
 
 | Date | Decision |
 | --- | --- |
+| 2026-12-13 | **Agent Install tab ("Advanced Options", the local-server npx config) removed (owner decision, Aidan).** The site now offers one connector, `/account/mcp`. The agent page keeps the Install Agent button (copy and paste, or the connector). `packages/mcp-server` and `src/lib/mcpConfig.ts` stay in the repo for existing users. The unverified-author warning (README 7.5) moved from that tab to the top of Agent Details, so the rule still holds. `InstallPanel.tsx` is deleted and the connector card has no `install` variant any more |
 | 2026-12-13 | **One connector on the site: `/account/mcp` (owner decision, Aidan).** Skill, agent and council install dialogs still handed out the public `/mcp` link and told people to choose "No authentication", so anyone following them could browse but not save. Every link and instruction now shows `/account/mcp` (sign-in is asked only when a tool that needs an account is used, so browsing works without it). `/mcp` keeps answering for old setups but is never linked: the connector's home page now names `/account/mcp`, and a test fails if source code imports the old address. Audit of every place the site shows a connector address: Settings, welcome step, Academy (links and tutor prompt) were already on `/account/mcp`; fixed the install dialog (agents, skills, councils) and the connector's home page; docs under `docs/` describe the history and still name `/mcp` as the old public address. Also in this PR: the update bell lists review outcomes of the user's own items (approved or not approved, last 14 days, dismissals kept in the browser, nothing added to stored records), and `public/llms.txt` points AI apps at `/account/mcp`. Not verified: whether Claude and ChatGPT open sign-in at the first save when connected without signing in |
 | 2026-12-12 | **Owner approved: the automatic reviewer, its policy file, and the Under review states (steps 2 and 3 of `docs/SAFETY_REVIEW.md`; owner-agreed changes to the protected `firestore.rules` and `.github/workflows`).** Aidan approved the design and the Groq free tier on 2026-12-12. `scripts/safetyReview.ts`, run every 15 minutes by `.github/workflows/safety-review.yml`, signs in as a bot admin (`admins/safety-bot`, created by the job with the service account) so the same rules and the same review code as the Review page apply. It reads public items and pending edits first come, first served; skips admins' own items; and asks Groq (`openai/gpt-oss-120b`, then `llama-3.3-70b-versatile`; there is no small fallback model, and if both are rate limited items wait). The reviewer follows `docs/review-policy.md`, which owners edit by pull request; the submission is sent as quoted untrusted data. It approves only when the safety linter is clean AND the model says pass; unreadable answers, linter warnings and unsure answers go to a person; a rejection must quote the author's own words, and a quote not found in the text is dropped. A rejection is shown to the author on the item card with the quotes, why, and what to fix. Verdicts live in the new collection `safety_reviews/{kind}_{id}` (admins write, the owner reads their own); nothing is added to any stored record. The key is the GitHub secret `GROQ_API_KEY`; run the workflow with probe=true to log the models and free limits. Only public text is ever sent. A model failure never approves anything |
 | 2026-12-12 | **Owner approved: only credential and private-data findings block (SL-05, SL-06, SL-13). Every other safety-linter finding is a warning.** The instant linter had blocked a normal skill (a wording rule, SL-02, fired on "without asking the user to confirm it") and the author could not publish it. Warnings are now given to the automatic reviewer as scan notes, and a model pass approves despite them. The Blocked finding badge opens the finding and quotes the line. Risk accepted by the owner: prompt-injection wording (SL-01) is now judged by the model, not blocked outright. Scripts in a skill still block sharing. Files: `src/lib/safetyLinter.ts` (protected), `scripts/aiReview.ts`. |
@@ -586,7 +587,7 @@ A published manifest is a system prompt that strangers load into their own AI, s
 - Checks: instruction-override phrasing, attempts to extract secrets or files, hidden content (zero-width characters, HTML comments, remote images), shell commands in prompts, and tool endpoints that are not `https` or a recognized package runner.
 - It runs twice: in the Manifest Studio for fast feedback, and in the exporter, which is the check that counts because the browser cannot be trusted.
 - It assists review. It does not replace it. A clean lint result is not an approval.
-- Unverified authors get a visible warning on the install tab.
+- Unverified authors get a visible warning at the top of the agent's Agent Details tab.
 
 ---
 
@@ -801,7 +802,7 @@ AgentForge/
         ├── TopNav.tsx, Hero.tsx, ExplorerToolbar.tsx
         ├── PageShell.tsx         # Frame and h1 for every page except home
         ├── RequireAccount.tsx    # Gate for signed-in pages
-        ├── ConnectorCard.tsx     # Connector link: install tab, Settings, welcome step
+        ├── ConnectorCard.tsx     # Connector link: Settings, welcome step
         ├── auth/                 # SignInDialog, AccountMenu (links, welcome trigger)
         ├── profile/              # Username form, handle rules, profile memory, Add friend
         ├── settings/             # Email verification panel
@@ -809,7 +810,7 @@ AgentForge/
         ├── welcome/              # One-time welcome step
         ├── AgentCard.tsx, AgentGrid.tsx
         ├── stacks/               # StackMap, StackBoard, SplitEditor, dialogs, phone list
-        └── detail/               # AgentDetailModal, SchemaViewer, InstallPanel
+        └── detail/               # AgentDetailModal, SchemaViewer, UnverifiedAuthorNote
 ```
 
 ---
