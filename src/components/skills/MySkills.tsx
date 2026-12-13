@@ -1,3 +1,4 @@
+import { OwnStatus } from '@/components/verification/OwnStatus'
 import { Loader2 } from 'lucide-react'
 import { BlockedFinding } from '@/components/review/BlockedFinding'
 import { ReviewNote } from '@/components/review/ReviewNote'
@@ -15,7 +16,6 @@ import { Link } from '@/router/Router'
 import * as skillsApi from '@/services/skills'
 import { SKILL_PAGE_MAX } from '@/services/skills'
 import type { SkillRecord } from '@/types/skill'
-import { SkillReviewLabel } from './parts'
 import { SkillDetail } from './SkillDetail'
 import { SkillVisibilityChanger } from './SkillVisibilityChanger'
 import {
@@ -343,7 +343,12 @@ export function SkillRow({
         <StatusText tone="indigo">Skill</StatusText>
         <NeedsFilesBadge item={record} />
         <VisibilityLabel visibility={record.visibility} />
-        <SkillReviewLabel record={record} />
+        <OwnStatus
+          kind="skill"
+          id={record.id}
+          visibility={record.visibility}
+          status={record.review_status}
+        />
         {originLabel(record.origin_app, record.saved_from_chat) && (
           <StatusText tone="indigo">
             {originLabel(record.origin_app, record.saved_from_chat)}

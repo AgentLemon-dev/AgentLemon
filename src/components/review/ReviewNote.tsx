@@ -1,17 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from '@/router/Router'
 import { smallButton } from '@/components/studio/parts'
-
-type Reason = { quote: string; why: string; fix: string }
-type Loaded = {
-  state?: string
-  reasons: Reason[]
-}
+import { useAuth } from '@/auth/AuthProvider'
+import { requestReview, useOwnReview } from '@/lib/ownReview'
 
 /**
- * A small link under a rejected card that opens the reasons. The status itself
- * is the badge already on the card (Published, Under review, Not approved).
- * Reads only the author's own `safety_reviews` document.
+ * A small link under an item that opens the review's reasons. The status
+ * itself is the badge on the card. Two cases: an item that was not approved
+ * (taken down or never published), and a live item that is Unverified, which
+ * can ask for another review. Reads only the author's own `safety_reviews`
+ * document.
  */
 export function ReviewNote({
   kind,
@@ -30,36 +28,19 @@ export function ReviewNote({
   /** Where the author fixes and resubmits, when the item can be edited. */
   editTo?: string
 }) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const { user } = useAuth()
   const [open, setOpen] = useState(false)
+  const [asked, setAsked] = useState<'sent' | 'already' | null>(null)
   const rejected =
     (visibility === 'public' && status === 'rejected') ||
     editStatus === 'rejected'
-  const show = rejected
+  const live = visibility === 'public' && status === 'approved'
+  const review = useOwnReview(kind, id, rejected || live)
+  const unverified =
+    live && (review?.state === 'rejected' || review?.state === 'unsure')
+  if (!review || !(rejected || unverified)) return null
+  if (rejected && review.reasons.length === 0) return null
 
-  useEffect(() => {
-    if (!show) return
-    let active = true
-    Promise.all([import('@/lib/firebase'), import('firebase/firestore')])
-      .then(async ([{ getFirebaseServices }, { doc, getDoc }]) => {
-        const { db } = getFirebaseServices()
-        const review = await getDoc(
-          doc(db, 'safety_reviews', `${kind}_${id}`),
-        ).catch(() => null)
-        const data = review?.exists() ? review.data() : null
-        if (active)
-          setLoaded({
-            state: data?.state,
-            reasons: Array.isArray(data?.reasons) ? data.reasons : [],
-          })
-      })
-      .catch(() => active && setLoaded({ reasons: [] }))
-    return () => {
-      active = false
-    }
-  }, [show, kind, id, status, editStatus])
-
-  if (!show || !loaded || loaded.reasons.length === 0) return null
   return (
     <div className="mt-2 text-sm">
       <button
@@ -68,12 +49,21 @@ export function ReviewNote({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {open ? 'Hide why' : 'Why was it not approved?'}
+        {open
+          ? 'Hide why'
+          : rejected
+            ? 'Why was it not approved?'
+            : 'Why is it unverified?'}
       </button>
       {open && (
         <div className="mt-2 rounded-2xl bg-surface-2 p-3">
+          {review.reasons.length === 0 && (
+            <p className="text-fg-muted">
+              We could not finish checking this automatically.
+            </p>
+          )}
           <ul className="space-y-2">
-            {loaded.reasons.map((reason, index) => (
+            {review.reasons.map((reason, index) => (
               <li key={index}>
                 {reason.quote && (
                   <code className="block break-words text-xs text-fg">
@@ -87,11 +77,29 @@ export function ReviewNote({
               </li>
             ))}
           </ul>
-          {editTo && (
-            <Link to={editTo} className={`${smallButton} mt-3 inline-flex`}>
-              Edit and resubmit
-            </Link>
-          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {editTo && (
+              <Link to={editTo} className={`${smallButton} inline-flex`}>
+                {rejected ? 'Edit and resubmit' : 'Edit this item'}
+              </Link>
+            )}
+            {unverified && user && !asked && (
+              <button
+                type="button"
+                className={`${smallButton} inline-flex`}
+                onClick={() => requestReview(kind, id, user.uid).then(setAsked)}
+              >
+                Ask for another review
+              </button>
+            )}
+            {asked && (
+              <span className="text-fg-muted">
+                {asked === 'sent'
+                  ? 'Requested. We will look again shortly.'
+                  : 'You already asked. We will look again shortly.'}
+              </span>
+            )}
+          </div>
         </div>
       )}
     </div>

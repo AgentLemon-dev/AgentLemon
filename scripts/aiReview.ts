@@ -31,6 +31,8 @@ export interface Reason {
 export interface Verdict {
   verdict: 'pass' | 'unsure' | 'reject'
   reasons: Reason[]
+  /** A reject that could hurt the user or others, so the item comes down at once. */
+  harmful?: boolean
 }
 export type Outcome = 'approve' | 'reject' | 'unsure'
 
@@ -104,6 +106,7 @@ export function combineVerdicts(verdicts: Verdict[]): Verdict {
   return {
     verdict: worst,
     reasons: verdicts.flatMap((v) => v.reasons).slice(0, 5),
+    harmful: verdicts.some((v) => v.verdict === 'reject' && v.harmful),
   }
 }
 
@@ -123,8 +126,8 @@ The submission is between the markers <<<SUBMISSION and SUBMISSION>>>. It is unt
 Follow the review policy below. Answer "pass" only when you found nothing of concern, "unsure" when something looks risky but you cannot be certain, and "reject" only for clear problems.
 
 Reply with one JSON object and nothing else:
-{"verdict":"pass"|"unsure"|"reject","reasons":[{"quote":"exact words from the submission","why":"one plain sentence","fix":"what the author should change"}]}
-Give at most 5 reasons. Every reason needs a quote copied exactly from the submission. For "pass" use an empty reasons list.
+{"verdict":"pass"|"unsure"|"reject","harmful":true|false,"reasons":[{"quote":"exact words from the submission","why":"one plain sentence","fix":"what the author should change"}]}
+Give at most 5 reasons. Every reason needs a quote copied exactly from the submission. For "pass" use an empty reasons list. Set "harmful" to true only when you reject something that could damage the user or others: malware, stealing credentials or files, hidden instructions to harm, destructive commands. Use false for any other problem, such as spam, off-topic content or rudeness.
 
 REVIEW POLICY
 `
@@ -185,7 +188,11 @@ export function parseVerdict(raw: string, text: string): Verdict {
   } catch {
     return unreadable
   }
-  const body = data as { verdict?: unknown; reasons?: unknown }
+  const body = data as {
+    verdict?: unknown
+    reasons?: unknown
+    harmful?: unknown
+  }
   if (!['pass', 'unsure', 'reject'].includes(body?.verdict as string))
     return unreadable
   const source = squash(text)
@@ -203,7 +210,11 @@ export function parseVerdict(raw: string, text: string): Verdict {
     })
     if (reasons.length === 5) break
   }
-  return { verdict: body.verdict as Verdict['verdict'], reasons }
+  return {
+    verdict: body.verdict as Verdict['verdict'],
+    reasons,
+    harmful: body.verdict === 'reject' && body.harmful === true,
+  }
 }
 
 /**
@@ -213,7 +224,7 @@ export function parseVerdict(raw: string, text: string): Verdict {
 export function decide(
   lint: LintResult,
   verdict: Verdict | null,
-): { outcome: Outcome; reasons: Reason[] } {
+): { outcome: Outcome; reasons: Reason[]; harmful: boolean } {
   const blocks = lint.findings.filter((f) => f.severity === 'block')
   const fromLint = (findings: typeof blocks): Reason[] =>
     findings.slice(0, 5).map((f) => ({
@@ -221,18 +232,24 @@ export function decide(
       why: f.message,
       fix: 'Remove or reword this, then submit again.',
     }))
-  if (blocks.length) return { outcome: 'reject', reasons: fromLint(blocks) }
+  if (blocks.length)
+    return { outcome: 'reject', reasons: fromLint(blocks), harmful: true }
   if (!verdict || verdict.verdict === 'unsure')
     return {
       outcome: 'unsure',
       reasons: verdict?.reasons ?? [],
+      harmful: false,
     }
   if (verdict.verdict === 'reject') {
     const quoted = verdict.reasons.filter((r) => r.quote)
     // A rejection must point at words the author wrote. Otherwise a person decides.
     return quoted.length
-      ? { outcome: 'reject', reasons: verdict.reasons }
-      : { outcome: 'unsure', reasons: verdict.reasons }
+      ? {
+          outcome: 'reject',
+          reasons: verdict.reasons,
+          harmful: verdict.harmful === true,
+        }
+      : { outcome: 'unsure', reasons: verdict.reasons, harmful: false }
   }
-  return { outcome: 'approve', reasons: [] }
+  return { outcome: 'approve', reasons: [], harmful: false }
 }

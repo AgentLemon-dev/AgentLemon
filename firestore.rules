@@ -1098,6 +1098,27 @@ service cloud.firestore {
       allow create, update: if isAdmin() && validSafetyReview(request.resource.data);
       allow delete: if isAdmin();
     }
+    // An author asks for another automatic review of an item that stayed
+    // Unverified. The id is kind_itemId, so there is at most one request per item.
+    match /review_requests/{id} {
+      function ownsRequestedItem(data) {
+        return data.kind == 'agent' ? get(agentPath(data.item_id)).data.owner_uid == request.auth.uid
+          : data.kind == 'skill' ? get(skillPath(data.item_id)).data.owner_uid == request.auth.uid
+          : get(councilPath(data.item_id)).data.owner_uid == request.auth.uid;
+      }
+      function validRequest(data) {
+        return data.keys().hasOnly(['kind', 'item_id', 'owner_uid', 'requested_at'])
+          && data.kind in ['agent', 'skill', 'council']
+          && data.item_id is string && data.item_id.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+          && id == data.kind + '_' + data.item_id
+          && data.owner_uid == request.auth.uid
+          && data.requested_at is string && data.requested_at.size() <= 40
+          && ownsRequestedItem(data);
+      }
+      allow get: if signedIn() && (resource.data.owner_uid == request.auth.uid || isAdmin());
+      allow create: if verifiedEmail() && validRequest(request.resource.data);
+      allow delete: if isAdmin();
+    }
     match /council_versions/{pin} {
       allow create: if isAdmin() && councilExportMarked('council_versions', pin)
         && pin == request.resource.data.id + '@' + request.resource.data.version

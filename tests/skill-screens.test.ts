@@ -198,7 +198,7 @@ test('a script no longer blocks sharing; it is one Check finding beside the file
   assert.equal(canSave(friends), true)
   assert.deepEqual(friends.byFile.get('scripts/fill.py')!.problems, [])
   assert.deepEqual(friends.scripts, ['scripts/fill.py'])
-  assert.equal(saveLabel('public', null), 'Submit for public review')
+  assert.equal(saveLabel('public', null), 'Publish')
 })
 
 test('the form reads name and description from SKILL.md and the id follows the name until typed', () => {

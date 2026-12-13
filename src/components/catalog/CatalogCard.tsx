@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from '@/router/Router'
+import { VerificationBadge } from '@/components/verification/VerificationBadge'
 
 export function CatalogCard({
   kind,
@@ -24,7 +25,12 @@ export function CatalogCard({
     <article className="card-lift group relative flex h-full flex-col rounded-3xl bg-surface p-6">
       <div className="flex items-start justify-between gap-3">
         <span className="eyebrow text-accent-fg">{kind}</span>
-        <span className="font-mono text-xs text-fg-muted">v{item.version}</span>
+        <span className="flex items-center gap-2">
+          <VerificationBadge kind={kind} id={item.id} />
+          <span className="font-mono text-xs text-fg-muted">
+            v{item.version}
+          </span>
+        </span>
       </div>
 
       <h3 className="mt-4 break-words text-lg font-semibold tracking-normal">

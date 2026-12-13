@@ -99,7 +99,7 @@ export function VisibilityChanger({
             : choice === 'friends'
               ? 'Share with friends'
               : choice === 'public'
-                ? 'Submit for public review'
+                ? 'Publish'
                 : 'Confirm'}
         </button>
         <button type="button" className={secondaryButton} onClick={onCancel}>

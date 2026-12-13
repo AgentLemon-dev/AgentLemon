@@ -168,13 +168,9 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url, URL_OF_CI)
 
-    // The 15 minute cron starts the two safety workflows, not CI.
+    // The 5 minute cron starts the two safety workflows, not CI.
     calls.length = 0
-    worker.scheduled(
-      { cron: '4,19,34,49 * * * *' } as ScheduledController,
-      env,
-      ctx,
-    )
+    worker.scheduled({ cron: '*/5 * * * *' } as ScheduledController, env, ctx)
     await Promise.all(pending)
     assert.deepEqual(
       calls.map((c) => c.url.split('/workflows/')[1]),
@@ -193,7 +189,7 @@ test('wrangler.toml has the two crons and no bindings', async () => {
     .join('\n')
 
   assert.deepEqual(settings.match(/crons\s*=.*/g), [
-    'crons = ["17 * * * *", "4,19,34,49 * * * *"]',
+    'crons = ["17 * * * *", "*/5 * * * *"]',
   ])
   assert.match(settings, /^\[triggers\]$/m)
   assert.match(settings, /^GITHUB_REPO = "aarmenia10\/AgentLemon"$/m)

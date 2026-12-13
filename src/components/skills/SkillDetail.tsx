@@ -23,6 +23,7 @@ import type {
 } from '@/types/skill'
 import { FileText, KindLabel } from './parts'
 import { comparePaths, loadPrompt } from './skillDraft'
+import { VerificationBadge } from '@/components/verification/VerificationBadge'
 
 type Heading = 'h2' | 'h4'
 
@@ -184,6 +185,7 @@ export function SkillDetail({
             is. It is not a safety check or a review of the skill.
           </p>
         )}
+        {isPublic && <VerificationBadge kind="skill" id={skill.id} />}
         {isPublic && publicOriginLabel(skill.origin_app) && (
           <p className="text-xs text-fg-muted">
             {publicOriginLabel(skill.origin_app)}

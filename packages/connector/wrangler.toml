@@ -15,7 +15,7 @@ GITHUB_REPO = "aarmenia10/AgentLemon"
 
 [triggers]
 # Hourly export, then the 15 minute safety review (REVIEW_CRON in worker.ts).
-crons = ["17 * * * *", "4,19,34,49 * * * *"]
+crons = ["17 * * * *", "*/5 * * * *"]
 
 [observability]
 enabled = false

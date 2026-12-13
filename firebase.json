@@ -105,6 +105,15 @@
           ]
         },
         {
+          "source": "/verification.json",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=300, must-revalidate"
+            }
+          ]
+        },
+        {
           "source": "/assets/**",
           "headers": [
             {
@@ -258,6 +267,15 @@
         },
         {
           "source": "/featured.json",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=300, must-revalidate"
+            }
+          ]
+        },
+        {
+          "source": "/verification.json",
           "headers": [
             {
               "key": "Cache-Control",

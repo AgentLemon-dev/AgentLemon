@@ -27,10 +27,19 @@ import type {
   Verdict,
 } from './aiReview'
 import { callGroq } from './groqClient'
+import { holdId } from './moderationWatch'
+import {
+  backfillQueued,
+  finishRequest,
+  isAdminUid,
+  listToVerify,
+  recordVerdict,
+} from './reviewQueue'
 import type { AiResult } from './groqClient'
 
 export const BOT_UID = 'safety-bot'
 export const MAX_PER_RUN = 15
+export const MAX_PUBLISH_PER_RUN = 50
 
 export interface Candidate {
   kind: ReviewKind
@@ -45,7 +54,14 @@ export interface StoredReview {
   content_hash: string
 }
 export interface Deps {
+  /** Public items and edits waiting to go live. */
   list(): Promise<Candidate[]>
+  /** True when reports took this item down. Only a person puts it back. */
+  isHeld(c: Candidate): Promise<boolean>
+  /** Live items with no final verdict yet, plus items whose author asked again. */
+  listToVerify(): Promise<Candidate[]>
+  /** Called once an item has its verdict; clears the author's request. */
+  finish(c: Candidate): Promise<void>
   isAdmin(uid: string): Promise<boolean>
   getReview(key: string): Promise<StoredReview | null>
   setReview(key: string, data: Record<string, unknown>): Promise<void>
@@ -55,6 +71,8 @@ export interface Deps {
   log(line: string): void
 }
 export interface Summary {
+  /** Went public this run, as Pending verification. */
+  published: number
   approved: number
   rejected: number
   unsure: number
@@ -65,132 +83,163 @@ export const reviewKey = (c: Pick<Candidate, 'kind' | 'id'>) =>
   `${c.kind}_${c.id}`
 
 export async function runReview(deps: Deps): Promise<Summary> {
-  const summary: Summary = { approved: 0, rejected: 0, unsure: 0, waiting: 0 }
-  const queue = (await deps.list()).sort((a, b) =>
+  const summary: Summary = {
+    published: 0,
+    approved: 0,
+    rejected: 0,
+    unsure: 0,
+    waiting: 0,
+  }
+  const base = (c: Candidate, hash: string) => ({
+    kind: c.kind,
+    item_id: c.id,
+    owner_uid: c.record.owner_uid ?? null,
+    edit: c.edit,
+    content_hash: hash,
+    linter_version: LINTER_VERSION,
+  })
+  const save = (
+    c: Candidate,
+    hash: string,
+    state: StoredReview['state'],
+    reasons: Reason[],
+    model: string | null,
+  ) =>
+    deps.setReview(reviewKey(c), {
+      ...base(c, hash),
+      state,
+      reasons,
+      model,
+      reviewed_at: new Date().toISOString(),
+    })
+
+  // Step 1: publish. An item that clears the key check goes public right away
+  // as "Pending verification". Nothing here asks the model.
+  const pending = (await deps.list()).sort((a, b) =>
     a.waitingSince.localeCompare(b.waitingSince),
   )
-  let handled = 0
-  for (const c of queue) {
-    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) {
-      // Admins skip the AI check. Their items still need publishing, so the
-      // bot approves them; the store's own secret and private data check runs.
-      try {
-        await deps.approve(c)
-        summary.approved += 1
-        deps.log(`${reviewKey(c)} approved: owner is an admin`)
-      } catch (error) {
-        deps.log(`${reviewKey(c)} left for a person: ${String(error)}`)
-      }
-      continue
-    }
+  for (const c of pending.slice(0, MAX_PUBLISH_PER_RUN)) {
+    // Held after reports shows as pending too. It stays down until a person
+    // restores it on the Review page.
+    if (await deps.isHeld(c)) continue
     const key = reviewKey(c)
     const text = reviewText(c.kind, c.record)
     const hash = contentHash(text)
-    const seen = await deps.getReview(key)
-    // A person already has this exact text; do not ask the model again.
-    if (seen?.content_hash === hash && seen.state === 'unsure') continue
-    if (handled >= MAX_PER_RUN) {
-      summary.waiting += 1
+    const isAdmin =
+      !!c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))
+    const lint = lintFor(c.kind, c.record)
+    if (!isAdmin && lint.findings.some((f) => f.severity === 'block')) {
+      // A real key in the text: never published.
+      const { reasons } = decide(lint, null)
+      await save(c, hash, 'rejected', reasons, null)
+      await deps.reject(c)
+      summary.rejected += 1
+      deps.log(`${key}: held back, ${reasons[0]?.why ?? 'blocked'}`)
       continue
     }
-    const base = {
-      kind: c.kind,
-      item_id: c.id,
-      owner_uid: c.record.owner_uid ?? null,
-      edit: c.edit,
-      content_hash: hash,
-      linter_version: LINTER_VERSION,
-    }
-    const lint = lintFor(c.kind, c.record)
-    let outcome: Outcome
-    let reasons: Reason[]
-    let model: string | null = null
-    if (lint.findings.some((f) => f.severity === 'block')) {
-      ;({ outcome, reasons } = decide(lint, null))
-    } else {
-      const chunks = splitText(text)
-      if (chunks.length > MAX_CHUNKS) {
-        // Too long to read in full automatically. A person reads it; nothing
-        // after a cut is ever waved through.
-        ;({ outcome, reasons } = decide(lint, {
-          verdict: 'unsure',
-          reasons: [
-            {
-              quote: '',
-              why: 'This item is too long for the automatic review, so a person will read it.',
-              fix: '',
-            },
-          ],
-        }))
-      } else {
-        const verdicts: Verdict[] = []
-        let stopped = false
-        for (const chunk of chunks) {
-          const answer = await deps.ask(
-            buildMessages(chunk, undefined, scanNotes(lint)),
-          )
-          if (!answer.ok) {
-            deps.log(`${reviewKey(c)} waits: ${answer.detail}`)
-            if (seen?.content_hash !== hash)
-              await deps.setReview(key, {
-                ...base,
-                state: 'queued',
-                reasons: [],
-                model: null,
-                reviewed_at: new Date().toISOString(),
-              })
-            summary.waiting += 1
-            // Out of free quota or the service is down: the rest wait too.
-            summary.waiting += queue.length - queue.indexOf(c) - 1
-            stopped = true
-            break
-          }
-          model = answer.model
-          deps.log(
-            `${reviewKey(c)} reviewed by ${model}; remaining requests ${answer.limits.remainingRequests ?? '?'}, tokens ${answer.limits.remainingTokens ?? '?'}`,
-          )
-          verdicts.push(parseVerdict(answer.content, chunk))
-        }
-        if (stopped) break
-        ;({ outcome, reasons } = decide(lint, combineVerdicts(verdicts)))
-      }
-    }
-    handled += 1
-    const stored = (state: StoredReview['state']) =>
-      deps.setReview(key, {
-        ...base,
-        state,
-        reasons,
-        model,
-        reviewed_at: new Date().toISOString(),
-      })
-    if (outcome === 'approve') {
-      try {
-        await deps.approve(c)
-        await stored('approved')
-        summary.approved += 1
-      } catch (error) {
-        // The review code refuses what a person must look at (for example a
-        // personal location the privacy check found). Never force it through.
-        reasons = [
+    try {
+      await deps.approve(c)
+    } catch (error) {
+      // The review code refuses what a person must look at (for example a
+      // personal location the privacy check found). Never force it through.
+      await save(
+        c,
+        hash,
+        'unsure',
+        [
           {
             quote: '',
             why: `A person needs to look at this: ${(error as Error).message}`,
             fix: '',
           },
-        ]
-        await stored('unsure')
-        summary.unsure += 1
+        ],
+        null,
+      )
+      summary.unsure += 1
+      continue
+    }
+    // Live and not yet checked. This keeps a Verified badge from carrying over
+    // to changed text. An admin's own item skips the model, so it is Verified.
+    await save(c, hash, isAdmin ? 'approved' : 'queued', [], null)
+    summary.published += 1
+    deps.log(`${key}: published${isAdmin ? ' (owner is an admin)' : ''}`)
+  }
+
+  // Step 2: verify what is already live, first come first served.
+  const live = (await deps.listToVerify()).sort((a, b) =>
+    a.waitingSince.localeCompare(b.waitingSince),
+  )
+  let handled = 0
+  for (const c of live) {
+    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) continue
+    const key = reviewKey(c)
+    const text = reviewText(c.kind, c.record)
+    const hash = contentHash(text)
+    const seen = await deps.getReview(key)
+    if (handled >= MAX_PER_RUN) {
+      summary.waiting += 1
+      continue
+    }
+    const lint = lintFor(c.kind, c.record)
+    let outcome: Outcome
+    let reasons: Reason[]
+    let harmful: boolean
+    let model: string | null = null
+    const chunks = splitText(text)
+    if (chunks.length > MAX_CHUNKS) {
+      // Too long to read in full automatically. It is never cut and waved
+      // through, so the badge stays Unverified.
+      ;({ outcome, reasons, harmful } = decide(lint, {
+        verdict: 'unsure',
+        reasons: [
+          {
+            quote: '',
+            why: 'This item is too long for the automatic review.',
+            fix: '',
+          },
+        ],
+      }))
+    } else {
+      const verdicts: Verdict[] = []
+      let stopped = false
+      for (const chunk of chunks) {
+        const answer = await deps.ask(
+          buildMessages(chunk, undefined, scanNotes(lint)),
+        )
+        if (!answer.ok) {
+          deps.log(`${key} waits: ${answer.detail}`)
+          if (seen?.content_hash !== hash)
+            await save(c, hash, 'queued', [], null)
+          summary.waiting += 1
+          // Out of free quota or the service is down: the rest wait too.
+          summary.waiting += live.length - live.indexOf(c) - 1
+          stopped = true
+          break
+        }
+        model = answer.model
+        deps.log(
+          `${key} reviewed by ${model}; remaining requests ${answer.limits.remainingRequests ?? '?'}, tokens ${answer.limits.remainingTokens ?? '?'}`,
+        )
+        verdicts.push(parseVerdict(answer.content, chunk))
       }
+      if (stopped) break
+      ;({ outcome, reasons, harmful } = decide(lint, combineVerdicts(verdicts)))
+    }
+    handled += 1
+    if (outcome === 'approve') {
+      await save(c, hash, 'approved', [], model)
+      summary.approved += 1
     } else if (outcome === 'reject') {
-      await stored('rejected')
-      await deps.reject(c)
+      await save(c, hash, 'rejected', reasons, model)
+      // Unverified items stay live. Only a harmful one comes down.
+      if (harmful) await deps.reject(c)
       summary.rejected += 1
     } else {
-      await stored('unsure')
+      await save(c, hash, 'unsure', reasons, model)
       summary.unsure += 1
     }
-    deps.log(`${key}: ${outcome}`)
+    await deps.finish(c)
+    deps.log(`${key}: ${outcome}${harmful ? ' (harmful, taken down)' : ''}`)
   }
   return summary
 }
@@ -364,19 +413,28 @@ async function main() {
   }
 
   const adminCache = new Map<string, boolean>()
+  const backfilled = await backfillQueued(adminDb)
+  if (backfilled)
+    console.log(`Queued ${backfilled} live items for verification`)
   const summary = await runReview({
     list: () => listCandidates(stores),
     async isAdmin(uid) {
       if (!adminCache.has(uid))
-        adminCache.set(uid, (await adminDb.doc(`admins/${uid}`).get()).exists)
+        adminCache.set(uid, await isAdminUid(adminDb, uid))
       return adminCache.get(uid)!
     },
+    isHeld: async (c) =>
+      (await adminDb.doc(`moderation_holds/${holdId(c.kind, c.id)}`).get())
+        .exists,
+    listToVerify: () => listToVerify(adminDb),
+    finish: (c) => finishRequest(adminDb, c),
     async getReview(key) {
       const snap = await getDoc(doc(db, 'safety_reviews', key))
       return snap.exists() ? (snap.data() as StoredReview) : null
     },
     async setReview(key, data) {
       await setDoc(doc(db, 'safety_reviews', key), data)
+      await recordVerdict(adminDb, key, String(data.state))
     },
     approve: (c) => decideOnItem(stores, c, 'approved'),
     reject: (c) => decideOnItem(stores, c, 'rejected'),
@@ -387,7 +445,7 @@ async function main() {
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `changed=${summary.approved + summary.rejected}\n`,
+      `changed=${summary.published + summary.approved + summary.rejected + summary.unsure}\n`,
     )
   process.exit(0)
 }

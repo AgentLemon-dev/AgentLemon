@@ -232,7 +232,7 @@ function PublishingReview<T extends Shareable>({
           >
             {item.visibility === 'friends'
               ? 'Confirm and share with friends'
-              : 'Confirm and submit for review'}
+              : 'Confirm and publish'}
           </button>
           <button type="button" className={secondaryButton} onClick={onCancel}>
             Cancel

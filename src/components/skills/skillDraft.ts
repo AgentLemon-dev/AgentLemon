@@ -454,7 +454,7 @@ export function saveLabel(
   if (visibility === 'friends') return 'Save and share with friends'
   if (live?.visibility === 'public' && live.review_status === 'approved')
     return 'Submit the edit for review'
-  return 'Submit for public review'
+  return 'Publish'
 }
 
 export function savedMessage(

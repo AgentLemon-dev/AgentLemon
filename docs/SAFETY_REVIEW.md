@@ -8,11 +8,14 @@ Applies to skills, agents, councils and public stacks. Everything is free: Fireb
 
 1. The author makes an item public. The privacy check runs as today.
 2. The browser linter (`docs/SAFETY_LINTER.md`) runs. A real key stops the submission and shows where. Possible private data shows a warning the publisher confirms.
-3. The item is **Under review**. Everyone except admins goes through the review, first come, first served. An admin's own items skip the AI and are approved by the bot at the next run.
-4. A scheduled job re-lints it, sends the text to a free model API as quoted data, and gets a fixed JSON verdict: pass, unsure or reject, with reasons.
-5. Pass: approved and published at the next catalog build. Unsure: an admin decides. Reject: the author sees the reasons and what to fix, and can edit and resubmit.
-6. If the model is out of quota or down, the item waits. A failure never approves anything.
-7. The model can only block or flag. A clean result needs the linter and the model to agree.
+3. A scheduled job (about every 5 minutes) publishes it: the item goes public as **Pending verification**. Admins' own items go public the same way and skip the AI.
+4. The same job then re-lints the live item, sends the text to a free model API as quoted data, and gets a fixed JSON verdict: pass, unsure or reject, with reasons and a `harmful` flag.
+5. Pass: **Verified**. Reject or unsure: **Unverified**, and the item stays live. A reject with `harmful` (malware, stealing keys or files, destructive commands) takes the item down at once and the author sees why. The author can edit it, or ask for another review of an Unverified item.
+6. If the model is out of quota or down, the item simply stays Pending verification. A failure never marks anything Verified.
+7. The model can only block or flag. Verified needs the linter and the model to agree.
+8. Changed text goes back to Pending verification, because a verdict belongs to the exact text it read.
+
+Copy for people says AgentLemon reviews items, never that an AI does.
 
 ## Reports and hiding (step 1, built)
 
@@ -28,14 +31,17 @@ Applies to skills, agents, councils and public stacks. Everything is free: Fireb
 
 ## The automatic reviewer (steps 2 and 3, built)
 
-- `scripts/safetyReview.ts` runs every 15 minutes (`.github/workflows/safety-review.yml`). It signs in as the bot admin `safety-bot`, so the security rules and the Review page's own approve and reject code apply.
-- Order: first come, first served, new items and pending edits alike. Admins' own items are skipped. At most 15 items a run.
+- `scripts/safetyReview.ts` runs every 5 minutes, started by the connector Worker's cron (`.github/workflows/safety-review.yml`; GitHub's own 15 minute schedule is a backup). It signs in as the bot admin `safety-bot`, so the security rules and the Review page's own approve and reject code apply.
+- Two steps per run. Step 1 publishes: every pending item and edit that clears the key check goes live and gets a `queued` verdict record. An item with a real key is never published (rejected with the key's location). Step 2 verifies: it reads the live items whose record is `queued` (a small query, so the free Firestore read quota is safe) and items whose author asked again, first come first served, at most 15 a run.
+- A one-time backfill (`moderation_state/review_backfill`) queues items that were already live before this flow.
 - The reviewer follows `docs/review-policy.md`. Owners edit that file by pull request.
-- Models: `openai/gpt-oss-120b`, then `openai/gpt-oss-safeguard-20b` (built for policy-based safety judging; the probe showed llama-3.3-70b is not on this key, and the free limit is 8000 tokens a minute). If both are rate limited the items wait.
-- The reviewer reads everything: name, description, and for a skill every file (SKILL.md, references, scripts). Text is never cut. It is split into pieces of up to 14,000 characters (about 3,500 tokens, to fit the 8000 tokens a minute limit), and every piece must pass. Over 4 pieces goes straight to a person.
+- Models: `openai/gpt-oss-120b`, then `openai/gpt-oss-safeguard-20b` (built for policy-based safety judging; the probe showed llama-3.3-70b is not on this key, and the free limit is 8000 tokens a minute). If both are rate limited the items stay Pending verification.
+- The reviewer reads everything: name, description, and for a skill every file (SKILL.md, references, scripts). Text is never cut. It is split into pieces of up to 14,000 characters (about 3,500 tokens, to fit the 8000 tokens a minute limit), and every piece must pass. Over 4 pieces stays Unverified.
 - Only a real-looking key or token written into the text (SL-16) blocks. Instructions that touch credentials or private data (SL-05, SL-06, SL-13, SL-15) are warnings: the publisher reads them in the publish dialog and confirms. Every other linter finding is also a warning, given to the model as scan notes, so a normal skill is not stopped by a wording rule.
-- Approve only if there is no block finding and the model says pass. A linter block rejects without asking the model. Unsure and unreadable answers go to a person. A rejection must quote the author's own words.
-- Verdicts: `safety_reviews/{kind}_{id}`. The author sees them on the item card (a Published, Under review or Not approved badge; Not approved opens the reasons with an Edit and resubmit button). Items with a person or hidden after reports read as Under review to the author. Visitors see nothing until an item is published.
+- Verified needs a pass from the model. A reject must quote the author's own words, or it counts as unsure (Unverified).
+- Verdicts: `safety_reviews/{kind}_{id}` with a hash of the exact text. `queued` or no record is Pending verification, `approved` is Verified, `rejected` and `unsure` are Unverified. Authors read their own record; the public badge comes from the catalog build.
+- An author asks for another review with `review_requests/{kind}_{id}`; the bot deletes it once the item has a new verdict.
+- How long until live: up to about 5 minutes for the job, plus the catalog build the workflow starts when anything changed (the same CI run that deploys, about 10 minutes). The hourly build is only a backup.
 - Run the workflow with `probe=true` to list the models the key can use and the free limits.
 
 ## The stacks gate (step 4, built)
@@ -54,4 +60,4 @@ Skills may include scripts at every visibility. The reviewer reads them in full 
 
 ## Stored data
 
-New collections only: `moderation_holds`, `moderation_state`, and later `safety_reviews`. No field is added to any existing record.
+New collections only: `moderation_holds`, `moderation_state`, `safety_reviews` and `review_requests`. No field is added to any existing record.
