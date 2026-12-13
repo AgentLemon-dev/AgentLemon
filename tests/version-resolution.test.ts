@@ -39,7 +39,9 @@ test('local and connector resolve the same old pin; bad version responses fail c
           ? Response.json([latest])
           : url.endsWith('/origins.json')
             ? Response.json({})
-            : fetchVersion(url),
+            : url.endsWith('/verification.json')
+              ? new Response('no', { status: 404 })
+              : fetchVersion(url),
     })
     const remote = new Client({ name: 'remote-version-test', version: '1' })
     await remote.connect(

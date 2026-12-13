@@ -1,3 +1,4 @@
+import { createVerificationSource } from './verification'
 import { parseArgs } from 'node:util'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import {
@@ -41,6 +42,12 @@ try {
       localSkillReader(source),
       origins,
       localCouncilReader(source, origins),
+      source === undefined || /^https?:/i.test(source)
+        ? createVerificationSource(
+            (url) => fetch(url, { signal: AbortSignal.timeout(5000) }),
+            new URL('verification.json', source ?? DEFAULT_CATALOG_URL).href,
+          )
+        : undefined,
     )
     const shutdown = () => {
       void server.close().finally(() => process.exit(0))

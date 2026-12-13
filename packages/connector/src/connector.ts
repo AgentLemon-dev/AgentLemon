@@ -1,3 +1,4 @@
+import { createVerificationSource } from '../../mcp-server/src/verification'
 import { hostedCouncilReader } from '../../mcp-server/src/councils'
 /**
  * AgentLemon remote connector: the request handler.
@@ -79,6 +80,11 @@ export function createConnector(options: ConnectorOptions = {}) {
     connector_link: hostedSkillReader(CATALOG_URL, fetchCatalog, now),
     get_item: hostedSkillReader(CATALOG_URL, fetchCatalog, now, 'get_item'),
   } satisfies Record<PrivateItemHint, unknown>
+  const verification = createVerificationSource(
+    fetchCatalog,
+    new URL('verification.json', CATALOG_URL).href,
+    now,
+  )
   const snapshot = parsePublicCatalog(bundledCatalog)
   let skillIndex:
     { value: ReturnType<typeof parsePublicSkillIndex>; at: number } | undefined
@@ -314,6 +320,7 @@ export function createConnector(options: ConnectorOptions = {}) {
         hint,
         // Gemini identifies itself with User-Agent: Google.
         /^google\b/i.test(request.headers.get('User-Agent') ?? ''),
+        verification,
       )
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,

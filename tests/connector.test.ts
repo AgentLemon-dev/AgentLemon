@@ -231,6 +231,9 @@ test('connector reads the live catalog, caches it, and falls back safely', async
   const live = createConnector({
     now: () => clock,
     fetchCatalog: async (url) => {
+      // The review status file is not the catalog: not counted, not required.
+      if (url.endsWith('/verification.json'))
+        return new Response('no', { status: 404 })
       calls++
       assert.equal(url, CATALOG_URL)
       return Response.json(two)

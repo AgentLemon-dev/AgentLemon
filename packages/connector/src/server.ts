@@ -10,6 +10,10 @@ import {
 import { skillTools, hostedSkillReader } from '../../mcp-server/src/skills'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import {
+  withVerification,
+  type VerificationFile,
+} from '../../mcp-server/src/verification'
+import {
   CallToolRequestSchema,
   ErrorCode,
   GetPromptRequestSchema,
@@ -129,6 +133,7 @@ export function createConnectorServer(
   // and rejects deep or oneOf schemas. For Gemini the list is shallow; calls
   // are still validated in full by the handlers below.
   compact = false,
+  verification?: () => Promise<VerificationFile | null>,
 ) {
   const resolveAgent =
     resolve ?? (async (value: string) => selectAgent(catalog, value, hint))
@@ -193,6 +198,14 @@ export function createConnectorServer(
   })
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const result = await handleCall(request)
+    return verification && !('isError' in result)
+      ? withVerification(request.params.name, result, verification)
+      : result
+  })
+  async function handleCall(request: {
+    params: { name: string; arguments?: unknown }
+  }) {
     try {
       const { name, arguments: args = {} } = request.params
       if (account && accountToolNames.has(name))
@@ -238,7 +251,7 @@ export function createConnectorServer(
         ],
       }
     }
-  })
+  }
 
   server.setRequestHandler(ListPromptsRequestSchema, async () => ({
     prompts: [{ name: GUIDE_NAME, description: guideDescription }],
