@@ -36,11 +36,20 @@ export const seedAgentRepository: AgentRepository = {
   recordView: async () => {},
 }
 
+/** How long a catalog read is reused before `/catalog.json` is read again. */
+export const CATALOG_FRESH_MS = 5 * 60 * 1000
+
 /** Static reads. Votes live in `src/services/ratings.ts`. Publishing awaits the author flow. */
 export function createFirestoreAgentRepository(): AgentRepository {
   let cached = structuredClone([...SEED_AGENTS])
   let pending: Promise<AgentManifest[]> | undefined
+  // When the last good catalog was read. Pages, the bell and item actions all
+  // ask for the catalog, so a fresh snapshot is reused instead of fetched,
+  // parsed and checked again on every click. The file changes at most hourly.
+  let freshAt = -Infinity
   const listAgents = (): Promise<AgentManifest[]> => {
+    if (!pending && Date.now() - freshAt < CATALOG_FRESH_MS)
+      return Promise.resolve(structuredClone(cached))
     if (!pending) {
       pending = (async () => {
         try {
@@ -49,6 +58,7 @@ export function createFirestoreAgentRepository(): AgentRepository {
           })
           if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)
           cached = validateCatalog(await response.json())
+          freshAt = Date.now()
         } catch {
           // Network, SPA rewrite, or invalid snapshot: preserve the last valid data.
         }
