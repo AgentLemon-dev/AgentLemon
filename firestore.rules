@@ -69,12 +69,24 @@ service cloud.firestore {
         && data.first_seen is map && data.first_seen.size() <= 300
         && data.updated_at is string && data.updated_at.size() <= 40;
     }
+    // Work categories on the Stacks page (README section 4, 2026-12-13). Shape
+    // and size only; readWorkCategories in src/lib/workCategories.ts checks
+    // every entry, including that each item points at a listed category.
+    function validWorkCategories(data) {
+      return data.keys().hasOnly(['schema_version', 'categories', 'by_item', 'updated_at'])
+        && data.keys().hasAll(['schema_version', 'categories', 'by_item', 'updated_at'])
+        && data.schema_version == 1
+        && data.categories is list && data.categories.size() <= 32
+        && data.by_item is map && data.by_item.size() <= 600
+        && data.updated_at is string && data.updated_at.size() <= 40;
+    }
     function validPrivateDoc(doc, data) {
       return (doc == 'preferences' && validPreferences(data))
         || (doc == 'stacks' && validStacks(data))
         || (doc == 'stack_activity' && validStackActivity(data))
         || (doc == 'stack_pins' && validStackPins(data))
-        || (doc == 'bell_seen' && validBellSeen(data));
+        || (doc == 'bell_seen' && validBellSeen(data))
+        || (doc == 'work_categories' && validWorkCategories(data));
     }
     match /users/{uid} {
       allow get: if signedIn();
@@ -139,11 +151,11 @@ service cloud.firestore {
       }
       match /private/{doc} {
         allow read: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories'];
         allow create, update: if signedIn() && request.auth.uid == uid
           && validPrivateDoc(doc, request.resource.data);
         allow delete: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories'];
       }
       match /chat_blocks/{blockedUid} {
         allow read, delete: if signedIn() && request.auth.uid == uid;

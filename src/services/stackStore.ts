@@ -23,6 +23,11 @@ import {
   validateStacksDoc,
 } from '../lib/stacks'
 import { emptyPins, readStackPins, type StackPinsDoc } from '../lib/stackPins'
+import {
+  emptyWorkCategories,
+  readWorkCategories,
+  type WorkCategoriesDoc,
+} from '../lib/workCategories'
 import type { ActivityEvent, StackActivityDoc, StacksDoc } from '../types/stack'
 
 export type StackChange = (doc: StacksDoc) => StacksDoc
@@ -251,6 +256,51 @@ export async function stackPinStore() {
   await auth.authStateReady()
   if (!auth.currentUser) throw new Error('Sign in to pin items.')
   return createStackPinStore(db, auth.currentUser.uid)
+}
+
+/**
+ * Work categories: `users/{uid}/private/work_categories`, owner-only. A
+ * missing document is an empty one and is created by the first edit. An
+ * unreadable document throws; it is never treated as empty, so a bad read can
+ * never be saved over the user's categories.
+ */
+export function createWorkCategoryStore(db: Firestore, uid: string) {
+  const ref = () => doc(db, 'users', uid, 'private', 'work_categories')
+  const unreadable = 'Your work categories could not be read.'
+  return {
+    async load(): Promise<WorkCategoriesDoc> {
+      const snapshot = await getDocFromServer(ref())
+      if (!snapshot.exists()) return emptyWorkCategories(new Date())
+      const parsed = readWorkCategories(snapshot.data())
+      if (!parsed) throw new Error(unreadable)
+      return parsed
+    },
+    async change(
+      change: (doc: WorkCategoriesDoc) => WorkCategoriesDoc,
+    ): Promise<WorkCategoriesDoc> {
+      return runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(ref())
+        const current = snapshot.exists()
+          ? readWorkCategories(snapshot.data())
+          : emptyWorkCategories(new Date())
+        if (!current) throw new Error(unreadable)
+        const next = change(current)
+        if (!readWorkCategories(next))
+          throw new Error('Your work categories could not be saved.')
+        transaction.set(ref(), next)
+        return next
+      })
+    },
+  }
+}
+
+/** The signed-in user's work category store, loading Firebase on first use. */
+export async function workCategoryStore() {
+  const { getFirebaseServices } = await import('../lib/firebase')
+  const { db, auth } = getFirebaseServices()
+  await auth.authStateReady()
+  if (!auth.currentUser) throw new Error('Sign in to use work categories.')
+  return createWorkCategoryStore(db, auth.currentUser.uid)
 }
 
 /**
