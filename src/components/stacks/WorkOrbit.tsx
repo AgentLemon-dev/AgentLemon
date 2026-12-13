@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ITEM_DRAG, hasItemDrag } from '@/components/stacks/CategoryBoard'
 import { cn } from '@/components/ui'
 import type { LoadedItem } from '@/components/stacks/useStacks'
 import type { CategoryGroup, WorkItemKey } from '@/lib/workCategories'
@@ -53,6 +54,7 @@ export function WorkOrbit({
   onItem,
   onGroup,
   onAll,
+  onDropItem,
 }: {
   groups: readonly CategoryGroup[]
   byKey: ReadonlyMap<WorkItemKey, LoadedItem>
@@ -64,10 +66,13 @@ export function WorkOrbit({
   onItem: (key: WorkItemKey) => void
   onGroup: (id: string) => void
   onAll: () => void
+  /** An item card was dropped on a hub. */
+  onDropItem: (key: WorkItemKey, groupId: string) => void
 }) {
   const perPage = phone ? 1 : PER_PAGE
   const pages = Math.max(1, Math.ceil(groups.length / perPage))
   const [page, setPage] = useState(0)
+  const [over, setOver] = useState<string | null>(null)
   useEffect(() => {
     setPage((current) => Math.min(current, pages - 1))
   }, [pages])
@@ -109,7 +114,11 @@ export function WorkOrbit({
     >
       <div
         className="relative mx-auto w-full"
-        style={{ aspectRatio: `${width} / ${height}`, maxWidth: width }}
+        style={{
+          aspectRatio: `${width} / ${height}`,
+          // Fit the screen: the picture never needs scrolling to see all hubs.
+          maxWidth: `calc((100dvh - 15rem) * ${width / height})`,
+        }}
       >
         <svg
           aria-hidden="true"
@@ -194,6 +203,19 @@ export function WorkOrbit({
               aria-pressed={selectedGroup === group.id}
               aria-label={`${group.name}, ${group.keys.length} items`}
               onClick={() => onGroup(group.id)}
+              onDragOver={(event) => {
+                if (!hasItemDrag(event)) return
+                event.preventDefault()
+                setOver(group.id)
+              }}
+              onDragLeave={() => setOver(null)}
+              onDrop={(event) => {
+                const key = event.dataTransfer.getData(ITEM_DRAG) as WorkItemKey
+                setOver(null)
+                if (!key || !byKey.has(key)) return
+                event.preventDefault()
+                if (!group.keys.includes(key)) onDropItem(key, group.id)
+              }}
               style={{
                 ...pct(hub.x, hub.y),
                 borderColor: color,
@@ -202,7 +224,9 @@ export function WorkOrbit({
               className={cn(
                 'absolute flex aspect-square w-[16%] min-w-[96px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 bg-[var(--st-hub)] px-2 text-center outline-offset-6 hover:bg-[var(--st-hover)] focus-visible:outline-3 focus-visible:outline-[var(--st-focus)]',
                 phone && 'w-[34%]',
-                selectedGroup === group.id && 'bg-[var(--st-hover)]',
+                (selectedGroup === group.id || over === group.id) &&
+                  'bg-[var(--st-hover)]',
+                over === group.id && 'outline-3 outline-[var(--st-lemon)]',
               )}
             >
               <span className="max-w-full truncate text-sm font-semibold">
@@ -224,9 +248,13 @@ export function WorkOrbit({
                 <button
                   key={key}
                   type="button"
-                  aria-pressed={on}
                   aria-label={`${item.name}, ${item.kind}, ${info}`}
                   onClick={() => onItem(key)}
+                  draggable={!phone}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(ITEM_DRAG, key)
+                    event.dataTransfer.effectAllowed = 'move'
+                  }}
                   style={{ ...pct(x, y), borderColor: color }}
                   className={cn(
                     'absolute flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] bg-[var(--st-node)] outline-offset-2 hover:bg-[var(--st-hover)] focus-visible:outline-3 focus-visible:outline-[var(--st-focus)]',

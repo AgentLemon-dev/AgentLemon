@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { accountFixture, rpc, toolBody } from './connectorFixture'
 import { skill } from './skillFixture'
 import { SEED_AGENTS } from '../src/data/seedAgents'
-import { createStarterDoc } from '../src/lib/stacks'
+import { copyItem, createStarterDoc, removeFromStack } from '../src/lib/stacks'
 import type { StackActivityDoc, StacksDoc } from '../src/types/stack'
 
 /** Firestore REST value encoding, as the connector writes it. */
@@ -314,4 +314,32 @@ test('get_my_stack lists items the user pinned on that stack, at their exact ver
   ])
   assert.match(mine.brief, /skill options-pricing@1\.2\.0 by Maya Lin/)
   assert.doesNotMatch(mine.brief, /exam-coach/)
+})
+
+test('get_my_stack still returns what the page assigns to each AI (Stacks page change, 2026-12-13)', async () => {
+  const { client, seed, stacks } = setup()
+  const { access_token } = await client.connect()
+  const call = async (name: string, args: object = {}) =>
+    toolBody(await client.send(rpc(name, args), '/account/mcp', access_token))
+  const at = new Date(client.now())
+  seed(createStarterDoc([], at.toISOString()))
+  await call('save_skill', { skill: skill() })
+  const ids = (body: { items: { id: string }[] }) =>
+    body.items.map((item) => item.id)
+  // The Claude stack, selected by the calling app, lists the item.
+  assert.deepEqual(ids(await call('get_my_stack')), ['pdf-forms'])
+
+  // The page's "AIs that load this" checkbox adds ChatGPT (copyItem), then
+  // clears Claude (removeFromStack). The connector follows each change.
+  const key = 'skill:pdf-forms'
+  seed(copyItem(stacks()!, key, 'chatgpt', at))
+  assert.deepEqual(ids(await call('get_my_stack')), ['pdf-forms'])
+  assert.deepEqual(ids(await call('get_my_stack', { stack: 'ChatGPT' })), [
+    'pdf-forms',
+  ])
+  seed(removeFromStack(stacks()!, key, 'claude', at))
+  assert.deepEqual(ids(await call('get_my_stack')), [])
+  assert.deepEqual(ids(await call('get_my_stack', { stack: 'ChatGPT' })), [
+    'pdf-forms',
+  ])
 })

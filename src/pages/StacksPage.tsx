@@ -1,111 +1,30 @@
 import '@/theme/stacks.css'
-import { Map as MapIcon, Pin, Plus, Route, SquareKanban } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { PageHold } from '@/components/PageShell'
 import RequireAccount from '@/components/RequireAccount'
 import { NewStackDialog } from '@/components/stacks/NewStackDialog'
-import type { LiveStatus } from '@/components/stacks/live'
-import {
-  LiveChip,
-  LiveRegion,
-  MoveMenu,
-  type MoveTarget,
-} from '@/components/stacks/parts'
+import { LiveRegion } from '@/components/stacks/parts'
 import { usePublicStacks } from '@/components/stacks/usePublicStacks'
-import { PinnedItems, usePinsDoc } from '@/components/stacks/PinnedItems'
-import { PhoneStacks } from '@/components/stacks/PhoneStacks'
+import { usePinsDoc } from '@/components/stacks/PinnedItems'
 import { RulesDialog } from '@/components/stacks/RulesDialog'
 import { SplitEditor } from '@/components/stacks/SplitEditor'
-import { StackBoard, type BoardActions } from '@/components/stacks/StackBoard'
-import { StackMap, type MapActions } from '@/components/stacks/StackMap'
 import { WorkCategories } from '@/components/stacks/WorkCategories'
 import {
   isCouncil,
   useMediaQuery,
   useNow,
-  usePageVisible,
   useStacks,
   type StacksState,
 } from '@/components/stacks/useStacks'
 import {
   ArrowIcon,
-  cn,
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui'
-import { MAX_STACKS } from '@/lib/stacks'
 import { Link } from '@/router/Router'
-import { browserStorage, clearMapCache, saveMapCache } from '@/theme/appearance'
-import { useForcedDark, useTheme } from '@/theme/ThemeProvider'
-import type { StacksDoc } from '@/types/stack'
-
-type View = 'map' | 'board' | 'categories'
-
-function readView(): View {
-  const value = new URLSearchParams(window.location.search).get('view')
-  // `categories` is an opt-in trial (README section 4, 2026-12-13); links to
-  // the map and the board keep working as before.
-  return value === 'board' || value === 'categories' ? value : 'map'
-}
-
-function writeView(view: View) {
-  const url = new URL(window.location.href)
-  if (view === 'map') url.searchParams.delete('view')
-  else url.searchParams.set('view', view)
-  // Not a navigation: the page and its focus stay where they are.
-  window.history.replaceState(window.history.state, '', url)
-}
-
-function ViewToggle({
-  view,
-  setView,
-  tone,
-}: {
-  view: View
-  setView: (view: View) => void
-  tone: 'site' | 'map'
-}) {
-  const options: { value: View; label: string; icon: typeof MapIcon }[] = [
-    { value: 'map', label: 'Map', icon: MapIcon },
-    { value: 'board', label: 'Board', icon: SquareKanban },
-  ]
-  return (
-    <div
-      role="group"
-      aria-label="View"
-      className={cn(
-        'inline-flex rounded-full p-1',
-        tone === 'map' ? 'border border-[var(--st-line)]' : 'bg-surface',
-      )}
-    >
-      {options.map(({ value, label, icon: Icon }) => {
-        const on = view === value
-        return (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={on}
-            onClick={() => setView(value)}
-            className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2',
-              tone === 'map'
-                ? on
-                  ? 'bg-[var(--st-text)] text-[var(--st-ground)] focus-visible:outline-[var(--st-lemon)]'
-                  : 'text-[var(--st-muted)] hover:text-[var(--st-text)] focus-visible:outline-[var(--st-lemon)]'
-                : on
-                  ? 'bg-fg text-page focus-visible:outline-accent-fg'
-                  : 'text-fg-muted hover:text-fg focus-visible:outline-accent-fg',
-            )}
-          >
-            <Icon className="size-4" aria-hidden="true" />
-            {label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+import { browserStorage, clearMapCache } from '@/theme/appearance'
+import { useForcedDark } from '@/theme/ThemeProvider'
 
 function Problem({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   return (
@@ -216,147 +135,10 @@ function Setup({ state }: { state: StacksState }) {
         </div>
         <p className="mt-4 text-xs text-fg-muted">
           Your stacks are private. AgentLemon also keeps a private log of which
-          of your items each AI loads, to draw the map. You can clear it in
-          Settings.
+          of your items each AI loads. You can clear it in Settings.
         </p>
       </div>
     </main>
-  )
-}
-
-function SiteHeader({
-  view,
-  setView,
-  wide,
-  doc,
-  live,
-  onRules,
-  onNew,
-}: {
-  view: View
-  setView: (view: View) => void
-  wide: boolean
-  doc: StacksDoc
-  live: LiveStatus
-  onRules: () => void
-  onNew: () => void
-}) {
-  return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <p className="eyebrow">Your AIs</p>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1
-            tabIndex={-1}
-            className="text-4xl font-semibold tracking-[-0.02em] text-fg outline-none"
-          >
-            Stacks
-          </h1>
-          <LiveChip status={live} tone="site" />
-        </div>
-        <p className="mt-2 max-w-xl text-fg-muted">
-          Which AI covers each of your skills, agents and councils.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {wide && <ViewToggle view={view} setView={setView} tone="site" />}
-        <button
-          type="button"
-          onClick={onRules}
-          className={secondaryButtonClass}
-        >
-          <Route className="size-4" aria-hidden="true" />
-          Routing rules
-        </button>
-        <button
-          type="button"
-          onClick={onNew}
-          disabled={doc.stacks.length >= MAX_STACKS}
-          className={primaryButtonClass}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New stack
-        </button>
-      </div>
-    </header>
-  )
-}
-
-function MapHeader({
-  view,
-  setView,
-  live,
-  onRules,
-  onNew,
-  full,
-  pinned,
-}: {
-  view: View
-  setView: (view: View) => void
-  live: LiveStatus
-  onRules: () => void
-  onNew: () => void
-  full: boolean
-  pinned: number
-}): ReactNode {
-  return (
-    <div className="st-glass flex flex-[1_1_auto] flex-col items-start gap-3 p-4">
-      <div>
-        <p className="st-muted font-mono text-[10px] tracking-[0.14em]">
-          YOUR AIS
-        </p>
-        <div className="mt-1 flex items-center gap-3">
-          <h1
-            tabIndex={-1}
-            className="text-3xl font-semibold tracking-[-0.02em] outline-none"
-          >
-            Stacks
-          </h1>
-          <LiveChip status={live} tone="map" />
-        </div>
-      </div>
-      <ViewToggle view={view} setView={setView} tone="map" />
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={onNew}
-          disabled={full}
-          title={
-            full
-              ? `You have ${MAX_STACKS} stacks, the most there can be.`
-              : undefined
-          }
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--st-lemon)] px-3.5 text-sm font-semibold text-[var(--st-tile-ink)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--st-lemon)]"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New stack
-        </button>
-        <button
-          type="button"
-          onClick={onRules}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--st-line)] px-3.5 text-sm font-semibold text-[var(--st-text)] transition hover:bg-[var(--st-line)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--st-lemon)]"
-        >
-          <Route className="size-4" aria-hidden="true" />
-          Routing rules
-        </button>
-        {pinned > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setView('board')
-              window.setTimeout(
-                () => document.getElementById('pinned')?.scrollIntoView(),
-                50,
-              )
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--st-line)] px-3.5 text-sm font-semibold text-[var(--st-text)] transition hover:bg-[var(--st-line)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--st-lemon)]"
-          >
-            <Pin className="size-4" aria-hidden="true" />
-            Pinned from others ({pinned})
-          </button>
-        )}
-      </div>
-    </div>
   )
 }
 
@@ -366,45 +148,14 @@ function StacksScreen() {
   const pins = usePinsDoc()
   const sharing = usePublicStacks(state.doc, pins.doc, { keepCurrent: true })
   const now = useNow()
-  const visible = usePageVisible()
   const wide = useMediaQuery('(min-width: 768px)')
-  const [phoneMap, setPhoneMap] = useState(false)
-  const [view, setViewState] = useState<View>(readView)
-  const [highlight, setHighlight] = useState<string | null>(null)
-  const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null)
-  const [split, setSplit] = useState<{
-    id: string
-    preset?: Record<string, string>
-  } | null>(null)
+  const [split, setSplit] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [editingRules, setEditingRules] = useState(false)
-  const [scrollTo, setScrollTo] = useState<string | null>(null)
 
-  const setView = (next: View) => {
-    if (!wide) {
-      setPhoneMap(next === 'map')
-      return
-    }
-    setViewState(next)
-    writeView(next)
-  }
-
-  // The map is always dark, so while it is on screen the whole page is too
-  // (nav and footer included). Loading counts as the map when the map is
-  // what will show, so a returning user never sees a cream frame first.
-  const categoriesWanted = view === 'categories'
-  const mapWanted = !categoriesWanted && (wide ? view === 'map' : phoneMap)
-  const mapShown =
-    mapWanted &&
-    (state.status === 'loading' || (state.status === 'ready' && !!state.doc))
-  useMapTheme(mapShown, mapWanted && !mapShown)
-
-  useEffect(() => {
-    if (!scrollTo) return
-    const element = document.getElementById(scrollTo)
-    element?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setScrollTo(null)
-  }, [scrollTo, view])
+  // /stacks used to open on a dark map and remember that for the pre-paint
+  // script. It no longer does, so forget it once.
+  useEffect(() => clearMapCache(browserStorage()), [])
 
   if (state.status === 'loading') return <PageHold />
   if (state.status === 'error')
@@ -423,7 +174,7 @@ function StacksScreen() {
           <button
             type="button"
             onClick={() => void state.reload()}
-            className={cn(secondaryButtonClass, 'mt-5')}
+            className={secondaryButtonClass}
           >
             Try again
           </button>
@@ -433,158 +184,42 @@ function StacksScreen() {
   if (!state.doc) return <Setup state={state} />
 
   const doc = state.doc
-  if (categoriesWanted)
-    return (
-      <WorkCategories
-        uid={user?.uid ?? null}
-        doc={doc}
-        items={state.items}
-        onBack={() => {
-          setViewState('map')
-          writeView('map')
-        }}
-      />
-    )
-  const councils = state.items.filter(isCouncil)
   const splitCouncil = split
-    ? councils.find((council) => council.id === split.id)
+    ? state.items.filter(isCouncil).find((council) => council.id === split)
     : undefined
-
-  const move = (
-    key: MoveTarget['key'],
-    from: string | null,
-    to: string,
-    copy: boolean,
-  ) => void state.move(key, from, to, copy)
-
-  const boardActions: BoardActions = {
-    openMove: setMoveTarget,
-    move,
-    remove: (key, from) => void state.remove(key, from),
-    openSplit: (id) => setSplit({ id }),
-    newStack: () => setCreating(true),
-    rules: () => setEditingRules(true),
-  }
-
-  const mapActions: MapActions = {
-    openMove: setMoveTarget,
-    move,
-    openSplit: (id, preset) => setSplit({ id, preset }),
-    newStack: () => setCreating(true),
-    rules: () => setEditingRules(true),
-    showBoard: (focus) => {
-      setView('board')
-      if (focus === 'unsorted') setScrollTo('stacks-unsorted')
-      else if (focus) {
-        setHighlight(focus)
-        setScrollTo(`stack-column-${focus}`)
-      }
-    },
-  }
-
-  const showMap = mapWanted
 
   return (
     <>
       <LiveRegion text={state.announcement} />
-      {showMap ? (
-        <main className="relative w-full flex-1">
-          {state.problem && (
-            <div className="absolute inset-x-4 top-4 z-30 mx-auto max-w-xl">
-              <Problem text={state.problem} onDismiss={state.clearProblem} />
-            </div>
-          )}
-          <StackMap
-            doc={doc}
-            items={state.items}
-            events={state.activity?.events ?? []}
-            now={now}
-            paused={!visible}
-            live={state.live}
-            lastMove={state.lastMove}
-            actions={mapActions}
-            header={
-              !wide ? (
-                <ViewToggle view="map" setView={setView} tone="map" />
-              ) : (
-                <MapHeader
-                  view={view}
-                  setView={setView}
-                  live={state.live}
-                  onRules={() => setEditingRules(true)}
-                  onNew={() => setCreating(true)}
-                  full={doc.stacks.length >= MAX_STACKS}
-                  pinned={Object.keys(pins.doc?.pins ?? {}).length}
-                />
-              )
-            }
-          />
-        </main>
-      ) : (
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 pt-10 pb-24 sm:px-6 sm:pt-14">
-          <SiteHeader
-            view={view}
-            setView={setView}
-            wide={wide}
-            doc={doc}
-            live={state.live}
-            onRules={() => setEditingRules(true)}
-            onNew={() => setCreating(true)}
-          />
-          {state.problem && (
-            <Problem text={state.problem} onDismiss={state.clearProblem} />
-          )}
-          {!wide && <ViewToggle view="board" setView={setView} tone="site" />}
-          {wide ? (
-            <StackBoard
-              doc={doc}
-              items={state.items}
-              now={now}
-              moves={state.recentMoves}
-              actions={boardActions}
-              highlight={highlight}
-              sharing={sharing}
-            />
-          ) : (
-            <PhoneStacks
-              doc={doc}
-              items={state.items}
-              now={now}
-              move={state.move}
-              remove={state.remove}
-              openSplit={(id) => setSplit({ id })}
-              sharing={sharing}
-            />
-          )}
-          <PinnedItems stacks={doc.stacks} pins={pins} />
-        </main>
+      {state.problem && (
+        <div className="mx-auto mt-6 w-full max-w-7xl px-4 sm:px-6">
+          <Problem text={state.problem} onDismiss={state.clearProblem} />
+        </div>
       )}
-
-      {moveTarget && (
-        <MoveMenu
-          doc={doc}
-          target={moveTarget}
-          onClose={() => setMoveTarget(null)}
-          onMove={(to, copy) => {
-            setMoveTarget(null)
-            move(moveTarget.key, moveTarget.from, to, copy)
-          }}
-          onRemove={
-            moveTarget.from
-              ? () => {
-                  setMoveTarget(null)
-                  void state.remove(moveTarget.key, moveTarget.from!)
-                }
-              : null
-          }
-        />
-      )}
+      <WorkCategories
+        uid={user?.uid ?? null}
+        doc={doc}
+        items={state.items}
+        actions={{
+          setCovered: (key, stackId, on) => {
+            const placed = doc.placements[key]?.stacks ?? []
+            if (!on) void state.remove(key, stackId)
+            else if (placed.length === 0)
+              void state.move(key, null, stackId, false)
+            else void state.move(key, placed[0], stackId, true)
+          },
+          openSplit: setSplit,
+          newStack: () => setCreating(true),
+          rules: () => setEditingRules(true),
+          sharing,
+          pins,
+        }}
+      />
       {splitCouncil && (
         <SplitEditor
           doc={doc}
           council={splitCouncil}
           items={state.items}
-          preset={split?.preset}
           wide={wide}
           now={now}
           onSave={(members) => state.saveSplit(splitCouncil.id, members)}
@@ -611,19 +246,6 @@ function StacksScreen() {
       )}
     </>
   )
-}
-
-/**
- * Hold the dark override while the map shows, and remember (outside the
- * saved theme) that /stacks opens on the map, for the pre-paint script.
- */
-function useMapTheme(shown: boolean, settledWithoutMap: boolean) {
-  const { appearance } = useTheme()
-  useForcedDark(shown, { takeOver: true })
-  useEffect(() => {
-    if (shown) saveMapCache(browserStorage(), appearance)
-    else if (settledWithoutMap) clearMapCache(browserStorage())
-  }, [shown, settledWithoutMap, appearance])
 }
 
 export default function StacksPage() {
