@@ -77,11 +77,11 @@ export function ReviewNoticeList({
 }) {
   if (notices.length === 0) return null
   return (
-    <ul>
+    <ul className="max-md:space-y-2.5 max-md:px-3 max-md:pt-3">
       {notices.map((notice) => (
         <li
           key={notice.key}
-          className="space-y-2 border-b border-line px-4 py-3.5"
+          className="space-y-2 border-b border-line px-4 py-3.5 max-md:rounded-2xl max-md:border-0 max-md:bg-surface"
         >
           <p className="[overflow-wrap:anywhere]">
             <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">

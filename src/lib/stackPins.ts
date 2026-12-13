@@ -207,6 +207,8 @@ export interface PinUpdate {
   from: string
   /** The current public version; null when the item is no longer public. */
   to: string | null
+  /** When the item was last updated (from the public files); not stored. */
+  updated?: string
 }
 
 /**
@@ -217,6 +219,7 @@ export interface PinUpdate {
 export function findUpdates(
   doc: StackPinsDoc,
   current: ReadonlyMap<PinKey, string>,
+  updatedAt: ReadonlyMap<PinKey, string> = new Map(),
 ): PinUpdate[] {
   const updates: PinUpdate[] = []
   for (const [key, pin] of Object.entries(doc.pins) as [PinKey, Pin][]) {
@@ -230,6 +233,7 @@ export function findUpdates(
       author: pin.author,
       stacks: pin.stacks,
       from: pin.version,
+      updated: updatedAt.get(key),
     }
     if (latest === null) {
       if (pin.dismissed_version !== 'removed')
@@ -244,7 +248,12 @@ export function findUpdates(
       continue
     updates.push({ ...base, to: latest })
   }
-  return updates.sort((a, b) => a.name.localeCompare(b.name))
+  // Newest first. Items with no date (no longer public) follow, by name.
+  return updates.sort(
+    (a, b) =>
+      (b.updated ?? '').localeCompare(a.updated ?? '') ||
+      a.name.localeCompare(b.name),
+  )
 }
 
 /** The prompt the Copy prompt button puts on the clipboard. */

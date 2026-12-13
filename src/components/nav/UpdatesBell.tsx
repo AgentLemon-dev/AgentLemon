@@ -1,7 +1,8 @@
-import { Bell, Check, Copy } from 'lucide-react'
+import { Bell, Check, Copy, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { agentRepository } from '@/lib/agentRepository'
+import { formatRelativeTime } from '@/lib/format'
 import { copyText, COPY_CONFIRMATION_MS } from '@/lib/clipboard'
 import { skillRepository } from '@/lib/skillRepository'
 import {
@@ -18,17 +19,27 @@ import { ReviewNoticeList, useReviewNotices } from './ReviewNotices'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
-/** Public versions by key. Null when the public files could not be read. */
-async function currentVersions(): Promise<Map<PinKey, string> | null> {
+/** Public versions and update times by key. Null when the files could not be read. */
+async function currentVersions(): Promise<{
+  versions: Map<PinKey, string>
+  updated: Map<PinKey, string>
+} | null> {
   const [skills, agents] = await Promise.all([
     skillRepository.listSkills(),
     agentRepository.listAgents(),
   ])
   if (skills.state === 'error') return null
-  const map = new Map<PinKey, string>()
-  for (const skill of skills.skills) map.set(`skill:${skill.id}`, skill.version)
-  for (const agent of agents) map.set(`agent:${agent.id}`, agent.version)
-  return map
+  const versions = new Map<PinKey, string>()
+  const updated = new Map<PinKey, string>()
+  for (const skill of skills.skills) {
+    versions.set(`skill:${skill.id}`, skill.version)
+    updated.set(`skill:${skill.id}`, skill.stats.updated_at)
+  }
+  for (const agent of agents) {
+    versions.set(`agent:${agent.id}`, agent.version)
+    updated.set(`agent:${agent.id}`, agent.stats.updated_at)
+  }
+  return { versions, updated }
 }
 
 /**
@@ -69,10 +80,12 @@ function BellPanel({ uid }: { uid: string }) {
           if (active) setPhase('ready')
           return
         }
-        const versions = await currentVersions()
+        const current = await currentVersions()
         if (!active) return
-        setUpdates(versions ? findUpdates(doc, versions) : [])
-        setPhase(versions ? 'ready' : 'error')
+        setUpdates(
+          current ? findUpdates(doc, current.versions, current.updated) : [],
+        )
+        setPhase(current ? 'ready' : 'error')
       } catch {
         if (active) setPhase('error')
       }
@@ -151,17 +164,21 @@ function BellPanel({ uid }: { uid: string }) {
       {open && (
         <>
           <div
-            aria-hidden="true"
-            className="fixed inset-0 z-40 bg-scrim md:hidden"
-          />
-          <div
             id={panelId}
             role="dialog"
             aria-label="Updates"
-            className="fixed inset-x-0 bottom-0 z-50 max-h-[86vh] overflow-y-auto rounded-t-3xl border border-line bg-page shadow-lift md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-12 md:max-h-[70vh] md:w-[400px] md:rounded-3xl"
+            className="fixed inset-0 z-50 overflow-y-auto bg-page md:absolute md:border md:border-line md:shadow-lift md:inset-x-auto md:bottom-auto md:right-0 md:top-12 md:max-h-[70vh] md:w-[400px] md:rounded-3xl"
           >
-            <div className="border-b border-line px-4 py-3.5 font-semibold">
-              Updates
+            <div className="sticky top-0 flex items-center justify-between border-b border-line bg-page px-4 py-2 font-semibold">
+              <span>Updates</span>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close updates"
+                className="inline-flex size-10 items-center justify-center rounded-full text-fg transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg md:hidden"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
             </div>
             <ReviewNoticeList
               notices={notices}
@@ -183,11 +200,11 @@ function BellPanel({ uid }: { uid: string }) {
                 </p>
               )
             ) : (
-              <ul>
+              <ul className="max-md:space-y-2.5 max-md:p-3">
                 {updates.map((update) => (
                   <li
                     key={update.key}
-                    className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0"
+                    className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface"
                   >
                     <p className="[overflow-wrap:anywhere]">
                       <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
@@ -207,6 +224,8 @@ function BellPanel({ uid }: { uid: string }) {
                         <>No longer public · </>
                       )}
                       by {update.author}
+                      {update.updated &&
+                        ` · updated ${formatRelativeTime(update.updated)}`}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -249,7 +268,7 @@ function BellPanel({ uid }: { uid: string }) {
                 ))}
               </ul>
             )}
-            <p className="border-t border-line bg-surface px-4 py-3 text-xs text-fg-muted">
+            <p className="border-t border-line bg-surface px-4 py-3 text-xs text-fg-muted max-md:border-0 max-md:bg-transparent">
               Nothing updates on its own. Paste the prompt into your AI to see
               what changed, then decide on the item page.
             </p>

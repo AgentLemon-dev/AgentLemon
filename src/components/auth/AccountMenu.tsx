@@ -47,8 +47,8 @@ const buttonClass =
 
 /**
  * The far-right slot of the top bar. Signed out: a "Sign in" button (and, on a
- * phone, a menu icon that opens the sidebar). Signed in: the profile picture,
- * which opens the account sidebar. Signed-out visitors are never blocked from
+ * phone, a menu icon that opens the sidebar). Signed in: the profile picture
+ * (a menu icon on a phone), which opens the account sidebar. Signed-out visitors are never blocked from
  * anything; this is the only place sign-in is offered until a user tries to
  * publish, star, or add a friend.
  */
@@ -278,20 +278,29 @@ function SignedInControl() {
         aria-controls={open ? panelId : undefined}
         aria-label={`Account: ${label}${needsEmailVerification ? ', email not verified' : ''}`}
         onClick={() => setOpen(true)}
-        className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
+        className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg max-md:grid max-md:place-items-center max-md:bg-surface max-md:text-fg max-md:hover:bg-surface-2"
       >
-        <Avatar name={label} url={user.avatarUrl} />
+        {/* A phone shows the menu icon; the picture moves into the sidebar. */}
+        <span className="max-md:hidden">
+          <Avatar name={label} url={user.avatarUrl} />
+        </span>
+        <Menu className="size-5 md:hidden" aria-hidden="true" />
         {needsEmailVerification && (
           <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-lemon ring-2 ring-page" />
         )}
       </button>
 
       <Sidebar id={panelId} open={open} onDismiss={dismiss} title="Account">
-        <div className="px-3.5 pb-3 pt-1">
-          <p className="truncate text-sm font-semibold">
-            {user.displayName || 'Your account'}
-          </p>
-          <p className="truncate text-xs text-fg-muted">{user.email}</p>
+        <div className="flex items-center gap-3 px-3.5 pb-3 pt-1">
+          <span className="shrink-0 md:hidden">
+            <Avatar name={label} url={user.avatarUrl} />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">
+              {user.displayName || 'Your account'}
+            </p>
+            <p className="truncate text-xs text-fg-muted">{user.email}</p>
+          </div>
         </div>
 
         {needsEmailVerification && (
