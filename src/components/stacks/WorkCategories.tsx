@@ -1,6 +1,8 @@
 import { ArrowLeft, Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useId, useMemo, useRef, useState } from 'react'
 import { LiveRegion } from '@/components/stacks/parts'
+import { WorkOrbit } from '@/components/stacks/WorkOrbit'
+import { useMediaQuery } from '@/components/stacks/useStacks'
 import { categoryProblemText } from '@/components/stacks/useWorkCategories'
 import type { LoadedItem } from '@/components/stacks/useStacks'
 import { useWorkCategories } from '@/components/stacks/useWorkCategories'
@@ -42,6 +44,8 @@ export function WorkCategories({
 }) {
   const categories = useWorkCategories(uid)
   const [selected, setSelected] = useState(ALL)
+  const [selectedItem, setSelectedItem] = useState<WorkItemKey | null>(null)
+  const wide = useMediaQuery('(min-width: 768px)')
   const [announcement, setAnnouncement] = useState('')
   const [adding, setAdding] = useState('')
   const [addError, setAddError] = useState('')
@@ -191,6 +195,81 @@ export function WorkCategories({
 
       {ready && (
         <>
+          {total > 0 && (
+            <WorkOrbit
+              groups={groups}
+              byKey={byKey}
+              total={total}
+              stackNames={stackNames}
+              selectedItem={selectedItem}
+              selectedGroup={shownGroup}
+              phone={!wide}
+              onItem={(key) => {
+                setSelectedItem(key)
+                setAnnouncement(`${byKey.get(key)?.name ?? key} selected.`)
+              }}
+              onGroup={(id) => {
+                setSelected(id)
+                setSelectedItem(null)
+                setRenaming(null)
+                setConfirmDelete(false)
+              }}
+              onAll={() => {
+                setSelected(ALL)
+                setSelectedItem(null)
+              }}
+            />
+          )}
+          {selectedItem && byKey.get(selectedItem) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
+              <div className="min-w-0">
+                <p className="font-medium break-words text-fg">
+                  {byKey.get(selectedItem)?.name}
+                </p>
+                <p className="text-sm text-fg-muted">
+                  <span className="capitalize">
+                    {byKey.get(selectedItem)?.kind}
+                  </span>
+                  {' · '}
+                  {stackNames(selectedItem).join(', ') ||
+                    'On the bench (no AI covers it)'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-2 text-sm text-fg-muted">
+                  <span>Move to category</span>
+                  <select
+                    value={
+                      ready.categories.some(
+                        (entry) => entry.id === ready.by_item[selectedItem],
+                      )
+                        ? ready.by_item[selectedItem]
+                        : UNSORTED
+                    }
+                    onChange={(event) =>
+                      void moveItem(selectedItem, event.target.value)
+                    }
+                    className="min-h-11 rounded-xl border border-border bg-surface px-2 text-fg"
+                  >
+                    <option value={UNSORTED}>Unsorted</option>
+                    {ready.categories.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  aria-label="Clear selection"
+                  onClick={() => setSelectedItem(null)}
+                  className={secondaryButtonClass}
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
           <nav aria-label="Categories">
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <li>
