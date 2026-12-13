@@ -3,18 +3,16 @@ import { useId } from 'react'
 import { ACCOUNT_RESOURCE } from '@/services/connectorConfig'
 import { cn, CodeBlock } from './ui'
 
-type Variant = 'install' | 'settings' | 'welcome'
+type Variant = 'settings' | 'welcome'
 
 const TITLES: Record<Variant, string> = {
-  install: 'MCP Connector (AI Connection)',
   settings: 'Connect AgentLemon to your AI',
   welcome: 'MCP Connector (AI Connection)',
 }
 
 /**
  * The remote connector: one link, pasted into an AI app's connector settings.
- * Shown at the top of every agent's install tab, in Settings, and in the
- * one-time welcome step. Not on the home page (P2-14).
+ * Shown in Settings and in the one-time welcome step. Not on the home page (P2-14).
  */
 export function ConnectorCard({ variant = 'settings' }: { variant?: Variant }) {
   const headingId = useId()
@@ -66,8 +64,6 @@ export function ConnectorCard({ variant = 'settings' }: { variant?: Variant }) {
       <p className="mt-3 text-xs text-fg-muted">
         Public agents work without signing in. Custom connectors may need a paid
         plan in some AI apps.
-        {variant === 'install' &&
-          ' To pin just this one agent on a computer instead, use the options below.'}
       </p>
     </section>
   )

@@ -17,7 +17,7 @@ import {
   rememberProfile,
   rememberWelcomed,
 } from '../src/components/profile/profileMemory'
-import { InstallPanel } from '../src/components/detail/InstallPanel'
+import { UnverifiedAuthorNote } from '../src/components/detail/UnverifiedAuthorNote'
 import type { AgentManifest } from '../src/types/agent'
 
 function memoryStorage() {
@@ -158,10 +158,10 @@ test('profile memory survives blocked storage', () => {
   }
 })
 
-test('the install tab warns about an unverified author and says nothing extra for a Verified author', () => {
+test('the agent page warns about an unverified author and says nothing extra for a Verified author', () => {
   const base = SEED_AGENTS[0]
   const unverified = renderToStaticMarkup(
-    createElement(InstallPanel, {
+    createElement(UnverifiedAuthorNote, {
       agent: {
         ...base,
         author: { ...base.author, handle: 'pat', verified: false },
@@ -171,12 +171,11 @@ test('the install tab warns about an unverified author and says nothing extra fo
   assert.match(unverified, /has not confirmed who @pat is/)
   assert.match(unverified, /Read\s+the agent instructions/)
   const verified = renderToStaticMarkup(
-    createElement(InstallPanel, {
+    createElement(UnverifiedAuthorNote, {
       agent: { ...base, author: { ...base.author, verified: true } },
     }),
   )
   assert.doesNotMatch(verified, /not confirmed|has not confirmed/)
   assert.doesNotMatch(verified, /safety|reviewed|safe to use/i)
-  // The connector card stays at the top of the install tab.
-  assert.match(verified, /MCP Connector \(AI Connection\)/)
+  assert.equal(verified, '')
 })

@@ -3,7 +3,6 @@ import {
   Eye,
   FileText,
   ListChecks,
-  PlugZap,
   ShieldCheck,
   Wrench,
   X,
@@ -27,16 +26,15 @@ import { fetchRatings, type RatingData } from '@/services/ratings'
 import { AuthorLink, cn, CopyButton, FrameworkBadge } from '../ui'
 import { agentInstallText } from '@/lib/installText'
 import { InstallDialog } from './InstallDialog'
-import { InstallPanel } from './InstallPanel'
+import { UnverifiedAuthorNote } from './UnverifiedAuthorNote'
 import { SchemaViewer } from './SchemaViewer'
 
-type TabId = 'overview' | 'tools' | 'schema' | 'install'
+type TabId = 'overview' | 'tools' | 'schema'
 
 const TABS: readonly { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'overview', label: 'Agent Details', icon: FileText },
   { id: 'tools', label: 'Required Tools', icon: Wrench },
   { id: 'schema', label: 'Output Format', icon: Braces },
-  { id: 'install', label: 'Advanced Options', icon: PlugZap },
 ]
 
 // Controls inside the closed Install dialog still match the selector.
@@ -51,8 +49,8 @@ interface AgentDetailModalProps {
   onClose: () => void
   /**
    * False for an agent that is not in the public catalog (private, friends,
-   * or still waiting for review). AI apps cannot load those, so the install
-   * tab would hand out a command that does not work.
+   * or still waiting for review). AI apps cannot load those, so the Install
+   * dialog would hand out a request that does not work.
    */
   installable?: boolean
 }
@@ -67,7 +65,7 @@ export function AgentDetailModal({
   const { status, user } = useAuth()
   const uid = status === 'signed-in' && user ? user.uid : null
   const [tab, setTab] = useState<TabId>('overview')
-  const tabs = installable ? TABS : TABS.filter((t) => t.id !== 'install')
+  const tabs = TABS
   const dialogRef = useRef<HTMLDivElement>(null)
   const reportButtonRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
@@ -275,6 +273,7 @@ export function AgentDetailModal({
         >
           {tab === 'overview' && (
             <div className="space-y-6">
+              <UnverifiedAuthorNote agent={agent} />
               <ItemNeeds item={agent} privateOwner={agent.visibility === 'private' && uid === agent.author.uid} />
               <OverviewPanel agent={agent} rating={rating} />
             </div>
@@ -290,7 +289,6 @@ export function AgentDetailModal({
               />
             </div>
           )}
-          {tab === 'install' && <InstallPanel agent={agent} />}
         </div>
 
         <footer className="border-t border-line px-5 py-4 sm:px-7">
