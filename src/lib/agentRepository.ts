@@ -1,6 +1,14 @@
-import { SEED_AGENTS } from '../data/seedAgents'
 import type { AgentManifest } from '../types/agent'
-import { validateCatalog } from './validateManifest'
+
+// The seed agents (about 150 kB) and the JSON Schema checker (Ajv, about
+// 290 kB) load with the first catalog read, not with the startup bundle that
+// every page waits for.
+const seedAgents = () =>
+  import('../data/seedAgents').then(({ SEED_AGENTS }) =>
+    structuredClone([...SEED_AGENTS]),
+  )
+const catalogCheck = () =>
+  import('./validateManifest').then(({ validateCatalog }) => validateCatalog)
 
 /**
  * Data-access contract for the catalog. The UI depends only on this interface,
@@ -27,41 +35,41 @@ export interface AgentRepository {
 const notImplemented = (method: string) => () =>
   Promise.reject(new Error(`AgentRepository.${method} is not implemented yet`))
 
-/** Local repository backed by the seed catalog. Read-only. */
-export const seedAgentRepository: AgentRepository = {
-  listAgents: async () => [...SEED_AGENTS],
-  getAgent: async (id) => SEED_AGENTS.find((agent) => agent.id === id) ?? null,
-  publishAgent: notImplemented('publishAgent'),
-  deleteAgent: notImplemented('deleteAgent'),
-  recordView: async () => {},
-}
-
 /** How long a catalog read is reused before `/catalog.json` is read again. */
 export const CATALOG_FRESH_MS = 5 * 60 * 1000
 
 /** Static reads. Votes live in `src/services/ratings.ts`. Publishing awaits the author flow. */
 export function createFirestoreAgentRepository(): AgentRepository {
-  let cached = structuredClone([...SEED_AGENTS])
+  // The last valid catalog; the seed agents until a read succeeds.
+  let cached: AgentManifest[] | undefined
   let pending: Promise<AgentManifest[]> | undefined
   // When the last good catalog was read. Pages, the bell and item actions all
   // ask for the catalog, so a fresh snapshot is reused instead of fetched,
   // parsed and checked again on every click. The file changes at most hourly.
   let freshAt = -Infinity
   const listAgents = (): Promise<AgentManifest[]> => {
-    if (!pending && Date.now() - freshAt < CATALOG_FRESH_MS)
+    if (!pending && cached && Date.now() - freshAt < CATALOG_FRESH_MS)
       return Promise.resolve(structuredClone(cached))
     if (!pending) {
       pending = (async () => {
         try {
-          const response = await fetch('/catalog.json', {
-            signal: AbortSignal.timeout(5000),
-          })
+          const [response, validateCatalog] = await Promise.all([
+            fetch('/catalog.json', { signal: AbortSignal.timeout(5000) }),
+            catalogCheck(),
+          ])
           if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)
           cached = validateCatalog(await response.json())
           freshAt = Date.now()
         } catch {
           // Network, SPA rewrite, or invalid snapshot: preserve the last valid data.
         }
+        if (!cached)
+          try {
+            cached = await seedAgents()
+          } catch {
+            // The seed file did not load either (offline after a deploy).
+            return []
+          }
         return cached
       })().finally(() => {
         pending = undefined
