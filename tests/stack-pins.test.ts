@@ -129,3 +129,25 @@ test('the site and the connector write the pinned brief the same way', async () 
   assert.equal(pinnedBriefText(doc, 'claude'), connector)
   assert.equal(pinnedBriefText(doc, 'chatgpt'), '')
 })
+
+test('updates are listed newest first', () => {
+  const doc = pinned()
+  doc.pins['skill:zeta'] = {
+    ...doc.pins['skill:options-pricing'],
+    name: 'Zeta',
+  }
+  const a = pinKey('skill', 'options-pricing')
+  const versions = new Map<PinKey, string>([
+    [a, '1.2.0'],
+    ['skill:zeta', '1.2.0'],
+  ])
+  const updated = new Map<PinKey, string>([
+    [a, '2026-12-01T00:00:00.000Z'],
+    ['skill:zeta', '2026-12-10T00:00:00.000Z'],
+  ])
+  const list = findUpdates(doc, versions, updated)
+  assert.deepEqual(
+    list.map((u) => u.id),
+    ['zeta', 'options-pricing'],
+  )
+})

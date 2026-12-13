@@ -15,7 +15,7 @@ import { compareVersions } from './semver'
 
 export interface SavedVersionAlert {
   kind: 'saved-version'
-  /** ISO 8601: when the bell first showed this alert. Newest sorts first. */
+  /** ISO 8601: the catalog's update time, else when the bell first showed it. */
   at: string
   key: string
   itemKind: 'agent' | 'skill'
@@ -41,6 +41,8 @@ export type SeenVersions = Record<string, string>
 export interface PublicItem {
   version: string
   name: string
+  /** ISO 8601 from the public catalog files, when they carry it. */
+  updated?: string
 }
 
 /**
@@ -70,7 +72,7 @@ export function findSavedUpdates(
     if (compareVersions(item.version, before) > 0)
       alerts.push({
         kind: 'saved-version',
-        at: '',
+        at: item.updated ?? '',
         key,
         itemKind: match[1] as 'agent' | 'skill',
         id: match[2],

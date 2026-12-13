@@ -89,10 +89,10 @@ for (const width of [1440, 375]) {
     await panel.getByText('follow request').waitFor()
     await panel.getByText('saved skill').waitFor()
     assert.ok(await panel.getByText('Sam Asker').isVisible())
-    // Newest first: the saved alert was first shown just now, the request earlier.
+    // Newest first: the request was made just now, the skill was updated earlier.
     const order = await panel.locator('li').allInnerTexts()
-    assert.match(order[0], /saved skill/)
-    assert.match(order[1], /follow request/)
+    assert.match(order[0], /follow request/)
+    assert.match(order[1], /saved skill/)
     const record = await db.doc(`users/${uid}/private/bell_seen`).get()
     assert.ok(record.data().first_seen[`skill:${skillId}@1.0.1`])
     if (shots)

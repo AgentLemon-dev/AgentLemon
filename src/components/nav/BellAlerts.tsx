@@ -11,6 +11,7 @@ import {
   type FollowRequestAlert,
   type SavedVersionAlert,
   type BellSeenDoc,
+  type PublicItem,
 } from '@/lib/bellAlerts'
 import { agentRepository } from '@/lib/agentRepository'
 import { skillRepository } from '@/lib/skillRepository'
@@ -89,11 +90,19 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
             agentRepository.listAgents(),
           ])
           if (skills.state !== 'error') {
-            const current = new Map<string, { version: string; name: string }>()
+            const current = new Map<string, PublicItem>()
             for (const s of skills.skills)
-              current.set(`skill:${s.id}`, { version: s.version, name: s.name })
+              current.set(`skill:${s.id}`, {
+                version: s.version,
+                name: s.name,
+                updated: s.stats.updated_at,
+              })
             for (const a of agents)
-              current.set(`agent:${a.id}`, { version: a.version, name: a.name })
+              current.set(`agent:${a.id}`, {
+                version: a.version,
+                name: a.name,
+                updated: a.stats.updated_at,
+              })
             const result = findSavedUpdates(keys, current, saved, pins.keys)
             saved = result.seen
             found.push(...result.alerts)
@@ -144,7 +153,9 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
         alert.kind === 'saved-version'
           ? {
               ...alert,
-              at: stamped.at[`${alert.key}@${alert.to}`] ?? now.toISOString(),
+              at:
+                alert.at ||
+                (stamped.at[`${alert.key}@${alert.to}`] ?? now.toISOString()),
             }
           : alert,
       )
@@ -211,7 +222,7 @@ export function SavedAlertRow({
     } else setFailed(true)
   }
   return (
-    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0">
+    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface">
       <p className="[overflow-wrap:anywhere]">
         <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
           saved {alert.itemKind}
@@ -282,7 +293,7 @@ export function FollowRequestRow({
     }
   }
   return (
-    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0">
+    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface">
       <p className="[overflow-wrap:anywhere]">
         <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
           follow request

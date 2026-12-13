@@ -76,7 +76,7 @@ export function ReviewNoticeRow({
   onNavigate: () => void
 }) {
   return (
-    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0">
+    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface">
       <p className="[overflow-wrap:anywhere]">
         <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
           {notice.kind}
