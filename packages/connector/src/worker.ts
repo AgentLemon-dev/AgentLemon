@@ -9,7 +9,7 @@ import type { ExportTriggerEnv } from './exportTrigger'
 import type { OAuthEnv } from './oauth'
 
 // Must match the review cron in wrangler.toml.
-const REVIEW_CRON = '4,19,34,49 * * * *'
+const REVIEW_CRON = '*/5 * * * *'
 
 const handle = createConnector()
 
@@ -21,7 +21,7 @@ export default {
     env: ExportTriggerEnv,
     ctx: ExecutionContext,
   ) => {
-    // Two crons in wrangler.toml: hourly export, and the 15 minute reviews.
+    // Two crons in wrangler.toml: hourly export, and the 5 minute reviews.
     ctx.waitUntil(
       controller.cron === REVIEW_CRON
         ? triggerReviews(env)
