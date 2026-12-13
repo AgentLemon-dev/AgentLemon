@@ -144,6 +144,39 @@ for (const width of [1440, 375]) {
     )
     if (shots)
       await page.screenshot({ path: `${shots}/bell-open-${width}.png` })
+    if (shots && width < 768) {
+      await page.getByRole('button', { name: 'Close updates' }).click()
+      await page.screenshot({ path: `${shots}/menu-icon-${width}.png` })
+      await page.getByRole('button', { name: /^Account:/ }).click()
+      await page.getByRole('dialog', { name: 'Account' }).waitFor()
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: `${shots}/menu-open-${width}.png` })
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+    }
+
+    if (width < 768) {
+      // A phone shows a menu icon, not the picture, and the panel can be left.
+      const menu = page.locator('header button[aria-haspopup="dialog"]').last()
+      assert.equal(await menu.locator('svg').isVisible(), true)
+      assert.equal(await menu.locator('img').count(), 0)
+      await panel.getByRole('button', { name: 'Close updates' }).click()
+      await panel.waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+      await panel.waitFor()
+      await page.mouse.click(180, 60) // the dimmed area above the sheet
+      await panel.waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+      await panel.waitFor()
+    } else {
+      assert.equal(
+        await panel.getByRole('button', { name: 'Close updates' }).isVisible(),
+        false,
+      )
+    }
 
     await panel.getByRole('button', { name: 'Copy prompt' }).click()
     await panel.getByRole('button', { name: 'Copied' }).waitFor()

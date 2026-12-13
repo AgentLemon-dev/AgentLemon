@@ -1,4 +1,4 @@
-import { Bell, Check, Copy } from 'lucide-react'
+import { Bell, Check, Copy, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { agentRepository } from '@/lib/agentRepository'
@@ -150,6 +150,7 @@ function BellPanel() {
         <>
           <div
             aria-hidden="true"
+            onClick={close}
             className="fixed inset-0 z-40 bg-scrim md:hidden"
           />
           <div
@@ -158,8 +159,16 @@ function BellPanel() {
             aria-label="Updates"
             className="fixed inset-x-0 bottom-0 z-50 max-h-[86vh] overflow-y-auto rounded-t-3xl border border-line bg-page shadow-lift md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-12 md:max-h-[70vh] md:w-[400px] md:rounded-3xl"
           >
-            <div className="border-b border-line px-4 py-3.5 font-semibold">
-              Updates
+            <div className="sticky top-0 flex items-center justify-between border-b border-line bg-page px-4 py-2 font-semibold">
+              <span>Updates</span>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close updates"
+                className="inline-flex size-10 items-center justify-center rounded-full text-fg transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg md:hidden"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
             </div>
             {phase !== 'ready' && count === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
