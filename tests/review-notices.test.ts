@@ -23,7 +23,7 @@ describe('findReviewNotices', () => {
     )
     assert.deepEqual(
       list.map((n) => n.outcome),
-      ['approved', 'rejected'],
+      ['published', 'rejected'],
     )
   })
   it('skips pending, private, old and dismissed items', () => {
@@ -34,13 +34,39 @@ describe('findReviewNotices', () => {
         item({ id: 'o', updated_at: '2026-11-01T00:00:00Z' }),
         item({ id: 'd' }),
       ],
-      new Set(['skill:d@1.0.0:approved']),
+      new Set(['skill:d@1.0.0:published']),
       now,
     )
     assert.deepEqual(list, [])
   })
+  it('follows the verdict: verified, unverified, then pending', () => {
+    const outcomes = (verdict: ReviewedItem['verdict']) =>
+      findReviewNotices([item({ verdict })], new Set(), now).map(
+        (n) => n.outcome,
+      )
+    assert.deepEqual(outcomes('verified'), ['verified'])
+    assert.deepEqual(outcomes('unverified'), ['unverified'])
+    assert.deepEqual(outcomes(null), ['published'])
+    assert.deepEqual(outcomes(undefined), ['published'])
+  })
+  it('shows the verdict even after the publish notice was dismissed', () => {
+    const seen = new Set(['skill:a@1.0.0:published'])
+    const list = findReviewNotices([item({ verdict: 'verified' })], seen, now)
+    assert.equal(list.length, 1)
+  })
+  it('a taken-down item is rejected whatever the verdict says', () => {
+    const list = findReviewNotices(
+      [item({ review_status: 'rejected', verdict: 'unverified' })],
+      new Set(),
+      now,
+    )
+    assert.deepEqual(
+      list.map((n) => n.outcome),
+      ['rejected'],
+    )
+  })
   it('shows again when the version changes', () => {
-    const seen = new Set(['skill:a@1.0.0:approved'])
+    const seen = new Set(['skill:a@1.0.0:published'])
     const list = findReviewNotices([item({ version: '1.1.0' })], seen, now)
     assert.equal(list.length, 1)
   })
