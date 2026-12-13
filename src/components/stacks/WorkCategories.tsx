@@ -1,14 +1,10 @@
-import {
-  ArrowLeft,
-  Check,
-  List,
-  Orbit,
-  Pencil,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { Check, List, Orbit, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useId, useMemo, useRef, useState } from 'react'
+import {
+  Coverage,
+  YourAis,
+  type CoverageActions,
+} from '@/components/stacks/CoverageControls'
 import { LiveRegion } from '@/components/stacks/parts'
 import { WorkOrbit } from '@/components/stacks/WorkOrbit'
 import { useMediaQuery } from '@/components/stacks/useStacks'
@@ -49,20 +45,20 @@ function writeLayout(layout: 'orbit' | 'list') {
 
 /**
  * By category: the user's own items grouped by the work they belong to.
- * It only reads AI coverage (stack names on each row) and never writes it.
- * Categories live in their own private document (README section 4,
- * 2026-12-13). Opt-in at `?view=categories`.
+ * It is the Stacks page. Categories live in their own private document
+ * (README section 4, 2026-12-13); AI coverage (which AI loads an item) is
+ * changed through `actions` and never touches categories.
  */
 export function WorkCategories({
   uid,
   doc,
   items,
-  onBack,
+  actions,
 }: {
   uid: string | null
   doc: StacksDoc
   items: readonly LoadedItem[]
-  onBack: () => void
+  actions: CoverageActions
 }) {
   const categories = useWorkCategories(uid)
   const [layout, setLayout] = useState<'orbit' | 'list'>(readLayout)
@@ -183,7 +179,7 @@ export function WorkCategories({
             tabIndex={-1}
             className="mt-1 text-4xl font-semibold tracking-[-0.02em] text-fg outline-none"
           >
-            Stacks by category
+            Stacks
           </h1>
           <p className="mt-2 max-w-xl text-fg-muted">
             Group your skills, agents and councils by the work they belong to.
@@ -222,14 +218,6 @@ export function WorkCategories({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className={secondaryButtonClass}
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            AI coverage
-          </button>
         </div>
       </header>
 
@@ -297,14 +285,14 @@ export function WorkCategories({
                     <p className="font-medium break-words text-fg">
                       {byKey.get(selectedItem)?.name}
                     </p>
-                    <p className="text-sm text-fg-muted">
-                      <span className="capitalize">
-                        {byKey.get(selectedItem)?.kind}
-                      </span>
-                      {' · '}
-                      {stackNames(selectedItem).join(', ') ||
-                        'On the bench (no AI covers it)'}
+                    <p className="text-sm text-fg-muted capitalize">
+                      {byKey.get(selectedItem)?.kind}
                     </p>
+                    <Coverage
+                      doc={doc}
+                      item={byKey.get(selectedItem)!}
+                      actions={actions}
+                    />
                   </div>
                   <div className="flex items-center gap-2">
                     <label className="flex items-center gap-2 text-sm text-fg-muted">
@@ -553,7 +541,6 @@ export function WorkCategories({
                     const known = ready.categories.some(
                       (entry) => entry.id === current,
                     )
-                    const covering = stackNames(key)
                     return (
                       <li
                         key={key}
@@ -563,13 +550,10 @@ export function WorkCategories({
                           <p className="font-medium break-words text-fg">
                             {item.name}
                           </p>
-                          <p className="text-sm text-fg-muted">
-                            <span className="capitalize">{item.kind}</span>
-                            {' · '}
-                            {covering.length
-                              ? covering.join(', ')
-                              : 'On the bench (no AI covers it)'}
+                          <p className="text-sm text-fg-muted capitalize">
+                            {item.kind}
                           </p>
+                          <Coverage doc={doc} item={item} actions={actions} />
                         </div>
                         <label className="flex items-center gap-2 text-sm text-fg-muted">
                           <span>Category</span>
@@ -597,6 +581,9 @@ export function WorkCategories({
             </>
           )}
         </>
+      )}
+      {layout === 'list' && (
+        <YourAis doc={doc} items={items} actions={actions} />
       )}
     </main>
   )

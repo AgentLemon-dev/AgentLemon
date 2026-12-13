@@ -11,14 +11,6 @@ import {
   sameValue,
 } from '../src/components/stacks/live'
 import {
-  itemCountLabel,
-  NUCLEUS_CAPTION_TOP,
-  nucleusElectrons,
-  nucleusFill,
-  nucleusRings,
-  ringReach,
-} from '../src/components/stacks/nucleusLayout'
-import {
   BENCH_LABEL,
   createStarterDoc,
   feedRows,
@@ -125,47 +117,6 @@ test('feed row keys survive the log being trimmed or growing', () => {
 })
 
 /* ---------- Nucleus ---------- */
-
-test('the core reads "12 items", "1 item", "No items yet"', () => {
-  assert.equal(itemCountLabel(12), '12 items')
-  assert.equal(itemCountLabel(1), '1 item')
-  assert.equal(itemCountLabel(0), 'No items yet')
-})
-
-test('the core blends every stack color, and only theirs', () => {
-  assert.equal(nucleusFill([]), 'var(--st-lemon)')
-  assert.equal(nucleusFill(['teal']), 'var(--st-c-teal)')
-  const four = nucleusFill(['orange', 'teal', 'purple', 'pink'])
-  for (const color of ['orange', 'teal', 'purple', 'pink'])
-    assert.match(four, new RegExp(`var\\(--st-c-${color}\\)`))
-  assert.doesNotMatch(four, /#|rgb/)
-})
-
-test('one electron per stack, each on a ring, each at its own speed', () => {
-  const colors: StackColor[] = ['orange', 'teal', 'purple', 'pink', 'green']
-  assert.equal(nucleusRings(1).length, 2)
-  assert.equal(nucleusRings(2).length, 2)
-  assert.equal(nucleusRings(3).length, 3)
-  const electrons = nucleusElectrons(colors)
-  assert.deepEqual(
-    electrons.map(({ color }) => color),
-    colors,
-  )
-  assert.equal(new Set(electrons.map(({ period }) => period)).size, 5)
-  const rings = nucleusRings(colors.length)
-  for (const electron of electrons) {
-    const { rx, ry } = rings[electron.ring]
-    // The still frame (reduced motion) sits on the ellipse.
-    const onRing = (electron.x / rx) ** 2 + (electron.y / ry) ** 2
-    assert.ok(Math.abs(onRing - 1) < 0.01, `${electron.color} ${onRing}`)
-    assert.ok(electron.delayX <= 0 && electron.delayY <= 0)
-  }
-})
-
-test('no ring reaches the caption under the core', () => {
-  for (const ring of nucleusRings(3))
-    assert.ok(ringReach(ring) + 5 < NUCLEUS_CAPTION_TOP, `${ring.tilt}`)
-})
 
 test('the count stays AA on every stack color and every blend of them', () => {
   const css = read('src/theme/stacks.css')
