@@ -12,7 +12,10 @@ import {
 import { queryAgents, DEFAULT_QUERY } from '../src/lib/catalog'
 import type { AgentRecord } from '../src/types/agent'
 import { mergeCatalog } from '../scripts/export-catalog'
-import { createFirestoreAgentRepository } from '../src/lib/agentRepository'
+import {
+  CATALOG_FRESH_MS,
+  createFirestoreAgentRepository,
+} from '../src/lib/agentRepository'
 
 test('curated seeds cover every category and framework and satisfy the strict contract', async () => {
   const agents = validateCatalog([...SEED_AGENTS])
@@ -176,4 +179,63 @@ test('seeds have the registry identity and web search matches an AgentLemon hand
   }
   const agent = { ...SEED_AGENTS[0], author: { ...SEED_AGENTS[0].author, handle: 'unique-author-42' } }
   assert.deepEqual(queryAgents([agent], { ...DEFAULT_QUERY, keyword: 'UNIQUE-AUTHOR-42' }), [agent])
+})
+
+test('manifest checks share one schema compiler without leaking ids between manifests', () => {
+  const base = SEED_AGENTS[0]
+  const withId = {
+    $id: 'https://example.com/shared-input',
+    type: 'object',
+    properties: { self: { $ref: 'https://example.com/shared-input' } },
+  }
+  // The same $id twice in a row would throw on a shared registry.
+  for (let i = 0; i < 3; i++)
+    assert.equal(
+      validateManifest({ ...base, input_schema: structuredClone(withId) }).id,
+      base.id,
+    )
+  // A ref to an id that only another manifest declared still fails closed.
+  assert.throws(() =>
+    validateManifest({
+      ...base,
+      output_schema: { $ref: 'https://example.com/shared-input' },
+    }),
+  )
+  // A rejected schema does not poison the next check.
+  assert.throws(() =>
+    validateManifest({ ...base, input_schema: { type: 'not-a-type' } }),
+  )
+  assert.equal(validateManifest(base).id, base.id)
+})
+
+test('repository reuses a fresh catalog read and reads again once it is stale', async () => {
+  const fetchMock = mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(JSON.stringify([SEED_AGENTS[0]])),
+  )
+  const realNow = Date.now
+  let now = 1_000_000
+  Date.now = () => now
+  try {
+    const repository = createFirestoreAgentRepository()
+    await repository.listAgents()
+    await repository.listAgents()
+    await repository.getAgent(SEED_AGENTS[0].id)
+    assert.equal(fetchMock.mock.callCount(), 1)
+    now += CATALOG_FRESH_MS + 1
+    await repository.listAgents()
+    assert.equal(fetchMock.mock.callCount(), 2)
+    // A failed read keeps the last snapshot but is not counted as fresh.
+    fetchMock.mock.mockImplementation(async () => {
+      throw new Error('offline')
+    })
+    now += CATALOG_FRESH_MS + 1
+    assert.equal((await repository.listAgents()).length, 1)
+    assert.equal((await repository.listAgents()).length, 1)
+    assert.equal(fetchMock.mock.callCount(), 4)
+  } finally {
+    Date.now = realNow
+    fetchMock.mock.restore()
+  }
 })

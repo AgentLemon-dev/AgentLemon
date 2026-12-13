@@ -30,22 +30,40 @@ export function validateAgentRecord(value: unknown): AgentRecord {
   return record
 }
 
-export function createSchemaValidator() {
+export function createSchemaValidator(options: { optimize?: boolean } = {}) {
   // No remote reference fetching. Unresolvable refs fail closed during compilation.
   const ajv = new Ajv2020({
     strict: true,
     allErrors: true,
     validateFormats: true,
+    ...(options.optimize === false ? { code: { optimize: false } } : {}),
   })
   addFormats(ajv)
   return ajv
+}
+
+// One Ajv instance for checking manifests. A new instance compiles the
+// JSON Schema meta-schema first, which took about 10 ms per schema in the
+// browser, so a 44-agent catalog froze the page for over a second on every
+// read. After each check every schema is cleared again, `$id`s included (the
+// meta-schemas stay), so one manifest can never resolve a `$ref` against
+// another. The compiled code is only a check and never runs, so it is not
+// optimized.
+let manifestChecker: Ajv2020 | undefined
+function checkJsonSchema(schema: object) {
+  const ajv = (manifestChecker ??= createSchemaValidator({ optimize: false }))
+  try {
+    ajv.compile(schema)
+  } finally {
+    ajv.removeSchema()
+  }
 }
 
 export function validateManifest(value: unknown): AgentManifest {
   const manifest = manifestSchema.parse(value)
   for (const field of ['input_schema', 'output_schema'] as const) {
     try {
-      createSchemaValidator().compile(manifest[field])
+      checkJsonSchema(manifest[field])
     } catch (error) {
       throw new Error(`${manifest.id}.${field}: invalid JSON Schema`, {
         cause: error,
