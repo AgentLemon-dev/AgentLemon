@@ -45,7 +45,7 @@ export const SKILL_VISIBILITY_CHOICES: {
   {
     value: 'public',
     label: 'Public',
-    line: 'Everyone can find it and load it from an AI app. Reviewed by a person first, then appears within about an hour.',
+    line: 'Everyone can find it and load it from an AI app. It goes public soon after you publish, marked Pending verification until AgentLemon finishes its review, usually within about an hour.',
     icon: Globe,
   },
 ]

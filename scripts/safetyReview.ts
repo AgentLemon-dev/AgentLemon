@@ -33,6 +33,7 @@ import {
   finishRequest,
   isAdminUid,
   listToVerify,
+  recordVerdict,
 } from './reviewQueue'
 import type { AiResult } from './groqClient'
 
@@ -157,11 +158,9 @@ export async function runReview(deps: Deps): Promise<Summary> {
       summary.unsure += 1
       continue
     }
-    if (!isAdmin) {
-      // Live, not yet checked. Keeps a Verified badge from carrying over to
-      // changed text.
-      await save(c, hash, 'queued', [], null)
-    }
+    // Live and not yet checked. This keeps a Verified badge from carrying over
+    // to changed text. An admin's own item skips the model, so it is Verified.
+    await save(c, hash, isAdmin ? 'approved' : 'queued', [], null)
     summary.published += 1
     deps.log(`${key}: published${isAdmin ? ' (owner is an admin)' : ''}`)
   }
@@ -435,6 +434,7 @@ async function main() {
     },
     async setReview(key, data) {
       await setDoc(doc(db, 'safety_reviews', key), data)
+      await recordVerdict(adminDb, key, String(data.state))
     },
     approve: (c) => decideOnItem(stores, c, 'approved'),
     reject: (c) => decideOnItem(stores, c, 'rejected'),

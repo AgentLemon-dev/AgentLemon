@@ -248,7 +248,7 @@ test('items go live first, then the model checks them first come first served; a
   assert.equal(calls.ask, 2)
   assert.equal(summary.approved, 2)
   assert.equal(store.get('agent_a')?.state, 'approved')
-  assert.equal(store.get('agent_boss-item'), undefined)
+  assert.equal(store.get('agent_boss-item')?.state, 'approved')
 })
 
 test('a live item waits as Pending verification when the free quota is gone, and is read next run', async () => {

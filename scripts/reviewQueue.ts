@@ -2,7 +2,7 @@
 // Admin SDK only: it runs inside the scheduled review job. Looking up the few
 // items that are queued, instead of reading every live item each run, keeps the
 // job well inside the free Firestore read quota.
-import type { Firestore } from 'firebase-admin/firestore'
+import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { contentHash, reviewText } from './aiReview'
 import type { ReviewKind, ReviewRecord } from './aiReview'
 import type { Candidate } from './safetyReview'
@@ -65,6 +65,34 @@ export async function listToVerify(db: Firestore): Promise<Candidate[]> {
   return out
 }
 
+const VERIFICATION = 'moderation_state/verification'
+
+/**
+ * Keeps one small list of Verified and Unverified items, so the catalog build
+ * reads one document instead of every verdict. Pending items are in neither.
+ */
+export async function recordVerdict(db: Firestore, key: string, state: string) {
+  const add = (on: boolean) =>
+    on ? FieldValue.arrayUnion(key) : FieldValue.arrayRemove(key)
+  await db.doc(VERIFICATION).set(
+    {
+      verified: add(state === 'approved'),
+      unverified: add(state === 'rejected' || state === 'unsure'),
+    },
+    { merge: true },
+  )
+}
+
+export async function readVerification(db: Firestore) {
+  const data = (await db.doc(VERIFICATION).get()).data() ?? {}
+  const list = (value: unknown) =>
+    Array.isArray(value) ? value.filter((v) => typeof v === 'string') : []
+  return {
+    verified: list(data.verified) as string[],
+    unverified: list(data.unverified) as string[],
+  }
+}
+
 export async function finishRequest(db: Firestore, c: Candidate) {
   await db.doc(`review_requests/${requestKey(c.kind, c.id)}`).delete()
 }
@@ -103,6 +131,33 @@ export async function backfillQueued(db: Firestore): Promise<number> {
       queued += 1
     }
   }
+  // Fill the Verified and Unverified list from verdicts that already exist, and
+  // count admins' own live items as Verified (they skip the model).
+  const verified = new Set<string>()
+  const unverified = new Set<string>()
+  const verdicts = await db.collection('safety_reviews').get()
+  verdicts.forEach((doc) => {
+    const state = doc.get('state')
+    if (doc.id.startsWith('stack_')) return
+    if (state === 'approved') verified.add(doc.id)
+    else if (state === 'rejected' || state === 'unsure') unverified.add(doc.id)
+  })
+  for (const kind of KINDS) {
+    const live = await db
+      .collection(COLLECTIONS[kind])
+      .where('visibility', '==', 'public')
+      .where('review_status', '==', 'approved')
+      .get()
+    for (const doc of live.docs) {
+      const owner = doc.get('owner_uid')
+      if (owner && (await isAdminUid(db, owner)))
+        verified.add(requestKey(kind, doc.id))
+    }
+  }
+  await db.doc(VERIFICATION).set({
+    verified: [...verified],
+    unverified: [...unverified],
+  })
   await marker.set({ done_at: new Date().toISOString(), queued })
   return queued
 }

@@ -1,3 +1,4 @@
+import { OwnStatus } from '@/components/verification/OwnStatus'
 import { Loader2 } from 'lucide-react'
 import { BlockedFinding } from '@/components/review/BlockedFinding'
 import { ReviewNote } from '@/components/review/ReviewNote'
@@ -5,7 +6,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
 import {
   Notice,
-  ReviewLabel,
   smallButton,
   StatusText,
   textLink,
@@ -331,7 +331,12 @@ function AgentRow({
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
         <StatusText tone="indigo">Agent</StatusText>
         <VisibilityLabel visibility={record.visibility} />
-        <ReviewLabel record={record} />
+        <OwnStatus
+          kind="agent"
+          id={record.id}
+          visibility={record.visibility}
+          status={record.review_status}
+        />
         {originLabel(record.origin_app, record.saved_from_chat) && (
           <StatusText tone="indigo">
             {originLabel(record.origin_app, record.saved_from_chat)}

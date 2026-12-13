@@ -23,6 +23,8 @@ import {
   backfillQueued,
   finishRequest,
   listToVerify,
+  readVerification,
+  recordVerdict,
 } from '../scripts/reviewQueue'
 import { holdId } from '../scripts/moderationWatch'
 import { skill } from './skillFixture'
@@ -305,6 +307,21 @@ test('author requests, the verify queue and the one-time backfill', async () => 
       false,
     )
     assert.equal(await backfillQueued(admin), 0)
+
+    // The public badge list: verified and unverified are kept apart, and a
+    // new verdict moves an item from one list to the other.
+    await recordVerdict(admin, 'agent_a', 'approved')
+    await recordVerdict(admin, 'agent_b', 'rejected')
+    await recordVerdict(admin, 'agent_c', 'queued')
+    let lists = await readVerification(admin)
+    assert.ok(lists.verified.includes('agent_a'))
+    assert.ok(lists.unverified.includes('agent_b'))
+    assert.ok(!lists.verified.includes('agent_c'))
+    assert.ok(!lists.unverified.includes('agent_c'))
+    await recordVerdict(admin, 'agent_b', 'approved')
+    lists = await readVerification(admin)
+    assert.ok(lists.verified.includes('agent_b'))
+    assert.ok(!lists.unverified.includes('agent_b'))
   } finally {
     await env.cleanup()
   }

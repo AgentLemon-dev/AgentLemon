@@ -116,7 +116,7 @@ export function StackShareSwitch({
             {blockers.length > 8 && <li>and {blockers.length - 8} more</li>}
           </ul>
           <p className="mt-3 text-fg-muted">
-            Making an item public puts it under review first, and you check what
+            Publishing an item puts it online soon after, and you check what
             personal details it contains before it goes. Open My items and
             publish each one. Once they are published, come back and switch this
             stack on. Items you pinned from others are already public.

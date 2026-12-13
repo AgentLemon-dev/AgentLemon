@@ -2,6 +2,7 @@ import { Eye, Star, Wrench } from 'lucide-react'
 import { formatCount, formatRelativeTime } from '@/lib/format'
 import type { AgentManifest } from '@/types/agent'
 import { AuthorLink, FrameworkBadge } from './ui'
+import { VerificationBadge } from '@/components/verification/VerificationBadge'
 
 interface AgentCardProps {
   agent: AgentManifest
@@ -62,9 +63,12 @@ export function AgentCard({ agent, onOpen }: AgentCardProps) {
           </span>
         </div>
       </footer>
-      <p className="mt-2 text-[11px] text-fg-muted">
-        Updated {formatRelativeTime(agent.stats.updated_at)}
-      </p>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="text-[11px] text-fg-muted">
+          Updated {formatRelativeTime(agent.stats.updated_at)}
+        </p>
+        <VerificationBadge kind="agent" id={agent.id} />
+      </div>
     </article>
   )
 }

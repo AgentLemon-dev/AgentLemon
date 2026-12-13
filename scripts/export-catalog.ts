@@ -38,6 +38,7 @@ import type { LinterAllowance } from './catalogSafety'
 import type { FeaturedSelection } from '../src/lib/featured'
 import { buildFeatured } from './featuredExport'
 import { loadSeedCouncils, loadSeedSkills } from './seedItems'
+import { readVerification } from './reviewQueue'
 
 export interface ExportNotice {
   id: string
@@ -488,6 +489,21 @@ export async function exportCatalog() {
   await writeFile(
     resolve(publicDir, 'export-state.json'),
     JSON.stringify({ sha256: exportDigest(output) }) + '\n',
+  )
+  // Which public items the review has finished with. Absent means still
+  // Pending verification. The maintainers' own seed items count as Verified.
+  const reviewed = await withFirestore((db) => readVerification(db))
+  const seedKeys = [
+    ...SEED_AGENTS.map((a) => `agent_${a.id}`),
+    ...seedSkills.map((k) => `skill_${k.id}`),
+    ...seedCouncils.map((c) => `council_${c.id}`),
+  ]
+  await writeFile(
+    resolve(publicDir, 'verification.json'),
+    JSON.stringify({
+      v: [...new Set([...seedKeys, ...(reviewed?.verified ?? [])])].sort(),
+      u: [...new Set(reviewed?.unverified ?? [])].sort(),
+    }) + '\n',
   )
   const catalogPath = resolve(publicDir, 'catalog.json')
   const temporary = `${catalogPath}.${process.pid}.tmp`

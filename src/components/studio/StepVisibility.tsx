@@ -24,7 +24,7 @@ export const VISIBILITY_CHOICES: {
   {
     value: 'public',
     label: 'Public',
-    line: 'Everyone can find and install it. Reviewed by a person first, then appears within about an hour.',
+    line: 'Everyone can find and install it. It goes public soon after you publish, marked Pending verification until AgentLemon finishes its review, usually within about an hour.',
     icon: Globe,
   },
 ]

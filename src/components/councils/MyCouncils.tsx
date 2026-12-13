@@ -1,3 +1,4 @@
+import { OwnStatus } from '@/components/verification/OwnStatus'
 import { useEffect, useState } from 'react'
 import { ReviewNote } from '@/components/review/ReviewNote'
 import { originLabel } from '@/lib/portability'
@@ -137,15 +138,12 @@ export function MyCouncils({
               </span>
               <VisibilityLabel visibility={item.visibility} />
               {!owner && <NeedsFilesBadge item={item} />}
-              {item.visibility === 'public' && (
-                <span className="text-sm text-fg-muted">
-                  {item.review_status === 'pending'
-                    ? 'Under review'
-                    : item.review_status === 'rejected'
-                      ? 'Not approved'
-                      : 'Published'}
-                </span>
-              )}
+              <OwnStatus
+                kind="council"
+                id={item.id}
+                visibility={item.visibility}
+                status={item.review_status}
+              />
               {originLabel(item.origin_app, item.saved_from_chat) && (
                 <span className="text-sm text-fg-muted">
                   {originLabel(item.origin_app, item.saved_from_chat)}

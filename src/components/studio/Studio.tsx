@@ -353,7 +353,7 @@ export function Studio({ editId }: { editId: string | null }) {
     if (draft.visibility === 'private') return 'Save privately'
     if (draft.visibility === 'friends') return 'Save and share with friends'
     if (liveApproved) return 'Submit the edit for review'
-    return 'Submit for public review'
+    return 'Publish'
   })()
 
   async function save() {
@@ -753,7 +753,7 @@ export function Studio({ editId }: { editId: string | null }) {
           <Notice tone="error" title="A blocked finding stops sharing">
             <p>
               {draft.visibility === 'public'
-                ? 'It cannot be submitted for public review'
+                ? 'It cannot be published'
                 : 'It cannot be shared with friends'}{' '}
               until every blocked item is fixed. You can still save it as
               private, with the findings shown.

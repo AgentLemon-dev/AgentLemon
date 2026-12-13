@@ -24,6 +24,7 @@ import {
 } from '@/components/studio/parts'
 import { formatCouncilRef } from '@/lib/councilSchema'
 import { publicOriginLabel } from '@/lib/portability'
+import { VerificationBadge } from '@/components/verification/VerificationBadge'
 import { closeDetail, Link, useRoute } from '@/router/Router'
 import { publicCouncils } from '@/services/councilPublic'
 import type { CouncilManifest, CouncilRecord } from '@/types/council'
@@ -191,7 +192,7 @@ export default function CouncilPage() {
             shared === candidate ? undefined : shared,
           )
           return visibility === 'public'
-            ? 'Submitted for public review.'
+            ? 'Published. It shows as Pending verification until it is reviewed.'
             : 'Visibility updated.'
         }, true),
     )
@@ -252,6 +253,7 @@ export default function CouncilPage() {
           <code>{ref}</code>
           {origin && ' · ' + origin}
         </p>
+        {view.public && <VerificationBadge kind="council" id={council.id} />}
         {(view.public || uid) && (
           <div className="flex flex-wrap gap-2">
             <InstallDialog

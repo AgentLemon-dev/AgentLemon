@@ -58,6 +58,7 @@ interface AgentDetailModalProps {
 }
 
 import { ItemNeeds } from '@/components/me/PublishingReview'
+import { VerificationBadge } from '@/components/verification/VerificationBadge'
 
 export function AgentDetailModal({
   agent,
@@ -208,6 +209,11 @@ export function AgentDetailModal({
               <p className="mt-1 text-[11px] text-fg-muted">
                 Vote totals in the catalog refresh about hourly.
               </p>
+              {agent.visibility === 'public' && (
+                <div className="mt-2">
+                  <VerificationBadge kind="agent" id={agent.id} />
+                </div>
+              )}
               {publicOriginLabel(originApp) && (
                 <p className="mt-1 text-xs text-fg-muted">
                   {publicOriginLabel(originApp)}
