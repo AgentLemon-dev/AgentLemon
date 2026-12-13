@@ -28,6 +28,10 @@ import {
 export { renderBlueprint }
 
 import {
+  withVerification,
+  type VerificationFile,
+} from './verification'
+import {
   createPortabilityBlock,
   type OriginApp,
 } from '../../../src/lib/portability'
@@ -44,6 +48,7 @@ export function createRegistryServer(
   readSkill = hostedSkillReader(),
   origins: Readonly<Record<string, OriginApp>> = {},
   readCouncil = hostedCouncilReader(undefined, undefined, origins),
+  verification?: () => Promise<VerificationFile | null>,
 ) {
   let active = initial ?? (selector ? selectAgent(catalog, selector) : undefined)
   const server = new Server(
@@ -104,6 +109,14 @@ export function createRegistryServer(
     return { tools }
   })
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const result = await handleCall(request)
+    return verification && !('isError' in result)
+      ? withVerification(request.params.name, result, verification)
+      : result
+  })
+  async function handleCall(request: {
+    params: { name: string; arguments?: unknown }
+  }) {
     try {
       const { name, arguments: args = {} } = request.params
       const discovery = runDiscoveryTool(catalog, name, args, LOAD_TOOL)
@@ -170,7 +183,7 @@ export function createRegistryServer(
         ],
       }
     }
-  })
+  }
   const guidePrompt = {
     name: GUIDE_NAME,
     description:
