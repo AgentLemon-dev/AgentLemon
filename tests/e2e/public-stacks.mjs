@@ -103,7 +103,8 @@ for (const width of [1440, 375]) {
     await mine.getByText(/Pinned at v/).waitFor()
 
     // A stack with a private item cannot go public: a dialog explains why.
-    await mine.goto(`${preview}/stacks?layout=list`)
+    await mine.goto(`${preview}/stacks?layout=board`)
+    await mine.getByRole('button', { name: 'Your AIs' }).click()
     const cardSwitch = mine.getByRole('switch', {
       name: 'Show Claude on your profile',
     })
@@ -222,7 +223,8 @@ for (const width of [1440, 375]) {
         },
       },
     })
-    await mine.goto(`${preview}/stacks?layout=list`)
+    await mine.goto(`${preview}/stacks?layout=board`)
+    await mine.getByRole('button', { name: 'Your AIs' }).click()
     await mine.getByText(/went back to private/).waitFor()
     const after = (await db.doc(`profile_stacks/${owner.uid}`).get()).data()
     assert.equal(after.stacks.length, 0)

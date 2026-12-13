@@ -87,7 +87,8 @@ for (const width of [1440, 375]) {
     assert.ok(pin.version && pin.author && pin.name)
 
     // The pin shows on the Stacks page (List view) and on its stack's settings page.
-    await page.goto(`${preview}/stacks?layout=list`)
+    await page.goto(`${preview}/stacks?layout=board`)
+    await page.getByRole('button', { name: 'Your AIs' }).click()
     await page.getByRole('heading', { name: 'Pinned from others' }).waitFor()
     await page.getByRole('link', { name: pin.name }).waitFor()
     if (shots)

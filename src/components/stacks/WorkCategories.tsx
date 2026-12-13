@@ -1,16 +1,18 @@
-import { Check, List, Orbit, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { Layers, LayoutGrid, Orbit, Plus, Trash2 } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { CategoryBoard } from '@/components/stacks/CategoryBoard'
 import {
-  Coverage,
-  YourAis,
+  YourAisDialog,
   type CoverageActions,
 } from '@/components/stacks/CoverageControls'
-import { LiveRegion } from '@/components/stacks/parts'
+import { ItemDialog } from '@/components/stacks/ItemDialog'
+import { Dialog, LiveRegion } from '@/components/stacks/parts'
+import { useMediaQuery, type LoadedItem } from '@/components/stacks/useStacks'
+import {
+  categoryProblemText,
+  useWorkCategories,
+} from '@/components/stacks/useWorkCategories'
 import { WorkOrbit } from '@/components/stacks/WorkOrbit'
-import { useMediaQuery } from '@/components/stacks/useStacks'
-import { categoryProblemText } from '@/components/stacks/useWorkCategories'
-import type { LoadedItem } from '@/components/stacks/useStacks'
-import { useWorkCategories } from '@/components/stacks/useWorkCategories'
 import { cn, primaryButtonClass, secondaryButtonClass } from '@/components/ui'
 import { placementOf } from '@/lib/stacks'
 import {
@@ -24,30 +26,35 @@ import {
   renameCategory,
   UNSORTED,
   workItemKey,
+  type CategoryGroup,
+  type WorkCategoriesDoc,
   type WorkItemKey,
 } from '@/lib/workCategories'
 import type { StacksDoc } from '@/types/stack'
 
-const ALL = 'all'
+type Layout = 'orbit' | 'board'
 
-function readLayout(): 'orbit' | 'list' {
-  return new URLSearchParams(window.location.search).get('layout') === 'list'
-    ? 'list'
-    : 'orbit'
+function readLayout(): Layout {
+  const value = new URLSearchParams(window.location.search).get('layout')
+  // `list` was the first name of the board.
+  return value === 'board' || value === 'list' ? 'board' : 'orbit'
 }
 
-function writeLayout(layout: 'orbit' | 'list') {
+function writeLayout(layout: Layout) {
   const url = new URL(window.location.href)
-  if (layout === 'list') url.searchParams.set('layout', 'list')
+  url.searchParams.delete('view')
+  if (layout === 'board') url.searchParams.set('layout', 'board')
   else url.searchParams.delete('layout')
   window.history.replaceState(window.history.state, '', url)
 }
 
 /**
- * By category: the user's own items grouped by the work they belong to.
- * It is the Stacks page. Categories live in their own private document
- * (README section 4, 2026-12-13); AI coverage (which AI loads an item) is
- * changed through `actions` and never touches categories.
+ * The Stacks page. Two full-page views of the user's items by category:
+ * Orbit (the picture) and Board (columns). Both only show the items; clicking
+ * one opens its pop-up, where its category and the AIs that load it are
+ * edited. Categories live in their own private document (README section 4,
+ * 2026-12-13); AI coverage is changed through `actions` and never touches
+ * categories.
  */
 export function WorkCategories({
   uid,
@@ -61,131 +68,71 @@ export function WorkCategories({
   actions: CoverageActions
 }) {
   const categories = useWorkCategories(uid)
-  const [layout, setLayout] = useState<'orbit' | 'list'>(readLayout)
-  const [selected, setSelected] = useState(ALL)
-  const [selectedItem, setSelectedItem] = useState<WorkItemKey | null>(null)
+  const [layout, setLayout] = useState<Layout>(readLayout)
+  const [open, setOpen] = useState<WorkItemKey | null>(null)
+  const [managing, setManaging] = useState<string | 'new' | null>(null)
+  const [showAis, setShowAis] = useState(false)
+  const [orbitGroup, setOrbitGroup] = useState('all')
   const wide = useMediaQuery('(min-width: 768px)')
   const [announcement, setAnnouncement] = useState('')
-  const [adding, setAdding] = useState('')
-  const [addError, setAddError] = useState('')
-  const [renaming, setRenaming] = useState<string | null>(null)
-  const [renameText, setRenameText] = useState('')
-  const [renameError, setRenameError] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const addInput = useRef<HTMLInputElement>(null)
-  const listId = useId()
 
   const ready =
     categories.state.status === 'ready' ? categories.state.doc : null
-  const groups = useMemo(
-    () => (ready ? groupItems(ready, items) : []),
-    [ready, items],
-  )
   const byKey = useMemo(
     () => new Map(items.map((item) => [workItemKey(item.kind, item.id), item])),
     [items],
   )
+  const groups: CategoryGroup[] = useMemo(() => {
+    if (!ready) return []
+    const grouped = groupItems(ready, items)
+    // Unsorted is always there, so an item can be dropped back on it.
+    return grouped.some((group) => group.id === UNSORTED)
+      ? grouped
+      : [...grouped, { id: UNSORTED, name: 'Unsorted', keys: [] }]
+  }, [ready, items])
   const total = byKey.size
-  const group = groups.find((entry) => entry.id === selected)
-  const shown: WorkItemKey[] =
-    selected === ALL ? [...byKey.keys()] : (group?.keys ?? [])
-  const shownGroup = selected === ALL || group ? selected : ALL
-  const stackNames = (key: WorkItemKey): string[] => {
-    const placement = placementOf(doc, key)
-    if (!placement) return []
-    return placement.stacks
+  const stackNames = (key: WorkItemKey): string[] =>
+    (placementOf(doc, key)?.stacks ?? [])
       .map((id) => doc.stacks.find((stack) => stack.id === id)?.name)
       .filter((name): name is string => !!name)
-  }
-
-  async function create() {
-    if (!ready) return
-    const problem = categoryNameProblem(ready, adding)
-    if (problem) return setAddError(categoryProblemText(problem))
-    if (ready.categories.length >= MAX_CATEGORIES)
-      return setAddError(categoryProblemText('limit'))
-    setAddError('')
-    const name = adding
-    const ok = await categories.change((current) =>
-      addCategory(current, name, new Date()),
-    )
-    if (ok) {
-      setAdding('')
-      setAnnouncement(`Created category ${name.trim()}.`)
-      addInput.current?.focus()
-    }
-  }
+  const nameOfGroup = (id: string) =>
+    id === UNSORTED
+      ? 'Unsorted'
+      : (ready?.categories.find((entry) => entry.id === id)?.name ?? '')
 
   async function moveItem(key: WorkItemKey, target: string) {
-    const label =
-      target === UNSORTED
-        ? 'Unsorted'
-        : (ready?.categories.find((entry) => entry.id === target)?.name ?? '')
     const ok = await categories.change((current) =>
       moveToCategory(current, key, target, new Date()),
     )
-    if (ok) setAnnouncement(`Moved ${byKey.get(key)?.name ?? key} to ${label}.`)
+    if (ok)
+      setAnnouncement(
+        `Moved ${byKey.get(key)?.name ?? key} to ${nameOfGroup(target)}.`,
+      )
   }
 
-  async function rename() {
-    if (!ready || !renaming) return
-    const problem = categoryNameProblem(ready, renameText, renaming)
-    if (problem) return setRenameError(categoryProblemText(problem))
-    const id = renaming
-    const ok = await categories.change((current) =>
-      renameCategory(current, id, renameText, new Date()),
-    )
-    if (ok) {
-      setRenaming(null)
-      setRenameError('')
-      setAnnouncement('Category renamed.')
-    }
+  function pickLayout(next: Layout) {
+    setLayout(next)
+    writeLayout(next)
   }
 
-  async function remove() {
-    const id = selected
-    const ok = await categories.change((current) =>
-      deleteCategory(current, id, new Date()),
-    )
-    if (ok) {
-      setConfirmDelete(false)
-      setSelected(ALL)
-      setAnnouncement('Category deleted. Its items are now Unsorted.')
-    }
+  const openItem = open ? byKey.get(open) : undefined
+  const categoryOf = (key: WorkItemKey) => {
+    const id = ready?.by_item[key]
+    return id && ready?.categories.some((entry) => entry.id === id)
+      ? id
+      : UNSORTED
   }
-
-  const emptyText = (
-    <p className="text-fg-muted">
-      You have no saved items yet. Save a skill, agent or council from an AI
-      chat or the site and it shows up here.
-    </p>
-  )
-
-  const hubClass = (on: boolean) =>
-    cn(
-      'flex min-h-11 flex-col items-start rounded-2xl border px-4 py-3 text-left transition-colors',
-      on
-        ? 'border-fg bg-surface-raised'
-        : 'border-border bg-surface hover:bg-surface-raised',
-    )
 
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 pt-10 pb-24 sm:px-6 sm:pt-14">
+    <main className="w-full flex-1 space-y-4 px-4 pt-6 pb-16 sm:px-6">
       <LiveRegion text={announcement} />
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow">Your work</p>
-          <h1
-            tabIndex={-1}
-            className="mt-1 text-4xl font-semibold tracking-[-0.02em] text-fg outline-none"
-          >
-            Stacks
-          </h1>
-          <p className="mt-2 max-w-xl text-fg-muted">
-            Group your skills, agents and councils by the work they belong to.
-            Categories are private and never change which AI covers an item.
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1
+          tabIndex={-1}
+          className="text-3xl font-semibold tracking-[-0.02em] text-fg outline-none"
+        >
+          Stacks
+        </h1>
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
@@ -195,17 +142,14 @@ export function WorkCategories({
             {(
               [
                 ['orbit', 'Orbit', Orbit],
-                ['list', 'List', List],
+                ['board', 'Board', LayoutGrid],
               ] as const
             ).map(([value, label, Icon]) => (
               <button
                 key={value}
                 type="button"
                 aria-pressed={layout === value}
-                onClick={() => {
-                  setLayout(value)
-                  writeLayout(value)
-                }}
+                onClick={() => pickLayout(value)}
                 className={cn(
                   'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
                   layout === value
@@ -218,6 +162,23 @@ export function WorkCategories({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => setManaging('new')}
+            disabled={!ready}
+            className={secondaryButtonClass}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Category
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAis(true)}
+            className={secondaryButtonClass}
+          >
+            <Layers className="size-4" aria-hidden="true" />
+            Your AIs
+          </button>
         </div>
       </header>
 
@@ -226,7 +187,6 @@ export function WorkCategories({
           {categories.problem}
         </p>
       )}
-
       {categories.state.status === 'loading' && (
         <p role="status" className="text-fg-muted">
           Loading your categories…
@@ -243,348 +203,216 @@ export function WorkCategories({
             Try again
           </button>
           <p className="text-sm text-fg-muted">
-            AI coverage still works. Use the button above.
+            Your AIs still work: use the Your AIs button.
           </p>
         </div>
       )}
 
-      {ready && (
-        <>
-          {layout === 'orbit' ? (
-            <>
-              {total > 0 && (
-                <WorkOrbit
-                  groups={groups}
-                  byKey={byKey}
-                  total={total}
-                  stackNames={stackNames}
-                  selectedItem={selectedItem}
-                  selectedGroup={shownGroup}
-                  phone={!wide}
-                  onItem={(key) => {
-                    setSelectedItem(key)
-                    setAnnouncement(`${byKey.get(key)?.name ?? key} selected.`)
-                  }}
-                  onGroup={(id) => {
-                    setLayout('list')
-                    writeLayout('list')
-                    setSelected(id)
-                    setSelectedItem(null)
-                    setRenaming(null)
-                    setConfirmDelete(false)
-                  }}
-                  onAll={() => {
-                    setSelected(ALL)
-                    setSelectedItem(null)
-                  }}
-                />
-              )}
-              {selectedItem && byKey.get(selectedItem) && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="font-medium break-words text-fg">
-                      {byKey.get(selectedItem)?.name}
-                    </p>
-                    <p className="text-sm text-fg-muted capitalize">
-                      {byKey.get(selectedItem)?.kind}
-                    </p>
-                    <Coverage
-                      doc={doc}
-                      item={byKey.get(selectedItem)!}
-                      actions={actions}
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-2 text-sm text-fg-muted">
-                      <span>Move to category</span>
-                      <select
-                        value={
-                          ready.categories.some(
-                            (entry) => entry.id === ready.by_item[selectedItem],
-                          )
-                            ? ready.by_item[selectedItem]
-                            : UNSORTED
-                        }
-                        onChange={(event) =>
-                          void moveItem(selectedItem, event.target.value)
-                        }
-                        className="min-h-11 rounded-xl border border-border bg-surface px-2 text-fg"
-                      >
-                        <option value={UNSORTED}>Unsorted</option>
-                        {ready.categories.map((entry) => (
-                          <option key={entry.id} value={entry.id}>
-                            {entry.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      aria-label="Clear selection"
-                      onClick={() => setSelectedItem(null)}
-                      className={secondaryButtonClass}
-                    >
-                      <X className="size-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              )}
-              {total === 0 && emptyText}
-            </>
-          ) : (
-            <>
-              <nav aria-label="Categories">
-                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                  <li>
-                    <button
-                      type="button"
-                      aria-pressed={shownGroup === ALL}
-                      onClick={() => setSelected(ALL)}
-                      className={cn(hubClass(shownGroup === ALL), 'w-full')}
-                    >
-                      <span className="font-medium text-fg">My Workspace</span>
-                      <span className="text-sm text-fg-muted">
-                        {total} {total === 1 ? 'item' : 'items'}
-                      </span>
-                    </button>
-                  </li>
-                  {groups.map((entry) => (
-                    <li key={entry.id}>
-                      <button
-                        type="button"
-                        aria-pressed={shownGroup === entry.id}
-                        onClick={() => {
-                          setSelected(entry.id)
-                          setRenaming(null)
-                          setConfirmDelete(false)
-                        }}
-                        className={cn(
-                          hubClass(shownGroup === entry.id),
-                          'w-full',
-                        )}
-                      >
-                        <span className="font-medium break-words text-fg">
-                          {entry.name}
-                        </span>
-                        <span className="text-sm text-fg-muted">
-                          {entry.keys.length}{' '}
-                          {entry.keys.length === 1 ? 'item' : 'items'}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            </>
-          )}
-          <form
-            className="flex flex-wrap items-start gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void create()
+      {ready &&
+        (total === 0 ? (
+          <p className="text-fg-muted">
+            You have no saved items yet. Save a skill, agent or council from an
+            AI chat or the site and it shows up here.
+          </p>
+        ) : layout === 'orbit' ? (
+          <WorkOrbit
+            groups={groups}
+            byKey={byKey}
+            total={total}
+            stackNames={stackNames}
+            selectedItem={null}
+            selectedGroup={orbitGroup}
+            phone={!wide}
+            onItem={setOpen}
+            onGroup={(id) => {
+              setOrbitGroup(id)
+              pickLayout('board')
             }}
-          >
-            <div>
-              <label htmlFor={`${listId}-new`} className="sr-only">
-                New category name
-              </label>
-              <input
-                id={`${listId}-new`}
-                ref={addInput}
-                value={adding}
-                maxLength={MAX_CATEGORY_NAME + 10}
-                onChange={(event) => {
-                  setAdding(event.target.value)
-                  setAddError('')
-                }}
-                placeholder="New category"
-                aria-invalid={!!addError}
-                aria-describedby={addError ? `${listId}-new-error` : undefined}
-                className="min-h-11 rounded-xl border border-border bg-surface px-3 text-fg"
-              />
-              {addError && (
-                <p
-                  id={`${listId}-new-error`}
-                  role="alert"
-                  className="mt-1 text-sm text-danger-text"
-                >
-                  {addError}
-                </p>
-              )}
-            </div>
-            <button type="submit" className={primaryButtonClass}>
-              <Plus className="size-4" aria-hidden="true" />
-              Add category
-            </button>
-          </form>
+            onAll={() => pickLayout('board')}
+            onDropItem={(key, id) => void moveItem(key, id)}
+          />
+        ) : (
+          <CategoryBoard
+            groups={groups}
+            byKey={byKey}
+            stackNames={stackNames}
+            onOpen={setOpen}
+            onMove={(key, id) => void moveItem(key, id)}
+            onManage={setManaging}
+          />
+        ))}
 
-          {layout === 'list' && (
-            <>
-              {shownGroup !== ALL && shownGroup !== UNSORTED && group && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {renaming === shownGroup ? (
-                    <form
-                      className="flex flex-wrap items-start gap-2"
-                      onSubmit={(event) => {
-                        event.preventDefault()
-                        void rename()
-                      }}
-                    >
-                      <div>
-                        <label htmlFor={`${listId}-rename`} className="sr-only">
-                          Category name
-                        </label>
-                        <input
-                          id={`${listId}-rename`}
-                          value={renameText}
-                          autoFocus
-                          onChange={(event) => {
-                            setRenameText(event.target.value)
-                            setRenameError('')
-                          }}
-                          aria-invalid={!!renameError}
-                          className="min-h-11 rounded-xl border border-border bg-surface px-3 text-fg"
-                        />
-                        {renameError && (
-                          <p
-                            role="alert"
-                            className="mt-1 text-sm text-danger-text"
-                          >
-                            {renameError}
-                          </p>
-                        )}
-                      </div>
-                      <button type="submit" className={primaryButtonClass}>
-                        <Check className="size-4" aria-hidden="true" />
-                        Save name
-                      </button>
-                      <button
-                        type="button"
-                        className={secondaryButtonClass}
-                        onClick={() => setRenaming(null)}
-                      >
-                        <X className="size-4" aria-hidden="true" />
-                        Cancel
-                      </button>
-                    </form>
-                  ) : confirmDelete ? (
-                    <>
-                      <p className="text-sm text-fg">
-                        Delete {group.name}? Its {group.keys.length}{' '}
-                        {group.keys.length === 1 ? 'item goes' : 'items go'}{' '}
-                        back to Unsorted. Nothing else changes.
-                      </p>
-                      <button
-                        type="button"
-                        className={primaryButtonClass}
-                        onClick={() => void remove()}
-                      >
-                        Delete category
-                      </button>
-                      <button
-                        type="button"
-                        className={secondaryButtonClass}
-                        onClick={() => setConfirmDelete(false)}
-                      >
-                        Keep it
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className={secondaryButtonClass}
-                        onClick={() => {
-                          setRenaming(shownGroup)
-                          setRenameText(group.name)
-                          setRenameError('')
-                        }}
-                      >
-                        <Pencil className="size-4" aria-hidden="true" />
-                        Rename
-                      </button>
-                      <button
-                        type="button"
-                        className={secondaryButtonClass}
-                        onClick={() => setConfirmDelete(true)}
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {total === 0 ? (
-                <p className="text-fg-muted">
-                  You have no saved items yet. Save a skill, agent or council
-                  from an AI chat or the site and it shows up here.
-                </p>
-              ) : shown.length === 0 ? (
-                <p className="text-fg-muted">
-                  Nothing here yet.{' '}
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => setSelected(ALL)}
-                  >
-                    See all items
-                  </button>
-                </p>
-              ) : (
-                <ul className="divide-y divide-border rounded-2xl border border-border">
-                  {shown.map((key) => {
-                    const item = byKey.get(key)
-                    if (!item) return null
-                    const current = ready.by_item[key]
-                    const known = ready.categories.some(
-                      (entry) => entry.id === current,
-                    )
-                    return (
-                      <li
-                        key={key}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium break-words text-fg">
-                            {item.name}
-                          </p>
-                          <p className="text-sm text-fg-muted capitalize">
-                            {item.kind}
-                          </p>
-                          <Coverage doc={doc} item={item} actions={actions} />
-                        </div>
-                        <label className="flex items-center gap-2 text-sm text-fg-muted">
-                          <span>Category</span>
-                          <select
-                            value={known ? current : UNSORTED}
-                            onChange={(event) =>
-                              void moveItem(key, event.target.value)
-                            }
-                            aria-label={`Category for ${item.name}`}
-                            className="min-h-11 rounded-xl border border-border bg-surface px-2 text-fg"
-                          >
-                            <option value={UNSORTED}>Unsorted</option>
-                            {ready.categories.map((entry) => (
-                              <option key={entry.id} value={entry.id}>
-                                {entry.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </>
-          )}
-        </>
+      {openItem && ready && open && (
+        <ItemDialog
+          item={openItem}
+          doc={doc}
+          categories={ready.categories}
+          categoryId={categoryOf(open)}
+          onCategory={(id) => void moveItem(open, id)}
+          actions={actions}
+          onClose={() => setOpen(null)}
+        />
       )}
-      {layout === 'list' && (
-        <YourAis doc={doc} items={items} actions={actions} />
+      {managing && ready && (
+        <CategoryDialog
+          id={managing}
+          onClose={() => setManaging(null)}
+          doc={ready}
+          change={categories.change}
+          announce={setAnnouncement}
+          count={
+            groups.find((group) => group.id === managing)?.keys.length ?? 0
+          }
+        />
+      )}
+      {showAis && (
+        <YourAisDialog
+          doc={doc}
+          items={items}
+          actions={actions}
+          onClose={() => setShowAis(false)}
+        />
       )}
     </main>
+  )
+}
+
+/** Add a category, or rename and delete one. */
+function CategoryDialog({
+  id,
+  doc,
+  count,
+  change,
+  announce,
+  onClose,
+}: {
+  id: string | 'new'
+  doc: WorkCategoriesDoc
+  count: number
+  change: ReturnType<typeof useWorkCategories>['change']
+  announce: (text: string) => void
+  onClose: () => void
+}) {
+  const current = doc.categories.find((entry) => entry.id === id)
+  const [name, setName] = useState(current?.name ?? '')
+  const [error, setError] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const field = useId()
+
+  async function save() {
+    const problem = categoryNameProblem(doc, name, current?.id)
+    if (problem) return setError(categoryProblemText(problem))
+    if (!current && doc.categories.length >= MAX_CATEGORIES)
+      return setError(categoryProblemText('limit'))
+    const ok = await change((latest) =>
+      current
+        ? renameCategory(latest, current.id, name, new Date())
+        : addCategory(latest, name, new Date()),
+    )
+    if (ok) {
+      announce(
+        current ? 'Category renamed.' : `Created category ${name.trim()}.`,
+      )
+      onClose()
+    }
+  }
+
+  async function remove() {
+    if (!current) return
+    const ok = await change((latest) =>
+      deleteCategory(latest, current.id, new Date()),
+    )
+    if (ok) {
+      announce('Category deleted. Its items are now Unsorted.')
+      onClose()
+    }
+  }
+
+  return (
+    <Dialog
+      title={current ? 'Edit category' : 'New category'}
+      onClose={onClose}
+      size="sm"
+      footer={
+        confirming ? (
+          <>
+            <p className="mr-auto text-sm text-fg">
+              Delete {current?.name}? Its {count}{' '}
+              {count === 1 ? 'item goes' : 'items go'} back to Unsorted.
+            </p>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setConfirming(false)}
+            >
+              Keep it
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              onClick={() => void remove()}
+            >
+              Delete category
+            </button>
+          </>
+        ) : (
+          <>
+            {current && (
+              <button
+                type="button"
+                className={cn(secondaryButtonClass, 'mr-auto')}
+                onClick={() => setConfirming(true)}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Delete
+              </button>
+            )}
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form={`${field}-form`}
+              className={primaryButtonClass}
+            >
+              {current ? 'Save name' : 'Add category'}
+            </button>
+          </>
+        )
+      }
+    >
+      <form
+        id={`${field}-form`}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save()
+        }}
+      >
+        <label htmlFor={field} className="text-sm font-medium text-fg">
+          Name
+        </label>
+        <input
+          id={field}
+          value={name}
+          data-autofocus
+          maxLength={MAX_CATEGORY_NAME + 10}
+          onChange={(event) => {
+            setName(event.target.value)
+            setError('')
+          }}
+          aria-invalid={!!error}
+          className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-fg"
+        />
+        {error && (
+          <p role="alert" className="mt-1 text-sm text-danger-text">
+            {error}
+          </p>
+        )}
+      </form>
+    </Dialog>
   )
 }

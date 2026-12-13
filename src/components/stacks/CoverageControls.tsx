@@ -1,17 +1,18 @@
-import { ChevronDown, Plus, Route, Scissors } from 'lucide-react'
+import { Plus, Route } from 'lucide-react'
 import { PinnedItems, type PinsState } from '@/components/stacks/PinnedItems'
 import { StackShareSwitch } from '@/components/stacks/StackShareSwitch'
-import { StackTile, type MoveTarget } from '@/components/stacks/parts'
+import { Dialog, StackTile } from '@/components/stacks/parts'
 import type { LoadedItem } from '@/components/stacks/useStacks'
 import type { usePublicStacks } from '@/components/stacks/usePublicStacks'
-import { cn, primaryButtonClass, secondaryButtonClass } from '@/components/ui'
-import { BENCH_LABEL, MAX_STACKS, placementOf } from '@/lib/stacks'
+import { primaryButtonClass, secondaryButtonClass } from '@/components/ui'
+import { MAX_STACKS, placementOf } from '@/lib/stacks'
 import { Link } from '@/router/Router'
 import type { ItemKey, StacksDoc } from '@/types/stack'
 
-/** What the By category page can do to AI coverage. Wired in StacksPage. */
+/** What the Stacks page can do to AI coverage. Wired in StacksPage. */
 export interface CoverageActions {
-  openMove: (target: MoveTarget) => void
+  /** Make an AI load an item (or stop). Never touches the item's category. */
+  setCovered: (key: ItemKey, stackId: string, on: boolean) => void
   openSplit: (councilId: string) => void
   newStack: () => void
   rules: () => void
@@ -19,114 +20,87 @@ export interface CoverageActions {
   pins: PinsState
 }
 
-const chip =
-  'inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-surface px-3 text-sm text-fg hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg'
-
 /**
- * Which AIs load an item. One button per AI that covers it (choosing opens
- * the same Move menu the old board used, with "Also keep in"), or one for the
- * bench. Councils can be split across AIs. This writes AI coverage only; it
- * never touches the item's category.
+ * Which AIs load an item: one checkbox per AI. Checking adds the AI (the item
+ * can sit on several); unchecking from every AI puts it on the bench. This is
+ * what the connector's get_my_stack reads, so Claude still sees its own list.
  */
-export function Coverage({
+export function CoverageChecks({
   doc,
-  item,
+  itemKey,
+  name,
   actions,
 }: {
   doc: StacksDoc
-  item: Pick<LoadedItem, 'kind' | 'id' | 'name'>
+  itemKey: ItemKey
+  name: string
   actions: CoverageActions
 }) {
-  const key = `${item.kind}:${item.id}` as ItemKey
-  const stacks = (placementOf(doc, key)?.stacks ?? [])
-    .map((id) => doc.stacks.find((stack) => stack.id === id))
-    .filter((stack): stack is NonNullable<typeof stack> => !!stack)
-  const open = (
-    event: React.MouseEvent<HTMLButtonElement>,
-    from: string | null,
-  ) => {
-    const box = event.currentTarget.getBoundingClientRect()
-    actions.openMove({
-      key,
-      from,
-      name: item.name,
-      anchor: { x: box.left, y: box.bottom + 4 },
-    })
-  }
+  const covered = placementOf(doc, itemKey)?.stacks ?? []
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-2">
-      <span className="text-sm text-fg-muted">Loads in</span>
-      {stacks.length === 0 ? (
-        <button
-          type="button"
-          className={chip}
-          onClick={(event) => open(event, null)}
-          aria-label={`${item.name}: on the bench, choose an AI`}
-        >
-          {BENCH_LABEL}
-          <ChevronDown className="size-4" aria-hidden="true" />
-        </button>
-      ) : (
-        stacks.map((stack) => (
-          <button
-            key={stack.id}
-            type="button"
-            className={chip}
-            onClick={(event) => open(event, stack.id)}
-            aria-label={`${item.name}: loads in ${stack.name}, change`}
-          >
-            {stack.name}
-            <ChevronDown className="size-4" aria-hidden="true" />
-          </button>
-        ))
-      )}
-      {item.kind === 'council' && (
-        <button
-          type="button"
-          className={chip}
-          onClick={() => actions.openSplit(item.id)}
-        >
-          <Scissors className="size-4" aria-hidden="true" />
-          Split across AIs
-        </button>
-      )}
-    </div>
+    <fieldset className="space-y-1">
+      <legend className="text-sm font-medium text-fg">
+        AIs that load this
+      </legend>
+      <p className="text-sm text-fg-muted">
+        {covered.length === 0
+          ? 'No AI loads it yet (on the bench).'
+          : 'Each checked AI can load it when you ask.'}
+      </p>
+      <ul className="mt-2 space-y-1">
+        {doc.stacks.map((stack) => {
+          const on = covered.includes(stack.id)
+          return (
+            <li key={stack.id}>
+              <label className="flex min-h-11 items-center gap-3 rounded-xl px-2 text-fg hover:bg-surface-2">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() => actions.setCovered(itemKey, stack.id, !on)}
+                  aria-label={`${stack.name} loads ${name}`}
+                  className="size-5"
+                />
+                <StackTile stack={stack} size="sm" />
+                <span>{stack.name}</span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+    </fieldset>
   )
 }
 
 /** Your AIs: one card per stack, plus rules, new stack and pinned items. */
-export function YourAis({
+export function YourAisDialog({
   doc,
   items,
   actions,
+  onClose,
 }: {
   doc: StacksDoc
   items: readonly LoadedItem[]
   actions: CoverageActions
+  onClose: () => void
 }) {
   const count = (id: string) =>
     items.filter((item) =>
       placementOf(doc, `${item.kind}:${item.id}`)?.stacks.includes(id),
     ).length
   return (
-    <section aria-labelledby="your-ais" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2
-            id="your-ais"
-            className="text-2xl font-semibold tracking-[-0.01em] text-fg"
-          >
-            Your AIs
-          </h2>
-          <p className="text-sm text-fg-muted">
-            Which AI loads each item. Moving an item here never changes its
-            category.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <Dialog
+      title="Your AIs"
+      caption="Which AI loads each item. Changing this never changes an item's category."
+      onClose={onClose}
+      size="lg"
+      footer={
+        <>
           <button
             type="button"
-            onClick={actions.rules}
+            onClick={() => {
+              onClose()
+              actions.rules()
+            }}
             className={secondaryButtonClass}
           >
             <Route className="size-4" aria-hidden="true" />
@@ -134,20 +108,24 @@ export function YourAis({
           </button>
           <button
             type="button"
-            onClick={actions.newStack}
+            onClick={() => {
+              onClose()
+              actions.newStack()
+            }}
             disabled={doc.stacks.length >= MAX_STACKS}
             className={primaryButtonClass}
           >
             <Plus className="size-4" aria-hidden="true" />
             New stack
           </button>
-        </div>
-      </div>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        </>
+      }
+    >
+      <ul className="grid gap-3 sm:grid-cols-2">
         {doc.stacks.map((stack) => (
           <li
             key={stack.id}
-            className={cn('rounded-2xl border border-border bg-surface p-4')}
+            className="rounded-2xl border border-border bg-surface p-4"
           >
             <div className="flex items-center gap-3">
               <StackTile stack={stack} />
@@ -173,7 +151,9 @@ export function YourAis({
           </li>
         ))}
       </ul>
-      <PinnedItems stacks={doc.stacks} pins={actions.pins} />
-    </section>
+      <div className="mt-4">
+        <PinnedItems stacks={doc.stacks} pins={actions.pins} />
+      </div>
+    </Dialog>
   )
 }

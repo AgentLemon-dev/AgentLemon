@@ -4,11 +4,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { PageHold } from '@/components/PageShell'
 import RequireAccount from '@/components/RequireAccount'
 import { NewStackDialog } from '@/components/stacks/NewStackDialog'
-import {
-  LiveRegion,
-  MoveMenu,
-  type MoveTarget,
-} from '@/components/stacks/parts'
+import { LiveRegion } from '@/components/stacks/parts'
 import { usePublicStacks } from '@/components/stacks/usePublicStacks'
 import { usePinsDoc } from '@/components/stacks/PinnedItems'
 import { RulesDialog } from '@/components/stacks/RulesDialog'
@@ -153,7 +149,6 @@ function StacksScreen() {
   const sharing = usePublicStacks(state.doc, pins.doc, { keepCurrent: true })
   const now = useNow()
   const wide = useMediaQuery('(min-width: 768px)')
-  const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null)
   const [split, setSplit] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [editingRules, setEditingRules] = useState(false)
@@ -206,7 +201,13 @@ function StacksScreen() {
         doc={doc}
         items={state.items}
         actions={{
-          openMove: setMoveTarget,
+          setCovered: (key, stackId, on) => {
+            const placed = doc.placements[key]?.stacks ?? []
+            if (!on) void state.remove(key, stackId)
+            else if (placed.length === 0)
+              void state.move(key, null, stackId, false)
+            else void state.move(key, placed[0], stackId, true)
+          },
           openSplit: setSplit,
           newStack: () => setCreating(true),
           rules: () => setEditingRules(true),
@@ -214,25 +215,6 @@ function StacksScreen() {
           pins,
         }}
       />
-      {moveTarget && (
-        <MoveMenu
-          doc={doc}
-          target={moveTarget}
-          onClose={() => setMoveTarget(null)}
-          onMove={(to, copy) => {
-            setMoveTarget(null)
-            void state.move(moveTarget.key, moveTarget.from, to, copy)
-          }}
-          onRemove={
-            moveTarget.from
-              ? () => {
-                  setMoveTarget(null)
-                  void state.remove(moveTarget.key, moveTarget.from!)
-                }
-              : null
-          }
-        />
-      )}
       {splitCouncil && (
         <SplitEditor
           doc={doc}
