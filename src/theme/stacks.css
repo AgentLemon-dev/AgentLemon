@@ -411,6 +411,14 @@
     transform: translateY(var(--ry));
   }
 }
+@keyframes st-breathe {
+  from {
+    transform: scale(0.92);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
 @keyframes st-row-in {
   from {
     opacity: 0;
