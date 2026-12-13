@@ -64,11 +64,12 @@ for (const width of [1440, 375]) {
       viewport: { width, height: 900 },
       permissions: ['clipboard-read', 'clipboard-write'],
     })
-    await context.addInitScript(
-      ([key, id]) =>
-        localStorage.setItem(key, JSON.stringify({ [`skill:${id}`]: '0.0.1' })),
-      [`agentlemon.bell.saved.${uid}`, skillId],
-    )
+    await db.doc(`users/${uid}/private/bell_seen`).set({
+      bell_seen_schema_version: 1,
+      saved: { [`skill:${skillId}`]: '0.0.1' },
+      first_seen: {},
+      updated_at: '2026-12-13T00:00:00.000Z',
+    })
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
     const errors = []
@@ -88,6 +89,12 @@ for (const width of [1440, 375]) {
     await panel.getByText('follow request').waitFor()
     await panel.getByText('saved skill').waitFor()
     assert.ok(await panel.getByText('Sam Asker').isVisible())
+    // Newest first: the saved alert was first shown just now, the request earlier.
+    const order = await panel.locator('li').allInnerTexts()
+    assert.match(order[0], /saved skill/)
+    assert.match(order[1], /follow request/)
+    const record = await db.doc(`users/${uid}/private/bell_seen`).get()
+    assert.ok(record.data().first_seen[`skill:${skillId}@1.0.1`])
     if (shots)
       await page.screenshot({ path: `${shots}/bell-alerts-${width}.png` })
 

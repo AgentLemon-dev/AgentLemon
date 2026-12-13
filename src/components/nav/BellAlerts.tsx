@@ -1,17 +1,16 @@
 import { Check, Copy } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { copyText, COPY_CONFIRMATION_MS } from '@/lib/clipboard'
 import {
   findSavedUpdates,
   followRequestAlerts,
   markSeen,
-  readSeen,
+  stampFirstSeen,
   savedUpdatePrompt,
-  seenStorageKey,
   type BellAlert,
   type FollowRequestAlert,
   type SavedVersionAlert,
-  type SeenVersions,
+  type BellSeenDoc,
 } from '@/lib/bellAlerts'
 import { agentRepository } from '@/lib/agentRepository'
 import { skillRepository } from '@/lib/skillRepository'
@@ -22,38 +21,69 @@ interface Person {
   name: string | null
 }
 
-const store = () => globalThis.localStorage
-
-function writeSeen(uid: string, seen: SeenVersions) {
-  try {
-    store()?.setItem(seenStorageKey(uid), JSON.stringify(seen))
-  } catch {
-    /* private mode: the alert simply shows again next visit */
-  }
+/** What the pin check found: which items are pinned, and the id of each pin alert. */
+export interface PinInfo {
+  keys: ReadonlySet<string>
+  /** `<pin key>@<version>` for every pin that has a notice. */
+  alertIds: readonly string[]
 }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * Alerts that do not come from stack pins: new versions of Saved items and
  * follow requests. Each source fails on its own, so a failed read never hides
- * the others. `pinned` holds `kind:id` keys the pin alerts already cover.
+ * the others. It also stamps when each alert (pins included) was first shown,
+ * in the person's own `bell_seen` document, so the bell can list newest first.
  */
-export function useBellAlerts(uid: string, pinned: ReadonlySet<string> | null) {
+export function useBellAlerts(uid: string, pins: PinInfo | null) {
   const [alerts, setAlerts] = useState<BellAlert[]>([])
+  const [pinAt, setPinAt] = useState<Record<string, string>>({})
   const [people, setPeople] = useState<Record<string, Person>>({})
-  const [seen, setSeen] = useState<SeenVersions>({})
+  const record = useRef<BellSeenDoc | null>(null)
+
+  const persist = useCallback(async (next: BellSeenDoc) => {
+    const before = record.current
+    if (
+      before &&
+      same(before.saved, next.saved) &&
+      same(before.first_seen, next.first_seen)
+    )
+      return
+    record.current = next
+    try {
+      await (
+        await (await import('@/services/bellSeen')).bellSeenStore()
+      ).save(next)
+    } catch {
+      /* the alerts still show; they are stamped again next visit */
+    }
+  }, [])
 
   useEffect(() => {
-    if (!pinned) return
+    if (!pins) return
     let live = true
     void (async () => {
+      const now = new Date()
+      const doc: BellSeenDoc | null = await (async () => {
+        try {
+          return await (
+            await (await import('@/services/bellSeen')).bellSeenStore()
+          ).load()
+        } catch {
+          return null
+        }
+      })()
+      record.current = doc
       const found: BellAlert[] = []
+      let saved = doc?.saved ?? {}
       try {
         const { getProfileSaves } = await import('@/services/profileSaves')
         const saves = await getProfileSaves(uid)
         const keys = (saves?.items ?? []).filter(
           (key) => !key.startsWith('council:'),
         )
-        if (keys.length > 0) {
+        if (keys.length > 0 && doc) {
           const [skills, agents] = await Promise.all([
             skillRepository.listSkills(),
             agentRepository.listAgents(),
@@ -64,28 +94,30 @@ export function useBellAlerts(uid: string, pinned: ReadonlySet<string> | null) {
               current.set(`skill:${s.id}`, { version: s.version, name: s.name })
             for (const a of agents)
               current.set(`agent:${a.id}`, { version: a.version, name: a.name })
-            const result = findSavedUpdates(
-              keys,
-              current,
-              readSeen(store()?.getItem(seenStorageKey(uid)) ?? null),
-              pinned,
-            )
-            writeSeen(uid, result.seen)
-            if (live) setSeen(result.seen)
+            const result = findSavedUpdates(keys, current, saved, pins.keys)
+            saved = result.seen
             found.push(...result.alerts)
           }
         }
       } catch {
         /* saved items could not be checked; follow requests still show */
       }
+      const requests: { uid: string; at: string }[] = []
       try {
         const f = await import('@/services/follows')
         const page = await f.listFollowers(uid, 'pending', 20)
-        const uids = page.items.map((item) => item.follower_uid)
         const { getProfile } = await import('@/services/profiles')
+        const uids = page.items.map((item) => item.follower_uid)
         const profiles = await Promise.all(
           uids.map((id) => getProfile(id).catch(() => null)),
         )
+        page.items.forEach((item) => {
+          const made = item.created_at?.toDate?.()
+          requests.push({
+            uid: item.follower_uid,
+            at: made ? made.toISOString() : now.toISOString(),
+          })
+        })
         if (live)
           setPeople(
             Object.fromEntries(
@@ -98,16 +130,40 @@ export function useBellAlerts(uid: string, pinned: ReadonlySet<string> | null) {
               ]),
             ),
           )
-        found.push(...followRequestAlerts(uids))
       } catch {
         /* follow requests could not be checked */
       }
-      if (live) setAlerts(found)
+      const ids = [
+        ...found.map((alert) =>
+          alert.kind === 'saved-version' ? `${alert.key}@${alert.to}` : '',
+        ),
+        ...pins.alertIds,
+      ].filter(Boolean)
+      const stamped = stampFirstSeen(doc?.first_seen ?? {}, ids, now)
+      const withTime = found.map((alert) =>
+        alert.kind === 'saved-version'
+          ? {
+              ...alert,
+              at: stamped.at[`${alert.key}@${alert.to}`] ?? now.toISOString(),
+            }
+          : alert,
+      )
+      if (doc)
+        void persist({
+          ...doc,
+          saved,
+          first_seen: stamped.first,
+          updated_at: now.toISOString(),
+        })
+      if (live) {
+        setPinAt(stamped.at)
+        setAlerts([...withTime, ...followRequestAlerts(requests)])
+      }
     })()
     return () => {
       live = false
     }
-  }, [uid, pinned])
+  }, [uid, pins, persist])
 
   const remove = useCallback((key: string) => {
     setAlerts((list) => list.filter((alert) => alert.key !== key))
@@ -115,15 +171,19 @@ export function useBellAlerts(uid: string, pinned: ReadonlySet<string> | null) {
 
   const dismissSaved = useCallback(
     (alert: SavedVersionAlert) => {
-      const next = markSeen(seen, alert)
-      setSeen(next)
-      writeSeen(uid, next)
+      const doc = record.current
+      if (doc)
+        void persist({
+          ...doc,
+          saved: markSeen(doc.saved, alert),
+          updated_at: new Date().toISOString(),
+        })
       remove(alert.key)
     },
-    [remove, seen, uid],
+    [persist, remove],
   )
 
-  return { alerts, people, remove, dismissSaved }
+  return { alerts, pinAt, people, remove, dismissSaved }
 }
 
 const pill =

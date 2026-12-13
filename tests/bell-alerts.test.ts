@@ -4,7 +4,10 @@ import {
   findSavedUpdates,
   followRequestAlerts,
   markSeen,
-  readSeen,
+  emptyBellSeen,
+  newestFirst,
+  readBellSeen,
+  stampFirstSeen,
 } from '../src/lib/bellAlerts'
 
 const current = new Map([
@@ -48,14 +51,43 @@ test('a pinned item is left to the pin alert', () => {
   assert.deepEqual(result.alerts, [])
 })
 
-test('bad stored data reads as empty', () => {
-  assert.deepEqual(readSeen('nope'), {})
-  assert.deepEqual(readSeen('[1]'), {})
-  assert.deepEqual(readSeen('{"a":"1.0.0","b":3}'), { a: '1.0.0' })
+test('the bell record round-trips and refuses bad data', () => {
+  const doc = emptyBellSeen(new Date('2026-12-13T00:00:00Z'))
+  assert.deepEqual(readBellSeen(JSON.parse(JSON.stringify(doc))), doc)
+  assert.equal(readBellSeen({ ...doc, extra: 1 }), null)
+  assert.equal(readBellSeen({ ...doc, saved: [] }), null)
+  assert.equal(readBellSeen({ ...doc, saved: { a: 3 } }), null)
+  assert.equal(readBellSeen('nope'), null)
+})
+
+test('first-seen times stick and gone alerts are dropped', () => {
+  const t1 = new Date('2026-12-13T01:00:00Z')
+  const t2 = new Date('2026-12-13T02:00:00Z')
+  const first = stampFirstSeen({}, ['skill:a@1.2.0'], t1)
+  const later = stampFirstSeen(
+    first.first,
+    ['skill:a@1.2.0', 'agent:b@2.0.0'],
+    t2,
+  )
+  assert.equal(later.at['skill:a@1.2.0'], t1.toISOString())
+  assert.equal(later.at['agent:b@2.0.0'], t2.toISOString())
+  assert.deepEqual(Object.keys(stampFirstSeen(later.first, [], t2).first), [])
+})
+
+test('the bell lists newest first', () => {
+  const list = newestFirst([
+    { at: '2026-12-13T01:00:00Z', n: 1 },
+    { at: '2026-12-13T03:00:00Z', n: 2 },
+    { at: '2026-12-13T02:00:00Z', n: 3 },
+  ])
+  assert.deepEqual(
+    list.map((x) => x.n),
+    [2, 3, 1],
+  )
 })
 
 test('follow requests become keyed alerts', () => {
-  assert.deepEqual(followRequestAlerts(['u1']), [
-    { kind: 'follow-request', key: 'follow:u1', uid: 'u1' },
+  assert.deepEqual(followRequestAlerts([{ uid: 'u1', at: 'T' }]), [
+    { kind: 'follow-request', at: 'T', key: 'follow:u1', uid: 'u1' },
   ])
 })

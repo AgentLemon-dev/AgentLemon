@@ -59,11 +59,22 @@ service cloud.firestore {
         && data.pins is map && data.pins.size() <= 100
         && data.updated_at is string && data.updated_at.size() <= 40;
     }
+    // What the update bell has shown (README section 4, 2026-12-13). Shape and
+    // size only; readBellSeen in src/lib/bellAlerts.ts checks every entry.
+    function validBellSeen(data) {
+      return data.keys().hasOnly(['bell_seen_schema_version', 'saved', 'first_seen', 'updated_at'])
+        && data.keys().hasAll(['bell_seen_schema_version', 'saved', 'first_seen', 'updated_at'])
+        && data.bell_seen_schema_version == 1
+        && data.saved is map && data.saved.size() <= 100
+        && data.first_seen is map && data.first_seen.size() <= 300
+        && data.updated_at is string && data.updated_at.size() <= 40;
+    }
     function validPrivateDoc(doc, data) {
       return (doc == 'preferences' && validPreferences(data))
         || (doc == 'stacks' && validStacks(data))
         || (doc == 'stack_activity' && validStackActivity(data))
-        || (doc == 'stack_pins' && validStackPins(data));
+        || (doc == 'stack_pins' && validStackPins(data))
+        || (doc == 'bell_seen' && validBellSeen(data));
     }
     match /users/{uid} {
       allow get: if signedIn();
@@ -128,11 +139,11 @@ service cloud.firestore {
       }
       match /private/{doc} {
         allow read: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen'];
         allow create, update: if signedIn() && request.auth.uid == uid
           && validPrivateDoc(doc, request.resource.data);
         allow delete: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen'];
       }
       match /chat_blocks/{blockedUid} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
