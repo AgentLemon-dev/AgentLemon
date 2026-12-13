@@ -85,7 +85,6 @@
   filter: blur(40px);
   opacity: 0.35;
   pointer-events: none;
-  animation: st-drift 38s ease-in-out infinite alternate;
 }
 .st-sweep {
   position: absolute;
@@ -100,9 +99,12 @@
     color-mix(in srgb, var(--st-agent) 10%, transparent) 360deg
   );
   mask-image: radial-gradient(circle, #000 20%, transparent 60%);
-  animation: st-spin 14s linear infinite;
   pointer-events: none;
 }
+
+/* The sweep, the glows and the nucleus blend stay still (2026-12-13 preview):
+   animating these large blurred layers kept the browser busy on every frame.
+   The small pulses, orbits and particles still move. */
 
 /* ---------- Glass overlays ---------- */
 
@@ -233,7 +235,6 @@
   border-radius: 9999px;
   filter: blur(30px);
   opacity: 0.5;
-  animation: st-breathe 7s ease-in-out infinite alternate;
 }
 .st-orbit {
   position: absolute;
@@ -290,7 +291,6 @@
   position: absolute;
   inset: -40%;
   filter: blur(14px);
-  animation: st-spin 40s linear infinite;
 }
 .st-nucleus-gloss {
   position: absolute;
@@ -429,12 +429,6 @@
     transform: none;
   }
 }
-@keyframes st-drift {
-  to {
-    transform: translate(40px, -30px);
-  }
-}
-
 /* Hidden tab: everything holds still. */
 .st-paused,
 .st-paused * {
