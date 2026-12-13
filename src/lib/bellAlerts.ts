@@ -33,7 +33,46 @@ export interface FollowRequestAlert {
   uid: string
 }
 
-export type BellAlert = SavedVersionAlert | FollowRequestAlert
+/** People who followed a public account since the last time this was cleared. */
+export interface NewFollowersAlert {
+  kind: 'new-followers'
+  /** ISO 8601: when the newest of them followed. Clearing moves the mark here. */
+  at: string
+  key: 'new-followers'
+  uids: string[]
+  total: number
+}
+
+export type BellAlert =
+  SavedVersionAlert | FollowRequestAlert | NewFollowersAlert
+
+/** Entry in `first_seen`: followers up to this time are already seen. */
+export const FOLLOWERS_SEEN_KEY = 'followers-seen'
+
+/**
+ * `followers` are the newest first, with the time each one followed (the
+ * follow record's own `created_at`). With no mark yet, today's followers are
+ * taken as seen so an old account does not open with a pile of alerts.
+ */
+export function findNewFollowers(
+  followers: readonly { uid: string; at: string }[],
+  mark: string | undefined,
+): { alert: NewFollowersAlert | null; mark: string | undefined } {
+  if (followers.length === 0) return { alert: null, mark }
+  if (!mark) return { alert: null, mark: followers[0].at }
+  const fresh = followers.filter((f) => f.at > mark)
+  if (fresh.length === 0) return { alert: null, mark }
+  return {
+    alert: {
+      kind: 'new-followers',
+      key: 'new-followers',
+      at: fresh[0].at,
+      uids: fresh.slice(0, 3).map((f) => f.uid),
+      total: fresh.length,
+    },
+    mark,
+  }
+}
 
 /** Versions this browser has seen for saved items, by `agent:id` / `skill:id`. */
 export type SeenVersions = Record<string, string>

@@ -5,6 +5,7 @@ import {
   followRequestAlerts,
   markSeen,
   emptyBellSeen,
+  findNewFollowers,
   newestFirst,
   readBellSeen,
   stampFirstSeen,
@@ -90,4 +91,21 @@ test('follow requests become keyed alerts', () => {
   assert.deepEqual(followRequestAlerts([{ uid: 'u1', at: 'T' }]), [
     { kind: 'follow-request', at: 'T', key: 'follow:u1', uid: 'u1' },
   ])
+})
+
+test('new followers: first visit takes today as seen, later ones alert', () => {
+  const people = [
+    { uid: 'c', at: '2026-12-13T03:00:00Z' },
+    { uid: 'b', at: '2026-12-13T02:00:00Z' },
+    { uid: 'a', at: '2026-12-13T01:00:00Z' },
+  ]
+  const first = findNewFollowers(people, undefined)
+  assert.equal(first.alert, null)
+  assert.equal(first.mark, '2026-12-13T03:00:00Z')
+  const later = findNewFollowers(people, '2026-12-13T01:30:00Z')
+  assert.equal(later.alert?.total, 2)
+  assert.deepEqual(later.alert?.uids, ['c', 'b'])
+  assert.equal(later.alert?.at, '2026-12-13T03:00:00Z')
+  assert.equal(findNewFollowers(people, '2026-12-13T03:00:00Z').alert, null)
+  assert.equal(findNewFollowers([], undefined).alert, null)
 })

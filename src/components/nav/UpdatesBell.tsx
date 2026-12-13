@@ -17,6 +17,7 @@ import { newestFirst } from '@/lib/bellAlerts'
 import { Link } from '@/router/Router'
 import {
   FollowRequestRow,
+  NewFollowersRow,
   SavedAlertRow,
   useBellAlerts,
   type PinInfo,
@@ -249,6 +250,13 @@ function BellPanel({ uid }: { uid: string }) {
                         alert={entry.alert}
                         onDismiss={extra.dismissSaved}
                         onNavigate={() => setOpen(false)}
+                      />
+                    ) : entry.alert.kind === 'new-followers' ? (
+                      <NewFollowersRow
+                        key={entry.alert.key}
+                        alert={entry.alert}
+                        people={extra.people}
+                        onDismiss={extra.dismissFollowers}
                       />
                     ) : (
                       <FollowRequestRow

@@ -3,12 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { copyText, COPY_CONFIRMATION_MS } from '@/lib/clipboard'
 import {
   findSavedUpdates,
+  FOLLOWERS_SEEN_KEY,
+  findNewFollowers,
   followRequestAlerts,
   markSeen,
   stampFirstSeen,
   savedUpdatePrompt,
   type BellAlert,
   type FollowRequestAlert,
+  type NewFollowersAlert,
   type SavedVersionAlert,
   type BellSeenDoc,
   type PublicItem,
@@ -142,6 +145,49 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
       } catch {
         /* follow requests could not be checked */
       }
+      let newFollowers: NewFollowersAlert | null = null
+      let followersMark = doc?.first_seen[FOLLOWERS_SEEN_KEY]
+      try {
+        const f = await import('@/services/follows')
+        // Private accounts already get a request for each follower.
+        if (doc && !(await f.isAccountPrivate(uid))) {
+          const page = await f.listFollowers(uid, 'active', 20)
+          const result = findNewFollowers(
+            page.items.flatMap((item) => {
+              const made = item.created_at?.toDate?.()
+              return made
+                ? [{ uid: item.follower_uid, at: made.toISOString() }]
+                : []
+            }),
+            followersMark,
+          )
+          newFollowers = result.alert
+          followersMark = result.mark
+          const { getProfile } = await import('@/services/profiles')
+          const named = await Promise.all(
+            (result.alert?.uids ?? []).map((id) =>
+              getProfile(id)
+                .then((p) => ({
+                  id,
+                  handle: p?.handle ?? null,
+                  name: p?.display_name ?? null,
+                }))
+                .catch(() => null),
+            ),
+          )
+          if (live)
+            setPeople((current) => ({
+              ...current,
+              ...Object.fromEntries(
+                named.flatMap((n) =>
+                  n ? [[n.id, { handle: n.handle, name: n.name }]] : [],
+                ),
+              ),
+            }))
+        }
+      } catch {
+        /* new followers could not be checked */
+      }
       const ids = [
         ...found.map((alert) =>
           alert.kind === 'saved-version' ? `${alert.key}@${alert.to}` : '',
@@ -149,6 +195,7 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
         ...pins.alertIds,
       ].filter(Boolean)
       const stamped = stampFirstSeen(doc?.first_seen ?? {}, ids, now)
+      if (followersMark) stamped.first[FOLLOWERS_SEEN_KEY] = followersMark
       const withTime = found.map((alert) =>
         alert.kind === 'saved-version'
           ? {
@@ -168,7 +215,11 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
         })
       if (live) {
         setPinAt(stamped.at)
-        setAlerts([...withTime, ...followRequestAlerts(requests)])
+        setAlerts([
+          ...withTime,
+          ...followRequestAlerts(requests),
+          ...(newFollowers ? [newFollowers] : []),
+        ])
       }
     })()
     return () => {
@@ -179,6 +230,20 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
   const remove = useCallback((key: string) => {
     setAlerts((list) => list.filter((alert) => alert.key !== key))
   }, [])
+
+  const dismissFollowers = useCallback(
+    (alert: NewFollowersAlert) => {
+      const doc = record.current
+      if (doc)
+        void persist({
+          ...doc,
+          first_seen: { ...doc.first_seen, [FOLLOWERS_SEEN_KEY]: alert.at },
+          updated_at: new Date().toISOString(),
+        })
+      remove(alert.key)
+    },
+    [persist, remove],
+  )
 
   const dismissSaved = useCallback(
     (alert: SavedVersionAlert) => {
@@ -194,7 +259,7 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
     [persist, remove],
   )
 
-  return { alerts, pinAt, people, remove, dismissSaved }
+  return { alerts, pinAt, people, remove, dismissSaved, dismissFollowers }
 }
 
 const pill =
@@ -331,6 +396,49 @@ export function FollowRequestRow({
           That did not work. Try again.
         </p>
       )}
+    </li>
+  )
+}
+
+export function NewFollowersRow({
+  alert,
+  people,
+  onDismiss,
+}: {
+  alert: NewFollowersAlert
+  people: Record<string, Person>
+  onDismiss: (alert: NewFollowersAlert) => void
+}) {
+  const names = alert.uids.map((id) => {
+    const person = people[id]
+    return person?.name ?? (person?.handle ? `@${person.handle}` : 'Someone')
+  })
+  const rest = alert.total - names.length
+  const list =
+    names.length > 1
+      ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+      : names[0]
+  const only = alert.total === 1 ? people[alert.uids[0]] : undefined
+  return (
+    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface">
+      <p className="[overflow-wrap:anywhere]">
+        <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
+          {alert.total === 1 ? 'new follower' : 'new followers'}
+        </span>
+        <span className="font-semibold">
+          {rest > 0 ? `${list} and ${rest} more` : list}
+        </span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {only?.handle && (
+          <Link to={`/u/${only.handle}`} className={primary}>
+            View profile
+          </Link>
+        )}
+        <button type="button" onClick={() => onDismiss(alert)} className={pill}>
+          Dismiss
+        </button>
+      </div>
     </li>
   )
 }
