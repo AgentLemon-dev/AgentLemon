@@ -241,6 +241,61 @@ test('stack_pins rules: owner-only and shape-checked', async () => {
   }
 })
 
+test('work_categories rules: owner-only and shape-checked', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-agentlemon',
+    firestore: { rules: await readFile('firestore.rules', 'utf8') },
+  })
+  try {
+    await env.clearFirestore()
+    const alice = env.authenticatedContext('wc-alice').firestore()
+    const bob = env.authenticatedContext('wc-bob').firestore()
+    const anon = env.unauthenticatedContext().firestore()
+    const path = 'users/wc-alice/private/work_categories'
+    const valid = {
+      schema_version: 1,
+      categories: [{ id: 'c1', name: 'Marketing' }],
+      by_item: { 'agent:a1': 'c1' },
+      updated_at: new Date(T).toISOString(),
+    }
+    await assertSucceeds(setDoc(doc(alice, path), valid))
+    await assertSucceeds(getDoc(doc(alice, path)))
+    await assertFails(getDoc(doc(bob, path)))
+    await assertFails(setDoc(doc(bob, path), valid))
+    await assertFails(deleteDoc(doc(bob, path)))
+    await assertFails(getDoc(doc(anon, path)))
+    await assertFails(setDoc(doc(anon, path), valid))
+    // Other users cannot list the collection.
+    await assertFails(getDocs(collection(bob, 'users/wc-alice/private')))
+    const categories33 = Array.from({ length: 33 }, (_, n) => ({
+      id: `c${n}`,
+      name: `N${n}`,
+    }))
+    const items601 = Object.fromEntries(
+      Array.from({ length: 601 }, (_, n) => [`agent:a${n}`, 'c1']),
+    )
+    const items600 = Object.fromEntries(
+      Array.from({ length: 600 }, (_, n) => [`agent:a${n}`, 'c1']),
+    )
+    await assertSucceeds(
+      setDoc(doc(alice, path), { ...valid, by_item: items600 }),
+    )
+    for (const bad of [
+      { ...valid, schema_version: 2 },
+      { ...valid, extra: true },
+      { ...valid, categories: {} },
+      { ...valid, by_item: [] },
+      { ...valid, updated_at: 5 },
+      { ...valid, categories: categories33 },
+      { ...valid, by_item: items601 },
+    ])
+      await assertFails(setDoc(doc(alice, path), bad))
+    await assertSucceeds(deleteDoc(doc(alice, path)))
+  } finally {
+    await env.cleanup()
+  }
+})
+
 test('bell_seen rules: owner-only and shape-checked', async () => {
   const env = await initializeTestEnvironment({
     projectId: 'demo-agentlemon',
