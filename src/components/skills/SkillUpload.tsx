@@ -504,7 +504,8 @@ export function SkillUpload({ editId }: { editId: string | null }) {
         <p>
           Write or paste the instructions you want your AI to follow, or upload
           an existing skill. Limits: 200 KB total, 100 KB per file, 50 text
-          files. Scripts are allowed only in private skills.
+          files. Scripts are allowed. People who use the skill see a notice that
+          scripts run on their device.
         </p>
         <div
           role="group"
@@ -802,6 +803,23 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             ? NO_FINDINGS_TEXT
             : `The safety linter flagged ${blockCount ? `${blockCount} item${blockCount > 1 ? 's' : ''} that block${blockCount > 1 ? '' : 's'} sharing` : ''}${blockCount && warnCount ? ' and ' : ''}${warnCount ? `${warnCount} item${warnCount > 1 ? 's' : ''} for a reviewer to check` : ''}. Each one is shown beside its file.`}
         </p>
+        {blockCount > 0 && (
+          <Notice tone="error" title="Remove this before sharing">
+            <p>
+              This looks like a real key or token. Anyone could use it once the
+              skill is shared. It stays private until you take it out.
+            </p>
+            <ul className="mt-2 list-disc pl-5">
+              {check.findings
+                .filter((f) => f.severity === 'block')
+                .map((f) => (
+                  <li key={f.path + f.rule} className="break-words">
+                    <code>{f.path}</code> starts with <code>{f.excerpt}</code>
+                  </li>
+                ))}
+            </ul>
+          </Notice>
+        )}
         <SelfContainedNotice warnings={selfContained} />
         {needsEmailVerification && <VerifyEmailNotice />}
         {profile === null && (

@@ -7,7 +7,7 @@ Applies to skills, agents, councils and public stacks. Everything is free: Fireb
 ## The flow, when finished
 
 1. The author makes an item public. The privacy check runs as today.
-2. The browser linter (`docs/SAFETY_LINTER.md`) runs. A blocking finding stops the submission and shows the line.
+2. The browser linter (`docs/SAFETY_LINTER.md`) runs. A real key stops the submission and shows where. Possible private data shows a warning the publisher confirms.
 3. The item is **Under review**. Everyone except admins goes through the review, first come, first served. An admin's own items skip the AI and are approved by the bot at the next run.
 4. A scheduled job re-lints it, sends the text to a free model API as quoted data, and gets a fixed JSON verdict: pass, unsure or reject, with reasons.
 5. Pass: approved and published at the next catalog build. Unsure: an admin decides. Reject: the author sees the reasons and what to fix, and can edit and resubmit.
@@ -33,7 +33,7 @@ Applies to skills, agents, councils and public stacks. Everything is free: Fireb
 - The reviewer follows `docs/review-policy.md`. Owners edit that file by pull request.
 - Models: `openai/gpt-oss-120b`, then `openai/gpt-oss-safeguard-20b` (built for policy-based safety judging; the probe showed llama-3.3-70b is not on this key, and the free limit is 8000 tokens a minute). If both are rate limited the items wait.
 - The reviewer reads everything: name, description, and for a skill every file (SKILL.md, references, scripts). Text is never cut. It is split into pieces of up to 14,000 characters (about 3,500 tokens, to fit the 8000 tokens a minute limit), and every piece must pass. Over 4 pieces goes straight to a person.
-- Only secrets, credentials and private-data findings (SL-05, SL-06, SL-13) block. Every other linter finding is a warning, given to the model as scan notes, so a normal skill is not stopped by a wording rule.
+- Only a real-looking key or token written into the text (SL-16) blocks. Instructions that touch credentials or private data (SL-05, SL-06, SL-13, SL-15) are warnings: the publisher reads them in the publish dialog and confirms. Every other linter finding is also a warning, given to the model as scan notes, so a normal skill is not stopped by a wording rule.
 - Approve only if there is no block finding and the model says pass. A linter block rejects without asking the model. Unsure and unreadable answers go to a person. A rejection must quote the author's own words.
 - Verdicts: `safety_reviews/{kind}_{id}`. The author sees them on the item card (a Published, Under review or Not approved badge; Not approved opens the reasons with an Edit and resubmit button). Items with a person or hidden after reports read as Under review to the author. Visitors see nothing until an item is published.
 - Run the workflow with `probe=true` to list the models the key can use and the free limits.

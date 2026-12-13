@@ -7,6 +7,7 @@ import {
 } from '@/components/studio/parts'
 import { parseNotPackaged, generatedSetup } from '@/lib/notPackaged'
 import { redactLocations, requireShareable } from '@/lib/publishingPrivacy'
+import { publishNotes } from '@/lib/publishNotes'
 
 type Shareable = { visibility: string; id?: string }
 type Review<T> = {
@@ -25,10 +26,13 @@ export function usePublishingReview<T extends Shareable>() {
   ) {
     if (item.visibility !== 'private') {
       const preview = redactLocations(item)
+      const notes = publishNotes(item)
       if (
         preview.removals.length ||
         preview.entries.length ||
-        preview.warnings.length
+        preview.warnings.length ||
+        notes.blocks.length ||
+        notes.warnings.length
       ) {
         setReview({ item, commit, ...options })
         return
@@ -63,9 +67,11 @@ function PublishingReview<T extends Shareable>({
 }) {
   const [setup, setSetup] = useState<string>()
   const [error, setError] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const preview = redactLocations(item, setup)
+  const notes = publishNotes(item)
 
   useEffect(() => {
     const element = dialog.current
@@ -102,6 +108,54 @@ function PublishingReview<T extends Shareable>({
             {warning}
           </p>
         ))}
+        {notes.blocks.length > 0 && (
+          <section
+            role="alert"
+            className="space-y-2 rounded-2xl border border-line bg-surface-2 p-4 text-sm"
+          >
+            <h3 className="font-semibold">Remove this before sharing</h3>
+            <p>
+              This looks like a real key or token. Anyone could use it once the
+              item is public, so it cannot be shared until it is removed.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              {notes.blocks.map((finding) => (
+                <li key={finding.path + finding.rule} className="break-words">
+                  <code>{finding.path}</code> starts with{' '}
+                  <code>{finding.excerpt}</code>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {notes.warnings.length > 0 && (
+          <section className="space-y-2 rounded-2xl border border-line bg-surface-2 p-4 text-sm">
+            <h3 className="font-semibold">
+              Check for information you may not want public
+            </h3>
+            <p>
+              This item mentions things that can be private, like credentials,
+              files on your computer, or where your data is sent. You can still
+              make it public. Please read these first.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              {notes.warnings.map((finding) => (
+                <li key={finding.path + finding.rule} className="break-words">
+                  <code>{finding.path}</code>: {finding.message}
+                </li>
+              ))}
+            </ul>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(event) => setConfirmed(event.target.checked)}
+                className="mt-1"
+              />
+              <span>I checked, and it is fine to make this public.</span>
+            </label>
+          </section>
+        )}
         {preview.entries.length > 0 && (
           <>
             <div className="space-y-2 text-sm">
@@ -159,6 +213,8 @@ function PublishingReview<T extends Shareable>({
             className={primaryButton}
             disabled={
               !!preview.warnings.length ||
+              notes.blocks.length > 0 ||
+              (notes.warnings.length > 0 && !confirmed) ||
               (!!preview.entries.length && setup !== undefined && !setup.trim())
             }
             onClick={() => {

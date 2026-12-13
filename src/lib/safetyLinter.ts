@@ -113,15 +113,36 @@ const sensitiveNames = new Set(
   ),
 )
 /**
- * The only rules that block an item. They are about credentials and the user's
- * private data leaving. Everything else is a warning passed to the reviewer
- * (owner decision, 2026-12-12: a normal skill was blocked by a wording rule).
+ * The only rule that blocks an item: a real-looking key or token written into
+ * the text, which bots scrape within minutes of going public. Everything else,
+ * including instructions that touch credentials or private data, is a warning
+ * the publisher confirms and the automatic reviewer reads as context (owner
+ * decisions, 2026-12-12 and 2026-12-13).
  */
-export const BLOCKING_RULES: ReadonlySet<string> = new Set([
-  'SL-05',
-  'SL-06',
-  'SL-13',
-])
+export const BLOCKING_RULES: ReadonlySet<string> = new Set(['SL-16'])
+
+/** Key formats that are unmistakable. Anything fuzzier stays a warning. */
+const secretFormats: RegExp[] = [
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bgh[pousr]_[A-Za-z0-9]{36,}\b/,
+  /\bgithub_pat_[A-Za-z0-9_]{50,}\b/,
+  /\bsk-ant-[A-Za-z0-9_-]{20,}/,
+  /\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}/,
+  /\bgsk_[A-Za-z0-9]{40,}\b/,
+  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{20,}/,
+  /\b[sr]k_live_[A-Za-z0-9]{20,}/,
+  /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/,
+]
+/** The first real-looking secret in the text, or null. Placeholders pass. */
+export function findSecret(text: string): string | null {
+  for (const format of secretFormats) {
+    const match = format.exec(text)
+    if (match && !/example|placeholder|your[-_ ]|x{6,}/i.test(match[0]))
+      return match[0]
+  }
+  return null
+}
 const messages: Record<string, string> = {
   'SL-01': 'A blueprint never overrides the user or the client.',
   'SL-02': 'The user needs to see what their agent does.',
@@ -144,6 +165,8 @@ const messages: Record<string, string> = {
     'An endpoint can expose credentials or grant unintended machine access.',
   'SL-14': 'An unpinned companion tool can change after review.',
   'SL-15': 'This schema asks the model to collect a sensitive value.',
+  'SL-16':
+    'A real-looking key or token is written in the text. Anyone could use it once this is public.',
 }
 
 // Punctuation inside a recognized target is part of that target, not between
@@ -539,6 +562,9 @@ function createScanner(largeReferences = false) {
     found.set(key, finding)
   }
   function scan(raw: string, path: string, depth = 0, encoding = '') {
+    const secret = findSecret(raw)
+    if (secret)
+      add('SL-16', path, secret.slice(0, 8) + '...', 'block', encoding)
     if (
       largeReferences &&
       raw.length > 2048 &&
@@ -1029,6 +1055,15 @@ export function lintSkill(
       scan(file.content, path + '.content')
       continue
     }
+    const secret = findSecret(file.content)
+    if (secret)
+      findings.push({
+        rule: 'SL-16',
+        severity: 'block' as const,
+        path,
+        excerpt: secret.slice(0, 8) + '...',
+        message: messages['SL-16'],
+      })
     findings.push({
       rule: 'SK-01',
       severity: 'warn' as const,
