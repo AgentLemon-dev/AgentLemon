@@ -241,6 +241,41 @@ test('stack_pins rules: owner-only and shape-checked', async () => {
   }
 })
 
+test('bell_seen rules: owner-only and shape-checked', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-agentlemon',
+    firestore: { rules: await readFile('firestore.rules', 'utf8') },
+  })
+  try {
+    await env.clearFirestore()
+    const alice = env.authenticatedContext('bell-alice').firestore()
+    const bob = env.authenticatedContext('bell-bob').firestore()
+    const anon = env.unauthenticatedContext().firestore()
+    const path = 'users/bell-alice/private/bell_seen'
+    const valid = {
+      bell_seen_schema_version: 1,
+      saved: { 'skill:x': '1.0.0' },
+      first_seen: { 'skill:x@1.1.0': T },
+      updated_at: T,
+    }
+    await assertSucceeds(setDoc(doc(alice, path), valid))
+    await assertSucceeds(getDoc(doc(alice, path)))
+    await assertFails(getDoc(doc(bob, path)))
+    await assertFails(setDoc(doc(bob, path), valid))
+    await assertFails(getDoc(doc(anon, path)))
+    for (const bad of [
+      { ...valid, bell_seen_schema_version: 2 },
+      { ...valid, extra: true },
+      { ...valid, saved: [] },
+      { ...valid, updated_at: 5 },
+    ])
+      await assertFails(setDoc(doc(alice, path), bad))
+    await assertSucceeds(deleteDoc(doc(alice, path)))
+  } finally {
+    await env.cleanup()
+  }
+})
+
 test('profile_stacks rules: signed-in people read, only the owner writes, shape-checked', async () => {
   const env = await initializeTestEnvironment({
     projectId: 'demo-agentlemon',

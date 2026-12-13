@@ -13,9 +13,16 @@ import {
   type PinUpdate,
   type StackPinsDoc,
 } from '@/lib/stackPins'
+import { newestFirst } from '@/lib/bellAlerts'
 import { Link } from '@/router/Router'
+import {
+  FollowRequestRow,
+  SavedAlertRow,
+  useBellAlerts,
+  type PinInfo,
+} from './BellAlerts'
 import { cn } from '../ui'
-import { ReviewNoticeList, useReviewNotices } from './ReviewNotices'
+import { ReviewNoticeRow, useReviewNotices } from './ReviewNotices'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -56,6 +63,9 @@ export function UpdatesBell() {
   return <BellPanel key={user.uid} uid={user.uid} />
 }
 
+const pinAlertId = (update: PinUpdate) =>
+  `${update.key}@${update.to ?? 'removed'}`
+
 function BellPanel({ uid }: { uid: string }) {
   const { notices, dismiss } = useReviewNotices(uid)
   const [phase, setPhase] = useState<Phase>('idle')
@@ -63,6 +73,9 @@ function BellPanel({ uid }: { uid: string }) {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [pinInfo, setPinInfo] = useState<PinInfo | null>(null)
+  const { user } = useAuth()
+  const extra = useBellAlerts(user?.uid ?? '', pinInfo)
   const pins = useRef<StackPinsDoc | null>(null)
   const panelId = useId()
   const root = useRef<HTMLDivElement>(null)
@@ -76,18 +89,27 @@ function BellPanel({ uid }: { uid: string }) {
         const { stackPinStore } = await import('@/services/stackStore')
         const doc = await (await stackPinStore()).load()
         pins.current = doc
+        const keys = new Set(Object.keys(doc.pins))
         if (Object.keys(doc.pins).length === 0) {
-          if (active) setPhase('ready')
+          if (active) {
+            setPinInfo({ keys, alertIds: [] })
+            setPhase('ready')
+          }
           return
         }
         const current = await currentVersions()
         if (!active) return
-        setUpdates(
-          current ? findUpdates(doc, current.versions, current.updated) : [],
-        )
+        const found = current
+          ? findUpdates(doc, current.versions, current.updated)
+          : []
+        setUpdates(found)
+        setPinInfo({ keys, alertIds: found.map(pinAlertId) })
         setPhase(current ? 'ready' : 'error')
       } catch {
-        if (active) setPhase('error')
+        if (active) {
+          setPhase('error')
+          setPinInfo({ keys: new Set(), alertIds: [] })
+        }
       }
     })()
     return () => {
@@ -137,7 +159,24 @@ function BellPanel({ uid }: { uid: string }) {
     }
   }
 
-  const count = updates.length + notices.length
+  const count = updates.length + extra.alerts.length + notices.length
+  const feed = newestFirst([
+    ...updates.map((update) => ({
+      type: 'pin' as const,
+      at: update.updated ?? extra.pinAt[pinAlertId(update)] ?? '',
+      update,
+    })),
+    ...extra.alerts.map((alert) => ({
+      type: 'alert' as const,
+      at: alert.at,
+      alert,
+    })),
+    ...notices.map((notice) => ({
+      type: 'review' as const,
+      at: notice.at,
+      notice,
+    })),
+  ])
   const label = count > 0 ? `Updates, ${count} new` : 'Updates, nothing new'
 
   return (
@@ -180,92 +219,112 @@ function BellPanel({ uid }: { uid: string }) {
                 <X className="size-5" aria-hidden="true" />
               </button>
             </div>
-            <ReviewNoticeList
-              notices={notices}
-              onDismiss={dismiss}
-              onNavigate={() => setOpen(false)}
-            />
-            {phase !== 'ready' && updates.length === 0 ? (
+            {phase !== 'ready' && count === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
                 {phase === 'error'
                   ? 'Updates could not be checked right now. Try again later.'
                   : 'Checking your pinned items…'}
               </p>
-            ) : updates.length === 0 ? (
-              notices.length === 0 && (
-                <p className="px-4 py-6 text-sm text-fg-muted">
-                  Nothing new. When the author of an item you pinned in a stack
-                  publishes a new version, it shows up here. You also see when a
-                  review decides one of your own items.
-                </p>
-              )
+            ) : count === 0 ? (
+              <p className="px-4 py-6 text-sm text-fg-muted">
+                Nothing new. New versions of items you pinned or saved, review
+                results for your own items, and follow requests show up here.
+              </p>
             ) : (
               <ul className="max-md:space-y-2.5 max-md:p-3">
-                {updates.map((update) => (
-                  <li
-                    key={update.key}
-                    className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface"
-                  >
-                    <p className="[overflow-wrap:anywhere]">
-                      <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
-                        {update.kind}
-                      </span>
-                      <span className="font-semibold">{update.name}</span>
-                    </p>
-                    <p className="text-sm text-fg-muted">
-                      {update.to ? (
-                        <>
-                          <span className="font-mono text-[13px]">
-                            v{update.from} → v{update.to}
-                          </span>
-                          {' · '}
-                        </>
-                      ) : (
-                        <>No longer public · </>
-                      )}
-                      by {update.author}
-                      {update.updated &&
-                        ` · updated ${formatRelativeTime(update.updated)}`}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void copy(update)}
-                        className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink"
-                      >
-                        {copied === update.key ? (
-                          <Check className="size-4" aria-hidden="true" />
-                        ) : (
-                          <Copy className="size-4" aria-hidden="true" />
-                        )}
-                        {copied === update.key ? 'Copied' : 'Copy prompt'}
-                      </button>
-                      <Link
-                        to={
-                          update.kind === 'skill'
-                            ? `/skills/${update.id}`
-                            : `/agents?agent=${update.id}`
-                        }
-                        onClick={() => setOpen(false)}
-                        className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-surface-2 px-3.5 text-[13px] font-semibold"
-                      >
-                        View item
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => void keep(update)}
-                        className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-surface-2 px-3.5 text-[13px] font-semibold"
-                      >
-                        Keep v{update.from}
-                      </button>
-                    </div>
-                    {failed === update.key && (
-                      <p role="alert" className="text-xs text-danger-text">
-                        That did not work. Try again.
+                {feed.map((entry) => {
+                  if (entry.type === 'review')
+                    return (
+                      <ReviewNoticeRow
+                        key={entry.notice.key}
+                        notice={entry.notice}
+                        onDismiss={dismiss}
+                        onNavigate={() => setOpen(false)}
+                      />
+                    )
+                  if (entry.type === 'alert')
+                    return entry.alert.kind === 'saved-version' ? (
+                      <SavedAlertRow
+                        key={entry.alert.key}
+                        alert={entry.alert}
+                        onDismiss={extra.dismissSaved}
+                        onNavigate={() => setOpen(false)}
+                      />
+                    ) : (
+                      <FollowRequestRow
+                        key={entry.alert.key}
+                        alert={entry.alert}
+                        person={extra.people[entry.alert.uid]}
+                        onDone={extra.remove}
+                      />
+                    )
+                  const update = entry.update
+                  return (
+                    <li
+                      key={update.key}
+                      className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface"
+                    >
+                      <p className="[overflow-wrap:anywhere]">
+                        <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
+                          {update.kind}
+                        </span>
+                        <span className="font-semibold">{update.name}</span>
                       </p>
-                    )}
-                  </li>
-                ))}
+                      <p className="text-sm text-fg-muted">
+                        {update.to ? (
+                          <>
+                            <span className="font-mono text-[13px]">
+                              v{update.from} → v{update.to}
+                            </span>
+                            {' · '}
+                          </>
+                        ) : (
+                          <>No longer public · </>
+                        )}
+                        by {update.author}
+                        {update.updated &&
+                          ` · updated ${formatRelativeTime(update.updated)}`}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void copy(update)}
+                          className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink"
+                        >
+                          {copied === update.key ? (
+                            <Check className="size-4" aria-hidden="true" />
+                          ) : (
+                            <Copy className="size-4" aria-hidden="true" />
+                          )}
+                          {copied === update.key ? 'Copied' : 'Copy prompt'}
+                        </button>
+                        <Link
+                          to={
+                            update.kind === 'skill'
+                              ? `/skills/${update.id}`
+                              : `/agents?agent=${update.id}`
+                          }
+                          onClick={() => setOpen(false)}
+                          className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-surface-2 px-3.5 text-[13px] font-semibold"
+                        >
+                          View item
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void keep(update)}
+                          className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-surface-2 px-3.5 text-[13px] font-semibold"
+                        >
+                          Keep v{update.from}
+                        </button>
+                      </div>
+                      {failed === update.key && (
+                        <p role="alert" className="text-xs text-danger-text">
+                          That did not work. Try again.
+                        </p>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             )}
             <p className="border-t border-line bg-surface px-4 py-3 text-xs text-fg-muted max-md:border-0 max-md:bg-transparent">

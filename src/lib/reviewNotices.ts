@@ -26,6 +26,8 @@ export interface ReviewNotice {
   name: string
   version: string
   outcome: 'approved' | 'rejected'
+  /** ISO 8601: the item's last save, the nearest date the record holds. */
+  at: string
 }
 
 export const REVIEW_NOTICE_DAYS = 14
@@ -52,6 +54,7 @@ export function findReviewNotices(
       name: item.name,
       version: item.version,
       outcome: item.review_status,
+      at: item.updated_at,
     })
   }
   return notices
