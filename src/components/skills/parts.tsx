@@ -39,13 +39,13 @@ export const SKILL_VISIBILITY_CHOICES: {
   {
     value: 'friends',
     label: 'Friends',
-    line: 'You and your accepted friends can see it, right away. Text files only.',
+    line: 'You and your accepted friends can see it, right away.',
     icon: Users,
   },
   {
     value: 'public',
     label: 'Public',
-    line: 'Everyone can find it and load it from an AI app. Reviewed by a person first, then appears within about an hour. Text files only.',
+    line: 'Everyone can find it and load it from an AI app. Reviewed by a person first, then appears within about an hour.',
     icon: Globe,
   },
 ]
