@@ -207,7 +207,7 @@ export function CouncilBuilder({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
-        className="absolute inset-0 bg-page/80 backdrop-blur-sm"
+        className="absolute inset-0 bg-page/80"
         onClick={() => !saving && onClose()}
         aria-hidden="true"
       />
