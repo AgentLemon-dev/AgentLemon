@@ -19,6 +19,7 @@ import { RulesDialog } from '@/components/stacks/RulesDialog'
 import { SplitEditor } from '@/components/stacks/SplitEditor'
 import { StackBoard, type BoardActions } from '@/components/stacks/StackBoard'
 import { StackMap, type MapActions } from '@/components/stacks/StackMap'
+import { WorkCategories } from '@/components/stacks/WorkCategories'
 import {
   isCouncil,
   useMediaQuery,
@@ -39,18 +40,19 @@ import { browserStorage, clearMapCache, saveMapCache } from '@/theme/appearance'
 import { useForcedDark, useTheme } from '@/theme/ThemeProvider'
 import type { StacksDoc } from '@/types/stack'
 
-type View = 'map' | 'board'
+type View = 'map' | 'board' | 'categories'
 
 function readView(): View {
-  return new URLSearchParams(window.location.search).get('view') === 'board'
-    ? 'board'
-    : 'map'
+  const value = new URLSearchParams(window.location.search).get('view')
+  // `categories` is an opt-in trial (README section 4, 2026-12-13); links to
+  // the map and the board keep working as before.
+  return value === 'board' || value === 'categories' ? value : 'map'
 }
 
 function writeView(view: View) {
   const url = new URL(window.location.href)
-  if (view === 'board') url.searchParams.set('view', 'board')
-  else url.searchParams.delete('view')
+  if (view === 'map') url.searchParams.delete('view')
+  else url.searchParams.set('view', view)
   // Not a navigation: the page and its focus stay where they are.
   window.history.replaceState(window.history.state, '', url)
 }
@@ -359,6 +361,7 @@ function MapHeader({
 }
 
 function StacksScreen() {
+  const { user } = useAuth()
   const state = useStacks()
   const pins = usePinsDoc()
   const sharing = usePublicStacks(state.doc, pins.doc, { keepCurrent: true })
@@ -389,7 +392,8 @@ function StacksScreen() {
   // The map is always dark, so while it is on screen the whole page is too
   // (nav and footer included). Loading counts as the map when the map is
   // what will show, so a returning user never sees a cream frame first.
-  const mapWanted = wide ? view === 'map' : phoneMap
+  const categoriesWanted = view === 'categories'
+  const mapWanted = !categoriesWanted && (wide ? view === 'map' : phoneMap)
   const mapShown =
     mapWanted &&
     (state.status === 'loading' || (state.status === 'ready' && !!state.doc))
@@ -429,6 +433,18 @@ function StacksScreen() {
   if (!state.doc) return <Setup state={state} />
 
   const doc = state.doc
+  if (categoriesWanted)
+    return (
+      <WorkCategories
+        uid={user?.uid ?? null}
+        doc={doc}
+        items={state.items}
+        onBack={() => {
+          setViewState('map')
+          writeView('map')
+        }}
+      />
+    )
   const councils = state.items.filter(isCouncil)
   const splitCouncil = split
     ? councils.find((council) => council.id === split.id)

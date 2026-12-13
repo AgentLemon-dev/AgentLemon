@@ -83,9 +83,11 @@ test('the feed says "the bench" for unplaced saves and moves off a stack', () =>
 
 test('no user-facing "Unsorted" is left on the Stacks pages', () => {
   const files = [
-    ...readdirSync(join(root, 'src/components/stacks')).map(
-      (name) => `src/components/stacks/${name}`,
-    ),
+    // Work categories (README section 4, 2026-12-13) use "Unsorted" on purpose:
+    // it means "no category", a different thing from the AI bench.
+    ...readdirSync(join(root, 'src/components/stacks'))
+      .filter((name) => !/WorkCategories/.test(name))
+      .map((name) => `src/components/stacks/${name}`),
     'src/pages/StacksPage.tsx',
     'src/pages/StackSettingsPage.tsx',
     'src/lib/stacks.ts',
