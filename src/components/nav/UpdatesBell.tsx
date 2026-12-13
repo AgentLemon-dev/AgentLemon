@@ -2,6 +2,7 @@ import { Bell, Check, Copy, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { agentRepository } from '@/lib/agentRepository'
+import { formatRelativeTime } from '@/lib/format'
 import { copyText, COPY_CONFIRMATION_MS } from '@/lib/clipboard'
 import { skillRepository } from '@/lib/skillRepository'
 import {
@@ -17,17 +18,27 @@ import { cn } from '../ui'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
-/** Public versions by key. Null when the public files could not be read. */
-async function currentVersions(): Promise<Map<PinKey, string> | null> {
+/** Public versions and update times by key. Null when the files could not be read. */
+async function currentVersions(): Promise<{
+  versions: Map<PinKey, string>
+  updated: Map<PinKey, string>
+} | null> {
   const [skills, agents] = await Promise.all([
     skillRepository.listSkills(),
     agentRepository.listAgents(),
   ])
   if (skills.state === 'error') return null
-  const map = new Map<PinKey, string>()
-  for (const skill of skills.skills) map.set(`skill:${skill.id}`, skill.version)
-  for (const agent of agents) map.set(`agent:${agent.id}`, agent.version)
-  return map
+  const versions = new Map<PinKey, string>()
+  const updated = new Map<PinKey, string>()
+  for (const skill of skills.skills) {
+    versions.set(`skill:${skill.id}`, skill.version)
+    updated.set(`skill:${skill.id}`, skill.stats.updated_at)
+  }
+  for (const agent of agents) {
+    versions.set(`agent:${agent.id}`, agent.version)
+    updated.set(`agent:${agent.id}`, agent.stats.updated_at)
+  }
+  return { versions, updated }
 }
 
 /**
@@ -67,10 +78,12 @@ function BellPanel() {
           if (active) setPhase('ready')
           return
         }
-        const versions = await currentVersions()
+        const current = await currentVersions()
         if (!active) return
-        setUpdates(versions ? findUpdates(doc, versions) : [])
-        setPhase(versions ? 'ready' : 'error')
+        setUpdates(
+          current ? findUpdates(doc, current.versions, current.updated) : [],
+        )
+        setPhase(current ? 'ready' : 'error')
       } catch {
         if (active) setPhase('error')
       }
@@ -201,6 +214,8 @@ function BellPanel() {
                         <>No longer public · </>
                       )}
                       by {update.author}
+                      {update.updated &&
+                        ` · updated ${formatRelativeTime(update.updated)}`}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <button
