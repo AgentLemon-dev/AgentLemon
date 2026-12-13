@@ -84,7 +84,7 @@ Tell the user which agent you picked as `id@version`, which agents you compared 
 
 ## Using the registry from an MCP client
 
-The `agentlemon-registry` MCP server exposes the same catalog with ranked search (`search_registry`), a side-by-side (`compare_agents`), and loading (`switch_agent`). The install snippet for each agent is on its page under Install. This guide is also served there as the `registry_guide` resource and prompt.
+Add the AgentLemon connector to your AI app: `https://agentlemon-connector.lesslimit.workers.dev/account/mcp`. It exposes the same catalog with ranked search (`search_registry`), a side-by-side (`compare_agents`), and loading (`get_agent`). Browsing works without signing in; saving items and using the user's stacks asks them to sign in. This guide is also served there as the `registry_guide` resource and prompt.
 
 ## Public skills
 

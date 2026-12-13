@@ -15,6 +15,7 @@ import {
 } from '@/lib/stackPins'
 import { Link } from '@/router/Router'
 import { cn } from '../ui'
+import { ReviewNoticeList, useReviewNotices } from './ReviewNotices'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -52,10 +53,11 @@ async function currentVersions(): Promise<{
 export function UpdatesBell() {
   const { status, user } = useAuth()
   if (status !== 'signed-in' || !user) return null
-  return <BellPanel key={user.uid} />
+  return <BellPanel key={user.uid} uid={user.uid} />
 }
 
-function BellPanel() {
+function BellPanel({ uid }: { uid: string }) {
+  const { notices, dismiss } = useReviewNotices(uid)
   const [phase, setPhase] = useState<Phase>('idle')
   const [updates, setUpdates] = useState<PinUpdate[]>([])
   const [open, setOpen] = useState(false)
@@ -135,7 +137,7 @@ function BellPanel() {
     }
   }
 
-  const count = updates.length
+  const count = updates.length + notices.length
   const label = count > 0 ? `Updates, ${count} new` : 'Updates, nothing new'
 
   return (
@@ -178,17 +180,25 @@ function BellPanel() {
                 <X className="size-5" aria-hidden="true" />
               </button>
             </div>
-            {phase !== 'ready' && count === 0 ? (
+            <ReviewNoticeList
+              notices={notices}
+              onDismiss={dismiss}
+              onNavigate={() => setOpen(false)}
+            />
+            {phase !== 'ready' && updates.length === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
                 {phase === 'error'
                   ? 'Updates could not be checked right now. Try again later.'
                   : 'Checking your pinned items…'}
               </p>
-            ) : count === 0 ? (
-              <p className="px-4 py-6 text-sm text-fg-muted">
-                Nothing new. When the author of an item you pinned in a stack
-                publishes a new version, it shows up here.
-              </p>
+            ) : updates.length === 0 ? (
+              notices.length === 0 && (
+                <p className="px-4 py-6 text-sm text-fg-muted">
+                  Nothing new. When the author of an item you pinned in a stack
+                  publishes a new version, it shows up here. You also see when a
+                  review decides one of your own items.
+                </p>
+              )
             ) : (
               <ul className="max-md:space-y-2.5 max-md:p-3">
                 {updates.map((update) => (
