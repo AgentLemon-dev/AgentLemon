@@ -164,9 +164,10 @@ for (const width of [1440, 375]) {
       await panel.waitFor({ state: 'detached' })
       await page.getByRole('button', { name: 'Updates, 1 new' }).click()
       await panel.waitFor()
-      await page.mouse.click(180, 60) // the dimmed area above the sheet
-      await panel.waitFor({ state: 'detached' })
-      await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+      // A full-screen page on a phone, not a sheet.
+      const full = await panel.boundingBox()
+      assert.ok(full.x === 0 && full.y === 0 && full.width === 375)
+      assert.ok(full.height >= 899)
       await page.keyboard.press('Escape')
       await panel.waitFor({ state: 'detached' })
       await page.getByRole('button', { name: 'Updates, 1 new' }).click()
