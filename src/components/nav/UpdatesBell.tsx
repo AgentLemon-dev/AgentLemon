@@ -13,6 +13,7 @@ import {
   type StackPinsDoc,
 } from '@/lib/stackPins'
 import { Link } from '@/router/Router'
+import { FollowRequestRow, SavedAlertRow, useBellAlerts } from './BellAlerts'
 import { cn } from '../ui'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
@@ -50,6 +51,9 @@ function BellPanel() {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [pinned, setPinned] = useState<ReadonlySet<string> | null>(null)
+  const { user } = useAuth()
+  const extra = useBellAlerts(user?.uid ?? '', pinned)
   const pins = useRef<StackPinsDoc | null>(null)
   const panelId = useId()
   const root = useRef<HTMLDivElement>(null)
@@ -63,6 +67,7 @@ function BellPanel() {
         const { stackPinStore } = await import('@/services/stackStore')
         const doc = await (await stackPinStore()).load()
         pins.current = doc
+        if (active) setPinned(new Set(Object.keys(doc.pins)))
         if (Object.keys(doc.pins).length === 0) {
           if (active) setPhase('ready')
           return
@@ -72,7 +77,10 @@ function BellPanel() {
         setUpdates(versions ? findUpdates(doc, versions) : [])
         setPhase(versions ? 'ready' : 'error')
       } catch {
-        if (active) setPhase('error')
+        if (active) {
+          setPhase('error')
+          setPinned(new Set())
+        }
       }
     })()
     return () => {
@@ -122,7 +130,7 @@ function BellPanel() {
     }
   }
 
-  const count = updates.length
+  const count = updates.length + extra.alerts.length
   const label = count > 0 ? `Updates, ${count} new` : 'Updates, nothing new'
 
   return (
@@ -169,8 +177,8 @@ function BellPanel() {
               </p>
             ) : count === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
-                Nothing new. When the author of an item you pinned in a stack
-                publishes a new version, it shows up here.
+                Nothing new. New versions of items you pinned or saved, and
+                follow requests, show up here.
               </p>
             ) : (
               <ul>
@@ -237,6 +245,27 @@ function BellPanel() {
                     )}
                   </li>
                 ))}
+              </ul>
+            )}
+            {extra.alerts.length > 0 && (
+              <ul className={cn(updates.length > 0 && 'border-t border-line')}>
+                {extra.alerts.map((alert) =>
+                  alert.kind === 'saved-version' ? (
+                    <SavedAlertRow
+                      key={alert.key}
+                      alert={alert}
+                      onDismiss={extra.dismissSaved}
+                      onNavigate={() => setOpen(false)}
+                    />
+                  ) : (
+                    <FollowRequestRow
+                      key={alert.key}
+                      alert={alert}
+                      person={extra.people[alert.uid]}
+                      onDone={extra.remove}
+                    />
+                  ),
+                )}
               </ul>
             )}
             <p className="border-t border-line bg-surface px-4 py-3 text-xs text-fg-muted">
