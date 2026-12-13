@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   findReviewNotices,
   loadDismissed,
+  REVIEW_NOTICE_DAYS,
   saveDismissed,
   type ReviewedItem,
   type ReviewNotice,
@@ -41,6 +42,48 @@ async function ownItems(): Promise<ReviewedItem[]> {
   ]
 }
 
+/**
+ * Verdicts for items saved in the notice window, one read each from the
+ * author's own `safety_reviews` record. Old items are not read, so the bell
+ * costs a handful of reads, not one per item.
+ */
+async function withVerdicts(items: ReviewedItem[]): Promise<ReviewedItem[]> {
+  const cutoff = Date.now() - REVIEW_NOTICE_DAYS * 86_400_000
+  const recent = items.filter(
+    (item) =>
+      item.visibility !== 'private' &&
+      item.review_status === 'approved' &&
+      Date.parse(item.updated_at) > cutoff,
+  )
+  if (recent.length === 0) return items
+  const [{ getFirebaseServices }, { doc, getDoc }] = await Promise.all([
+    import('@/lib/firebase'),
+    import('firebase/firestore'),
+  ])
+  const { db } = getFirebaseServices()
+  const verdicts = new Map<string, ReviewedItem['verdict']>()
+  await Promise.all(
+    recent.map(async (item) => {
+      const snap = await getDoc(
+        doc(db, 'safety_reviews', `${item.kind}_${item.id}`),
+      ).catch(() => null)
+      const state: unknown = snap?.exists() ? snap.get('state') : null
+      verdicts.set(
+        `${item.kind}:${item.id}`,
+        state === 'approved'
+          ? 'verified'
+          : state === 'rejected' || state === 'unsure'
+            ? 'unverified'
+            : null,
+      )
+    }),
+  )
+  return items.map((item) => ({
+    ...item,
+    verdict: verdicts.get(`${item.kind}:${item.id}`) ?? null,
+  }))
+}
+
 /** Review outcomes of the user's own items, for the update bell. */
 export function useReviewNotices(uid: string) {
   const [notices, setNotices] = useState<ReviewNotice[]>([])
@@ -48,6 +91,7 @@ export function useReviewNotices(uid: string) {
   useEffect(() => {
     let active = true
     void ownItems()
+      .then(withVerdicts)
       .then((items) => {
         if (active)
           setNotices(findReviewNotices(items, loadDismissed(uid), new Date()))
@@ -64,6 +108,17 @@ export function useReviewNotices(uid: string) {
     setNotices((list) => list.filter((entry) => entry.key !== notice.key))
   }
   return { notices, dismiss }
+}
+
+const NOTICE_TEXT: Record<
+  ReviewNotice['outcome'],
+  (version: string) => string
+> = {
+  published: (v) => `v${v} is public and shows Pending verification.`,
+  verified: (v) => `v${v} passed review and is now Verified.`,
+  unverified: (v) =>
+    `v${v} did not pass review and shows Unverified. Open My items to fix it and ask for another review.`,
+  rejected: (v) => `v${v} was taken down. Open it to see why.`,
 }
 
 export function ReviewNoticeRow({
@@ -84,21 +139,21 @@ export function ReviewNoticeRow({
         <span className="font-semibold">{notice.name}</span>
       </p>
       <p className="text-sm text-fg-muted">
-        {notice.outcome === 'approved'
-          ? `v${notice.version} was approved and is public.`
-          : `v${notice.version} was not approved. Open it to see why.`}
+        {NOTICE_TEXT[notice.outcome](notice.version)}
       </p>
       <div className="flex flex-wrap gap-2">
         <Link
           to={
-            notice.kind === 'skill'
-              ? `/skills/${notice.id}`
-              : `/agents?agent=${notice.id}`
+            notice.outcome === 'unverified'
+              ? '/me'
+              : notice.kind === 'skill'
+                ? `/skills/${notice.id}`
+                : `/agents?agent=${notice.id}`
           }
           onClick={onNavigate}
           className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink"
         >
-          View item
+          {notice.outcome === 'unverified' ? 'Open My items' : 'View item'}
         </Link>
         <button
           type="button"

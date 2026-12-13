@@ -16,6 +16,11 @@ export interface ReviewedItem {
    * review_status, so this is the nearest date the record holds.
    */
   updated_at: string
+  /**
+   * The review verdict of the current text, read from the author's own
+   * record: Verified, Unverified, or none yet (Pending verification).
+   */
+  verdict?: 'verified' | 'unverified' | null
 }
 
 export interface ReviewNotice {
@@ -25,7 +30,11 @@ export interface ReviewNotice {
   id: string
   name: string
   version: string
-  outcome: 'approved' | 'rejected'
+  /**
+   * published: live, still Pending verification. verified / unverified: the
+   * review finished. rejected: taken down (a real key or something harmful).
+   */
+  outcome: 'published' | 'verified' | 'unverified' | 'rejected'
   /** ISO 8601: the item's last save, the nearest date the record holds. */
   at: string
 }
@@ -45,7 +54,11 @@ export function findReviewNotices(
     const changed = Date.parse(item.updated_at)
     if (!Number.isFinite(changed)) continue
     if (now.getTime() - changed > REVIEW_NOTICE_DAYS * DAY) continue
-    const key = `${item.kind}:${item.id}@${item.version}:${item.review_status}`
+    const outcome: ReviewNotice['outcome'] =
+      item.review_status === 'rejected'
+        ? 'rejected'
+        : (item.verdict ?? 'published')
+    const key = `${item.kind}:${item.id}@${item.version}:${outcome}`
     if (dismissed.has(key)) continue
     notices.push({
       key,
@@ -53,7 +66,7 @@ export function findReviewNotices(
       id: item.id,
       name: item.name,
       version: item.version,
-      outcome: item.review_status,
+      outcome,
       at: item.updated_at,
     })
   }
