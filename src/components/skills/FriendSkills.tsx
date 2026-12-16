@@ -1,3 +1,4 @@
+import { skillTitle } from '@/lib/itemTitle'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Notice, smallButton } from '@/components/studio/parts'
@@ -79,7 +80,7 @@ export function FriendSkills({ uid, name }: { uid: string; name: string }) {
             >
               <span className="min-w-0">
                 <span className="block break-words font-medium text-fg">
-                  {skill.name}
+                  {skillTitle(skill)}
                 </span>
                 <span className="font-mono text-xs text-fg-muted">
                   v{skill.version}
@@ -93,7 +94,7 @@ export function FriendSkills({ uid, name }: { uid: string; name: string }) {
                 onClick={() => setOpen(open === skill.id ? null : skill.id)}
               >
                 {open === skill.id ? 'Close' : 'Open'}
-                <span className="sr-only"> {skill.name}</span>
+                <span className="sr-only"> {skillTitle(skill)}</span>
               </button>
             </li>
           ))}

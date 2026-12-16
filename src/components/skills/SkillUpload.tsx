@@ -230,6 +230,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     setInstructions(body)
     update({
       source: 'text',
+      title: nextName.trim(),
       text: [
         '---',
         'name: ' + JSON.stringify(slugify(nextName).slice(0, 64)),
@@ -507,7 +508,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             onChange={(value) =>
               writeInstructions(value, description, instructions)
             }
-            hint="For example, Invoice Checker."
+            hint="For example, Invoice Checker. Other skills may use the same name; the web address below is yours alone."
             problems={shownProblems('name').map((p) => p.message)}
           />
           {!editing && (
@@ -748,6 +749,16 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           </dl>
         )}
         <OtherFindings check={check} field="name" />
+        {!guided && (
+          <TextField
+            id={`${ids}-title`}
+            label="Display name"
+            value={draft.title}
+            onChange={(title) => update({ title })}
+            hint="What people see, like Invoice Checker. Other skills may use the same name. Leave empty to use the name above."
+            problems={[]}
+          />
+        )}
         <TextField
           id={`${ids}-tags`}
           label="Category and tags"

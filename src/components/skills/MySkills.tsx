@@ -1,3 +1,4 @@
+import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { OwnStatus } from '@/components/verification/OwnStatus'
 import { Loader2 } from 'lucide-react'
 import { BlockedFinding } from '@/components/review/BlockedFinding'
@@ -329,13 +330,15 @@ export function SkillRow({
     <li className="h-full rounded-3xl bg-surface p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="min-w-0 break-words text-fg text-lg font-semibold tracking-normal">
-          {record.name}
+          {skillTitle(record)}
         </h3>
         <span className="font-mono text-xs text-fg-muted">
           v{record.version}
         </span>
       </div>
-      <p className="break-all font-mono text-xs text-fg-muted">{record.id}</p>
+      <p className="break-all font-mono text-xs text-fg-muted">
+        {ownerScopedId(record.author.handle, record.id)}
+      </p>
       <p className="mt-2 line-clamp-3 text-sm text-fg-muted">
         {record.description}
       </p>
@@ -382,13 +385,13 @@ export function SkillRow({
           onClick={() => setOpen(!open)}
         >
           {open ? 'Close' : 'Open'}
-          <span className="sr-only"> {record.name}</span>
+          <span className="sr-only"> {skillTitle(record)}</span>
         </button>
         <Link
           to={`/skills/new?edit=${encodeURIComponent(record.id)}`}
           className={smallButton}
         >
-          Edit<span className="sr-only"> {record.name}</span>
+          Edit<span className="sr-only"> {skillTitle(record)}</span>
         </Link>
         <button
           type="button"
@@ -425,7 +428,7 @@ export function SkillRow({
           onClick={remove}
           disabled={busy}
         >
-          Delete<span className="sr-only"> {record.name}</span>
+          Delete<span className="sr-only"> {skillTitle(record)}</span>
         </button>
       </div>
       {changing && (

@@ -142,6 +142,7 @@ function matches(skill: SkillIndexEntry, keyword: string): boolean {
   const terms = keyword.toLowerCase().split(/\s+/).filter(Boolean)
   if (terms.length === 0) return true
   const haystack = [
+    skill.title ?? '',
     skill.name,
     skill.id,
     skill.description,

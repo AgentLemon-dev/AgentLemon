@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowIcon, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents } from '@/lib/catalog'
+import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { queryCouncils } from '@/lib/councilSearch'
 import {
   DEFAULT_SKILL_QUERY,
@@ -159,10 +160,10 @@ export default function SearchPage() {
                     key={skill.id}
                     to={`/skills/${encodeURIComponent(skill.id)}`}
                     kind="Skill"
-                    name={skill.name}
+                    name={skillTitle(skill)}
                     version={skill.version}
                     description={skill.description}
-                    meta={`@${displayAuthorHandle(skill.author.handle)} · ${skill.tags.slice(0, 3).join(', ')}`}
+                    meta={`${ownerScopedId(skill.author.handle, skill.id)} · ${skill.tags.slice(0, 3).join(', ')}`}
                   />
                 ))}
               </Group>

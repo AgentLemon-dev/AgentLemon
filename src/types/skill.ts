@@ -51,6 +51,12 @@ export interface SkillManifest {
   name: string
   /** Equal to the `description` in SKILL.md frontmatter. */
   description: string
+  /**
+   * Free display name, such as "Marketing Plan". May repeat across skills;
+   * `id` stays unique. Missing on older skills, which show a title made from
+   * `name` (README section 4, 2026-12-16).
+   */
+  title?: string
   author: AgentAuthor
   /** Lowercase discovery tags, as for agents. */
   tags: string[]

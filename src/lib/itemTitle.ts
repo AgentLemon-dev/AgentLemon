@@ -41,8 +41,9 @@ export function titleFromSlug(slug: string): string {
     .join(' ')
 }
 
-export function skillTitle(skill: { name: string }): string {
-  return titleFromSlug(skill.name)
+/** The free display name, or a title made from the slug on older skills. */
+export function skillTitle(skill: { name: string; title?: string }): string {
+  return skill.title?.trim() || titleFromSlug(skill.name)
 }
 
 /** `@owner/id`, the identifier people see under an item's title. */
