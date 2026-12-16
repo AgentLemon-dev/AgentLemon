@@ -64,7 +64,8 @@ test('no user-facing "Unsorted" is left on the Stacks pages', () => {
     // Work categories (README section 4, 2026-12-13) use "Unsorted" on purpose:
     // it means "no category", a different thing from the AI bench.
     ...readdirSync(join(root, 'src/components/stacks'))
-      .filter((name) => !/WorkCategories|CategoryBoard|ItemDialog/.test(name))
+      .filter((name) => /\.tsx?$/.test(name))
+      .filter((name) => !/WorkCategories|ItemDialog/.test(name))
       .map((name) => `src/components/stacks/${name}`),
     'src/pages/StacksPage.tsx',
     'src/pages/StackSettingsPage.tsx',

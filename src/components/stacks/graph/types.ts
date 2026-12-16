@@ -34,4 +34,4 @@ export interface GraphData {
   ais: GraphAi[]
 }
 
-export type GraphVariant = 'constellation' | 'nebula' | 'map'
+export type GraphVariant = 'constellation' | 'map'

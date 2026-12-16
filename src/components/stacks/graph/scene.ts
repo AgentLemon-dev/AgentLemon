@@ -1,6 +1,5 @@
 /**
- * The Stacks graph engine: one canvas, three looks (constellation, nebula,
- * map). No graph library. Pan, zoom, pinch, drag a node, drop an item on a
+ * The Stacks graph engine: one canvas, two looks (constellation and map). No graph library. Pan, zoom, pinch, drag a node, drop an item on a
  * category hub to move it there. Light motion runs at 30 frames a second at
  * most and stops when the tab is hidden, the canvas is off screen, or the
  * visitor asked for reduced motion; interaction runs at full rate.
@@ -38,9 +37,6 @@ const TINTS: RGB[] = [
 ]
 const UNSORTED_TINT: RGB = [163, 154, 143]
 const AMBIENT_MS = 1000 / 30
-/** After this long without input, a moving scene drops to a slower rate. */
-const IDLE_AFTER_MS = 15000
-const IDLE_MS = 1000 / 15
 
 type NodeType = 'core' | 'hub' | 'item' | 'ai'
 
@@ -59,6 +55,8 @@ interface Node {
   label: string
   item?: GraphItem
   phase: number
+  /** Position in the item list, for pair loops. */
+  idx: number
   w: number
   h: number
   pinned: boolean
@@ -102,6 +100,11 @@ function hashOf(text: string) {
 }
 
 export function parseColor(value: string): RGB {
+  const hex = /^#([0-9a-f]{6})$/i.exec(value.trim())
+  if (hex) {
+    const n = parseInt(hex[1], 16)
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  }
   const parts = value.match(/\d+(\.\d+)?/g)
   if (parts && parts.length >= 3)
     return [Number(parts[0]), Number(parts[1]), Number(parts[2])]
@@ -130,22 +133,18 @@ export class GraphScene {
   private labelK = 0.8
   private zoneK = 0.8
   private pointers = new Map<number, { x: number; y: number }>()
-  private mode: 'none' | 'pan' | 'rotate' | 'node' | 'pinch' = 'none'
-  private down = { x: 0, y: 0, camX: 0, camY: 0, yaw: 0, pitch: 0 }
+  private mode: 'none' | 'pan' | 'node' | 'pinch' = 'none'
+  private down = { x: 0, y: 0, camX: 0, camY: 0 }
   private moved = false
   private dragNode: Node | null = null
   private grab = { x: 0, y: 0 }
-  private dragScreen = { x: 0, y: 0 }
   private pinch = { dist: 1, k: 1, wx: 0, wy: 0 }
   private hoverId: string | null = null
   private selected: string | null = null
   private dropHub: Node | null = null
   private query = ''
-  private yaw = 0.5
-  private pitch = -0.32
-  private yawGoal: number | null = null
-  private lastInput = 0
-  private particles: { hub: Node; pts: Float32Array }[] = []
+  /** The node whose stand-in button has keyboard focus. */
+  private keyFocus: string | null = null
   private pulses: Pulse[] = []
   private nextPulse = 0
   private glowCache = new Map<string, HTMLCanvasElement>()
@@ -156,14 +155,12 @@ export class GraphScene {
   private layer: HTMLCanvasElement | null = null
   private dirty = true
   private timer = 0
-  private lastFrame = 0
   private visible = true
   private observer: IntersectionObserver | null = null
   private resizer: ResizeObserver | null = null
   private reduced: boolean
   private portrait = false
   showAiLinks = true
-  autoRotate = true
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -250,13 +247,26 @@ export class GraphScene {
   fit() {
     this.userMoved = false
     this.camGoal = this.fitCamera()
-    if (this.variant === 'nebula') this.yawGoal = null
     this.touch()
   }
 
-  setOption(name: 'showAiLinks' | 'autoRotate', on: boolean) {
+  setOption(name: 'showAiLinks', on: boolean) {
     this[name] = on
     this.touch()
+  }
+
+  /** Keyboard focus moved to a node's button: ring it and bring it into view. */
+  highlight(id: string | null) {
+    this.keyFocus = id
+    const node = id ? this.byId.get(id) : undefined
+    if (node) this.focusNode(node, false)
+    this.request()
+  }
+
+  /** Fly in to a category, as a click on its hub does. */
+  zoomTo(id: string) {
+    const node = this.byId.get(id)
+    if (node) this.focusNode(node)
   }
 
   /** Screen position of a node by label, for previews and tests. */
@@ -308,6 +318,7 @@ export class GraphScene {
         color,
         label,
         phase: (hashOf(id) % 1000) / 159,
+        idx: 0,
         w: 0,
         h: 0,
         pinned: false,
@@ -333,6 +344,7 @@ export class GraphScene {
       node.item = item
       return node
     })
+    this.items.forEach((node, index) => (node.idx = index))
     this.ais = ais.map((ai) =>
       make(`ai:${ai.id}`, 'ai', ai.name, parseColor(ai.color)),
     )
@@ -340,8 +352,7 @@ export class GraphScene {
     this.byId = new Map(this.nodes.map((n) => [n.id, n]))
 
     if (this.variant === 'constellation') this.layoutConstellation(!!old)
-    else if (this.variant === 'map') this.layoutMap(!!old)
-    else this.layoutNebula(!!old)
+    else this.layoutMap(!!old)
   }
 
   private hubOf(node: Node) {
@@ -389,11 +400,31 @@ export class GraphScene {
 
   private tickConstellation() {
     const a = this.alpha
-    const movable = [...this.hubs, ...this.items]
+    const push = (p: Node, q: Node, reach: number, strength: number) => {
+      const dx = q.x - p.x
+      const dy = q.y - p.y
+      const d2 = dx * dx + dy * dy || 1
+      if (d2 > reach * reach) return
+      const d = Math.sqrt(d2)
+      const f = ((reach - d) / reach) * strength * a
+      const ux = dx / d
+      const uy = dy / d
+      if (!p.pinned) {
+        p.vx -= ux * f
+        p.vy -= uy * f
+      }
+      if (!q.pinned) {
+        q.vx += ux * f
+        q.vy += uy * f
+      }
+    }
     for (const hub of this.hubs) {
       hub.vx += (hub.tx - hub.x) * 0.03 * a
       hub.vy += (hub.ty - hub.y) * 0.03 * a
     }
+    for (let i = 0; i < this.hubs.length; i++)
+      for (let j = i + 1; j < this.hubs.length; j++)
+        push(this.hubs[i], this.hubs[j], 380, 1.2)
     for (const item of this.items) {
       const hub = this.hubOf(item)
       const count = this.catCount.get(item.item!.category) ?? 1
@@ -404,70 +435,58 @@ export class GraphScene {
       const f = ((d - rest) / d) * 0.05 * a
       item.vx += dx * f
       item.vy += dy * f
+      for (const other of this.hubs) push(other, item, 90, 2.4)
     }
-    for (let i = 0; i < movable.length; i++) {
-      const p = movable[i]
-      for (let j = i + 1; j < movable.length; j++) {
-        const q = movable[j]
-        const dx = q.x - p.x
-        const dy = q.y - p.y
-        const d2 = dx * dx + dy * dy || 1
-        const hubPair = p.type === 'hub' && q.type === 'hub'
-        const reach = hubPair
-          ? 380
-          : p.type === 'hub' || q.type === 'hub'
-            ? 90
-            : 70
-        if (d2 > reach * reach) continue
-        const d = Math.sqrt(d2)
-        const same =
-          p.type === 'item' &&
-          q.type === 'item' &&
-          p.item!.category === q.item!.category
-        const push =
-          ((reach - d) / reach) * (hubPair ? 1.2 : same ? 1.6 : 2.4) * a
-        const ux = dx / d
-        const uy = dy / d
-        if (!p.pinned) {
-          p.vx -= ux * push
-          p.vy -= uy * push
-        }
-        if (!q.pinned) {
-          q.vx += ux * push
-          q.vy += uy * push
-        }
-      }
-    }
-    // Labels: items whose labels would overlap slide apart vertically.
+
+    // Item pairs, found through a grid so 600 items stay cheap.
     const lk = this.labelK
+    const gap = 20 / lk
     const boxOf = (n: Node) => {
       const side = n.x < this.hubOf(n).x ? -1 : 1
       const w = (n.w + 10) / lk
       return side < 0 ? [n.x - w, n.x + 6 / lk] : [n.x - 6 / lk, n.x + w]
     }
-    const gap = 20 / lk
-    for (let i = 0; i < this.items.length; i++) {
-      const p = this.items[i]
+    const C = 160
+    const cellKey = (cx: number, cy: number) =>
+      (cx + 32768) * 65536 + (cy + 32768)
+    const grid = new Map<number, Node[]>()
+    for (const n of this.items) {
+      const key = cellKey(Math.floor(n.x / C), Math.floor(n.y / C))
+      const cell = grid.get(key)
+      if (cell) cell.push(n)
+      else grid.set(key, [n])
+    }
+    for (const p of this.items) {
+      const cx = Math.floor(p.x / C)
+      const cy = Math.floor(p.y / C)
       const bp = boxOf(p)
-      for (let j = i + 1; j < this.items.length; j++) {
-        const q = this.items[j]
-        const dy = q.y - p.y
-        if (Math.abs(dy) >= gap) continue
-        const bq = boxOf(q)
-        if (bp[1] < bq[0] || bq[1] < bp[0]) continue
-        const push = (gap - Math.abs(dy)) * 0.35 * a
-        const dir = dy === 0 ? (i % 2 ? 1 : -1) : Math.sign(dy)
-        if (!p.pinned) p.vy -= dir * push
-        if (!q.pinned) q.vy += dir * push
-      }
+      for (let gx = cx - 2; gx <= cx + 2; gx++)
+        for (let gy = cy - 1; gy <= cy + 1; gy++) {
+          const cell = grid.get(cellKey(gx, gy))
+          if (!cell) continue
+          for (const q of cell) {
+            if (q.idx <= p.idx) continue
+            const same = p.item!.category === q.item!.category
+            push(p, q, 70, same ? 1.6 : 2.4)
+            // Labels that would overlap slide apart vertically.
+            const dy = q.y - p.y
+            if (Math.abs(dy) >= gap) continue
+            const bq = boxOf(q)
+            if (bp[1] < bq[0] || bq[1] < bp[0]) continue
+            const f = (gap - Math.abs(dy)) * 0.35 * a
+            const dir = dy === 0 ? (p.idx % 2 ? 1 : -1) : Math.sign(dy)
+            if (!p.pinned) p.vy -= dir * f
+            if (!q.pinned) q.vy += dir * f
+          }
+        }
       // Keep clear of every hub's own name and count.
+      const zk = this.zoneK
+      const half = Math.min(56 / zk, 130)
+      const px = lk === zk ? bp : [p.x - 8 / zk, p.x + 8 / zk]
       for (const hub of this.hubs) {
         const zx = hub.x
-        const zk = this.zoneK
         const zy = hub.y + (Math.max(15, 24 * zk) + 22) / zk
         if (Math.abs(p.y - zy) > 24 / zk) continue
-        const half = Math.min(56 / zk, 130)
-        const px = this.labelK === zk ? bp : [p.x - 8 / zk, p.x + 8 / zk]
         if (px[1] < zx - half || px[0] > zx + half) continue
         const dx = p.x - zx || 1
         const ddy = p.y - zy || 1
@@ -478,7 +497,7 @@ export class GraphScene {
         }
       }
     }
-    for (const node of movable) {
+    for (const node of [...this.hubs, ...this.items]) {
       if (node.pinned) {
         node.vx = node.vy = 0
         continue
@@ -571,60 +590,6 @@ export class GraphScene {
     }
   }
 
-  private layoutNebula(keep: boolean) {
-    const n = this.hubs.length
-    const rand = seeded(5)
-    const gauss = () => {
-      let u = 0
-      let v = 0
-      while (u === 0) u = rand()
-      while (v === 0) v = rand()
-      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
-    }
-    const R = 380
-    this.hubs.forEach((hub, i) => {
-      const y = 1 - ((i + 0.5) / n) * 2
-      const r = Math.sqrt(1 - y * y)
-      const th = i * 2.399963
-      hub.x = hub.tx = Math.cos(th) * r * R
-      hub.y = hub.ty = y * R * 0.72
-      hub.z = hub.tz = Math.sin(th) * r * R
-    })
-    for (const item of this.items) {
-      const hub = this.hubOf(item)
-      const ix = hub.tx + gauss() * 58
-      const iy = hub.ty + gauss() * 58
-      const iz = hub.tz + gauss() * 58
-      item.tx = ix
-      item.ty = iy
-      item.tz = iz
-      if (!keep || (item.x === 0 && item.y === 0 && item.z === 0)) {
-        item.x = ix
-        item.y = iy
-        item.z = iz
-      }
-    }
-    if (!keep || this.particles.length !== this.hubs.length) {
-      this.particles = this.hubs.map((hub) => {
-        const count = 360 + (this.catCount.get(hub.id.slice(4)) ?? 0) * 24
-        const pts = new Float32Array(count * 4)
-        for (let i = 0; i < count; i++) {
-          const sigma = rand() < 0.55 ? 38 : rand() < 0.7 ? 70 : 110
-          pts[i * 4] = gauss() * sigma
-          pts[i * 4 + 1] = gauss() * sigma * 0.85
-          pts[i * 4 + 2] = gauss() * sigma
-          pts[i * 4 + 3] = 0.35 + rand() * 0.65
-        }
-        return { hub, pts }
-      })
-    } else {
-      this.particles = this.particles.map((p, i) => ({
-        ...p,
-        hub: this.hubs[i],
-      }))
-    }
-  }
-
   // ---------- Camera ----------
 
   private resize() {
@@ -657,10 +622,7 @@ export class GraphScene {
       y0 = Math.min(y0, y - my)
       y1 = Math.max(y1, y + my)
     }
-    if (this.variant === 'nebula') {
-      if (this.portrait) add(0, 0, 440, 440)
-      else add(0, 0, 500, 410)
-    } else if (this.variant === 'map') {
+    if (this.variant === 'map') {
       for (const n of this.nodes)
         if (n.type !== 'ai') add(n.tx, n.ty, n.w / 2 + 12, n.h / 2 + 12)
       if (this.portrait && this.hubs[0]) add(this.hubs[0].tx - 90, 0, 0, 0)
@@ -686,13 +648,12 @@ export class GraphScene {
     if (this.variant === 'map' && k < 0.8) {
       // Readable first: start at a size where the words read, then pan.
       const kk = this.portrait ? 0.82 : 0.8
-      return this.portrait
-        ? {
-            x: (b.x0 + b.x1) / 2,
-            y: b.y0 - padTop / kk + this.h / 2 / kk,
-            k: kk,
-          }
-        : { x: 0, y: 0, k: kk }
+      // Top-anchored so reading starts at the first category, not mid-list.
+      return {
+        x: this.portrait ? (b.x0 + b.x1) / 2 : 0,
+        y: b.y0 - padTop / kk + this.h / 2 / kk,
+        k: kk,
+      }
     }
     return {
       x: (b.x0 + b.x1) / 2,
@@ -716,42 +677,16 @@ export class GraphScene {
   }
 
   private focusNode(node: Node, zoom = true) {
-    if (this.variant === 'nebula') {
-      const hub = node.type === 'hub' ? node : this.hubOf(node)
-      const a = Math.atan2(hub.tx, hub.tz)
-      const options = [a, a + Math.PI]
-      const front = options.find(
-        (y) => hub.tx * Math.sin(y) + hub.tz * Math.cos(y) < 0,
-      )!
-      let goal = front
-      while (goal - this.yaw > Math.PI) goal -= 2 * Math.PI
-      while (goal - this.yaw < -Math.PI) goal += 2 * Math.PI
-      this.yawGoal = goal
-      // Where the hub lands on screen once it faces us.
-      const z1 = hub.tx * Math.sin(goal) + hub.tz * Math.cos(goal)
-      const cp = Math.cos(this.pitch)
-      const sp = Math.sin(this.pitch)
-      const y2 = hub.ty * cp - z1 * sp
-      const z2 = hub.ty * sp + z1 * cp
-      const scale = 950 / (1000 + z2)
-      this.camGoal = {
-        x: 0,
-        y: zoom ? y2 * scale : this.cam.y,
-        k: zoom ? this.fitK * 1.8 : this.cam.k,
-      }
-    } else {
-      const hub = node.type === 'hub' ? node : node
-      let x = hub.x
-      let y = hub.y
-      if (this.variant === 'map' && node.type === 'hub') {
-        const dir = Math.sign(hub.x) || 1
-        x = hub.x + dir * 230
-      }
-      this.camGoal = {
-        x,
-        y,
-        k: zoom ? clamp(Math.max(this.fitK * 2, 1.15), 0.5, 2.6) : this.cam.k,
-      }
+    let x = node.x
+    const y = node.y
+    if (this.variant === 'map' && node.type === 'hub' && !this.portrait) {
+      // Bring the category's list of items into view with it.
+      x = node.x + (Math.sign(node.x) || 1) * 230
+    }
+    this.camGoal = {
+      x,
+      y,
+      k: zoom ? clamp(Math.max(this.fitK * 2, 1.15), 0.5, 2.6) : this.cam.k,
     }
     this.userMoved = true
     this.touch()
@@ -776,7 +711,6 @@ export class GraphScene {
   }
 
   private touch() {
-    this.lastInput = performance.now()
     this.request()
   }
 
@@ -787,7 +721,6 @@ export class GraphScene {
     this.canvas.setPointerCapture(event.pointerId)
     this.pointers.set(event.pointerId, p)
     this.camGoal = null
-    this.yawGoal = null
     this.touch()
     if (this.pointers.size === 2) {
       this.releaseNode()
@@ -811,29 +744,18 @@ export class GraphScene {
       y: p.y,
       camX: this.cam.x,
       camY: this.cam.y,
-      yaw: this.yaw,
-      pitch: this.pitch,
     }
     const hit = this.hitTest(p.x, p.y)
-    const draggable =
-      hit &&
-      (hit.type === 'item' || (hit.type === 'hub' && this.variant !== 'nebula'))
+    const draggable = hit && (hit.type === 'item' || hit.type === 'hub')
     if (draggable) {
       this.mode = 'node'
       this.dragNode = hit
       const world = this.toWorld(p.x, p.y)
       this.grab = { x: hit.x - world.x, y: hit.y - world.y }
-      this.dragScreen = { x: hit.sx, y: hit.sy }
-    } else if (
-      this.variant === 'nebula' &&
-      !event.shiftKey &&
-      event.button === 0
-    ) {
-      this.mode = 'rotate'
     } else {
       this.mode = 'pan'
     }
-    this.canvas.style.cursor = this.mode === 'node' ? 'grabbing' : 'grabbing'
+    this.canvas.style.cursor = 'grabbing'
   }
 
   private onMove = (event: PointerEvent) => {
@@ -878,29 +800,23 @@ export class GraphScene {
       this.cam.x = this.down.camX - dx / this.cam.k
       this.cam.y = this.down.camY - dy / this.cam.k
       this.userMoved = true
-    } else if (this.mode === 'rotate') {
-      this.yaw = this.down.yaw + dx * 0.006
-      this.pitch = clamp(this.down.pitch + dy * 0.004, -1.1, 1.1)
     } else if (this.mode === 'node' && this.dragNode) {
       const node = this.dragNode
       node.pinned = true
-      this.dragScreen = p
-      if (this.variant !== 'nebula') {
-        const world = this.toWorld(p.x, p.y)
-        node.x = world.x + this.grab.x
-        node.y = world.y + this.grab.y
-        if (this.variant === 'constellation')
-          this.alpha = Math.max(this.alpha, 0.35)
-        if (node.type === 'hub' && this.variant === 'map') {
-          // A hub drags its items along.
-          const ddx = node.x - node.tx
-          const ddy = node.y - node.ty
-          for (const it of this.items)
-            if (this.hubOf(it) === node) {
-              it.x = it.tx + ddx
-              it.y = it.ty + ddy
-            }
-        }
+      const world = this.toWorld(p.x, p.y)
+      node.x = world.x + this.grab.x
+      node.y = world.y + this.grab.y
+      if (this.variant === 'constellation')
+        this.alpha = Math.max(this.alpha, 0.35)
+      if (node.type === 'hub' && this.variant === 'map') {
+        // A hub drags its items along.
+        const ddx = node.x - node.tx
+        const ddy = node.y - node.ty
+        for (const it of this.items)
+          if (this.hubOf(it) === node) {
+            it.x = it.tx + ddx
+            it.y = it.ty + ddy
+          }
       }
       this.dropHub = node.type === 'item' ? this.findDropHub(node, p) : null
     }
@@ -1039,9 +955,6 @@ export class GraphScene {
           Math.abs(world.x - hub.x) <= hub.w / 2 + 18 &&
           Math.abs(world.y - hub.y) <= hub.h / 2 + 18
         d = inside ? 0 : Infinity
-      } else if (this.variant === 'nebula') {
-        d = Math.hypot(hub.sx - screen.x, hub.sy - screen.y)
-        if (d > 80) d = Infinity
       } else {
         d = Math.hypot(hub.x - node.x, hub.y - node.y) * this.cam.k
         if (d > Math.max(48, 60 * this.cam.k)) d = Infinity
@@ -1076,8 +989,6 @@ export class GraphScene {
 
   private frame = (now: number) => {
     this.raf = 0
-    const dt = Math.min(64, now - (this.lastFrame || now))
-    this.lastFrame = now
     let busy = this.pointers.size > 0
 
     if (this.variant === 'constellation' && this.alpha > 0.01) {
@@ -1101,25 +1012,7 @@ export class GraphScene {
       }
       busy = true
     }
-    if (this.variant === 'nebula') {
-      if (this.yawGoal !== null) {
-        this.yaw += (this.yawGoal - this.yaw) * (this.reduced ? 1 : 0.12)
-        if (Math.abs(this.yawGoal - this.yaw) < 0.002) this.yawGoal = null
-        busy = true
-      } else if (
-        this.autoRotate &&
-        this.ambientOn() &&
-        this.mode === 'none' &&
-        now - this.lastInput > 2500 &&
-        !this.selected
-      ) {
-        this.yaw += dt * 0.00006
-      }
-    }
-
-    if (this.variant === 'nebula') {
-      this.draw(now)
-    } else {
+    {
       // Static picture into its own layer, then only the light motion on top.
       if (busy || this.dirty || !this.layer) {
         const layer = this.layer ?? document.createElement('canvas')
@@ -1152,15 +1045,10 @@ export class GraphScene {
 
     if (busy) this.request()
     else if (this.ambientOn()) {
-      const idle =
-        now - this.lastInput > IDLE_AFTER_MS && this.variant === 'nebula'
-      this.timer = window.setTimeout(
-        () => {
-          this.timer = 0
-          this.schedule()
-        },
-        idle ? IDLE_MS : AMBIENT_MS,
-      )
+      this.timer = window.setTimeout(() => {
+        this.timer = 0
+        this.schedule()
+      }, AMBIENT_MS)
     }
   }
 
@@ -1379,7 +1267,8 @@ export class GraphScene {
   }
 
   private related(n: Node) {
-    const focus = this.dragNode?.id ?? this.hoverId ?? this.selected
+    const focus =
+      this.dragNode?.id ?? this.hoverId ?? this.keyFocus ?? this.selected
     if (!focus) return null
     const f = this.byId.get(focus)
     if (!f) return null
@@ -1396,14 +1285,14 @@ export class GraphScene {
     this.drawBackdrop()
     const t = now / 1000
     if (this.variant === 'constellation') this.drawConstellation(t)
-    else if (this.variant === 'nebula') this.drawNebula(t)
     else this.drawMap()
   }
 
   private drawConstellation(t: number) {
     const ctx = this.ctx
     const k = this.cam.k
-    const focus = this.dragNode?.id ?? this.hoverId ?? this.selected
+    const focus =
+      this.dragNode?.id ?? this.hoverId ?? this.keyFocus ?? this.selected
     const focusNode = focus ? this.byId.get(focus) : undefined
 
     for (const n of this.nodes) {
@@ -1533,11 +1422,16 @@ export class GraphScene {
     // Items.
     const showLabels = k >= 0.5
     for (const item of this.items) {
+      if (
+        item.sx < -220 ||
+        item.sx > this.w + 220 ||
+        item.sy < -40 ||
+        item.sy > this.h + 40
+      )
+        continue
       const hub = this.hubOf(item)
       const rel = this.related(item)
-      const dim =
-        (this.query && !this.matches(item)) ||
-        (focusNode && rel === false && focusNode.type !== 'hub' ? false : false)
+      const dim = this.query && !this.matches(item)
       const r = Math.max(3.6, 5.2 * Math.min(k, 1.6))
       ctx.globalAlpha = dim ? 0.25 : 1
       this.shape(item.item!.kind, item.sx, item.sy, r)
@@ -1610,6 +1504,19 @@ export class GraphScene {
           halo: true,
           weight: 600,
         })
+    }
+
+    // Keyboard focus ring.
+    const keyed = this.keyFocus ? this.byId.get(this.keyFocus) : undefined
+    if (keyed) {
+      ctx.setLineDash([4, 4])
+      ctx.strokeStyle = '#ffdf45'
+      ctx.lineWidth = 2.5
+      ctx.beginPath()
+      const r = keyed.type === 'hub' ? Math.max(15, 24 * k) + 10 : 14
+      ctx.arc(keyed.sx, keyed.sy, r, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.setLineDash([])
     }
   }
 
@@ -1693,225 +1600,11 @@ export class GraphScene {
     ctx.restore()
   }
 
-  private project(x: number, y: number, z: number) {
-    const cy = Math.cos(this.yaw)
-    const sy = Math.sin(this.yaw)
-    const cp = Math.cos(this.pitch)
-    const sp = Math.sin(this.pitch)
-    const x1 = x * cy - z * sy
-    const z1 = x * sy + z * cy
-    const y2 = y * cp - z1 * sp
-    const z2 = y * sp + z1 * cp
-    const s = 950 / (1000 + z2)
-    const p = this.toScreen(x1 * s, y2 * s)
-    return { x: p.x, y: p.y, s, z: z2 }
-  }
-
-  private drawNebula(t: number) {
-    const ctx = this.ctx
-    const k = this.cam.k
-    const ambient = this.ambientOn()
-    const focus = this.dragNode?.id ?? this.hoverId ?? this.selected
-    const focusNode = focus ? this.byId.get(focus) : undefined
-    const depthOf = (s: number) => clamp((s - 0.62) / (1.38 - 0.62), 0, 1)
-
-    for (const n of this.nodes) {
-      if (n.type === 'ai') continue
-      const p = this.project(n.x, n.y, n.z)
-      n.sx = p.x
-      n.sy = p.y
-      n.ss = p.s
-      n.depth = depthOf(p.s)
-    }
-    if (this.dragNode) {
-      this.dragNode.sx = this.dragScreen.x
-      this.dragNode.sy = this.dragScreen.y
-    }
-    const core = this.core!
-
-    // Hub to hub web and core spokes.
-    ctx.lineWidth = 1
-    for (let i = 0; i < this.hubs.length; i++) {
-      const a = this.hubs[i]
-      const near = this.hubs
-        .filter((b) => b !== a)
-        .map((b) => ({ b, d: Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) }))
-        .sort((p, q) => p.d - q.d)
-        .slice(0, 2)
-      for (const { b } of near) {
-        ctx.strokeStyle = rgba(
-          this.colors.text,
-          0.05 + 0.06 * Math.min(a.depth, b.depth),
-        )
-        ctx.beginPath()
-        ctx.moveTo(a.sx, a.sy)
-        ctx.lineTo(b.sx, b.sy)
-        ctx.stroke()
-      }
-      ctx.strokeStyle = rgba(a.color, 0.18 + 0.3 * a.depth)
-      ctx.beginPath()
-      ctx.moveTo(core.sx, core.sy)
-      ctx.lineTo(a.sx, a.sy)
-      ctx.stroke()
-    }
-    for (const item of this.items) {
-      const hub = this.hubOf(item)
-      const rel = this.related(item)
-      ctx.strokeStyle = rgba(hub.color, rel ? 0.8 : 0.08 + 0.18 * item.depth)
-      ctx.beginPath()
-      ctx.moveTo(hub.sx, hub.sy)
-      ctx.lineTo(item.sx, item.sy)
-      ctx.stroke()
-    }
-
-    // Particle clouds.
-    ctx.globalCompositeOperation = 'lighter'
-    const cy = Math.cos(this.yaw)
-    const sy = Math.sin(this.yaw)
-    const cp = Math.cos(this.pitch)
-    const sp = Math.sin(this.pitch)
-    for (const { hub, pts } of this.particles) {
-      ctx.fillStyle = rgba(hub.color, 1)
-      const n = pts.length / 4
-      const swirl = ambient ? t * 0.08 + hub.phase : hub.phase
-      const cs = Math.cos(swirl)
-      const sn = Math.sin(swirl)
-      for (let i = 0; i < n; i++) {
-        const ox = pts[i * 4]
-        const oz = pts[i * 4 + 2]
-        // Each cloud turns slowly on its own axis.
-        const x = hub.x + ox * cs - oz * sn
-        const z = hub.z + ox * sn + oz * cs
-        const y = hub.y + pts[i * 4 + 1]
-        const x1 = x * cy - z * sy
-        const z1 = x * sy + z * cy
-        const y2 = y * cp - z1 * sp
-        const z2 = y * sp + z1 * cp
-        const s = 950 / (1000 + z2)
-        const px = (x1 * s - this.cam.x) * k + this.w / 2
-        const py = (y2 * s - this.cam.y) * k + this.h / 2
-        const d = depthOf(s)
-        ctx.globalAlpha = pts[i * 4 + 3] * (0.22 + 0.7 * d)
-        const size = Math.min(2.8, Math.max(0.9, 2 * s * Math.min(k, 1.6)))
-        ctx.fillRect(px - size / 2, py - size / 2, size, size)
-      }
-    }
-    ctx.globalAlpha = 1
-    for (const hub of this.hubs)
-      this.drawGlow(
-        hub.sx,
-        hub.sy,
-        120 * hub.ss * k,
-        hub.color,
-        0.35 + 0.35 * hub.depth,
-      )
-    this.drawGlow(core.sx, core.sy, 90 * core.ss * k, this.colors.skill, 0.5)
-    ctx.globalCompositeOperation = 'source-over'
-
-    // Depth-sorted nodes, back to front.
-    const order = this.nodes
-      .filter((n) => n.type !== 'ai')
-      .sort((a, b) => a.ss - b.ss)
-    for (const n of order) {
-      const a = 0.35 + 0.65 * n.depth
-      if (n.type === 'core') {
-        const r = Math.max(10, 16 * n.ss * k)
-        ctx.fillStyle = rgba(mix(this.colors.skill, [255, 255, 255], 0.5), 1)
-        ctx.beginPath()
-        ctx.arc(n.sx, n.sy, r, 0, Math.PI * 2)
-        ctx.fill()
-        this.text(`${this.items.length} items`, n.sx, n.sy + r + 14, {
-          size: 11,
-          mono: true,
-          color: rgba(this.colors.text, 0.85),
-          align: 'center',
-          halo: true,
-        })
-        continue
-      }
-      if (n.type === 'hub') {
-        const r = Math.max(7, 11 * n.ss * k)
-        ctx.globalAlpha = a
-        ctx.fillStyle = rgba(mix(n.color, [255, 255, 255], 0.55), 1)
-        ctx.beginPath()
-        ctx.arc(n.sx, n.sy, r, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = rgba(n.color, 1)
-        ctx.lineWidth = 2
-        ctx.stroke()
-        if (this.dropHub === n) {
-          ctx.setLineDash([5, 5])
-          ctx.strokeStyle = rgba(this.colors.skill, 1)
-          ctx.beginPath()
-          ctx.arc(n.sx, n.sy, r + 16, 0, Math.PI * 2)
-          ctx.stroke()
-          ctx.setLineDash([])
-        }
-        const count = this.catCount.get(n.id.slice(4)) ?? 0
-        this.text(n.label, n.sx, n.sy - r - 22, {
-          size: 14,
-          weight: 650,
-          color: rgba(this.colors.text, 0.5 + 0.5 * n.depth),
-          align: 'center',
-          halo: true,
-        })
-        this.text(`${count} items`, n.sx, n.sy - r - 8, {
-          size: 11,
-          mono: true,
-          color: rgba(n.color, 0.6 + 0.4 * n.depth),
-          align: 'center',
-          halo: true,
-        })
-        ctx.globalAlpha = 1
-        continue
-      }
-      const rel = this.related(n)
-      const dim = this.query && !this.matches(n)
-      const r = Math.max(2.6, 4.6 * n.ss * Math.min(k, 1.6))
-      ctx.globalCompositeOperation = 'lighter'
-      this.drawGlow(
-        n.sx,
-        n.sy,
-        16 * n.ss * Math.max(k, 0.6),
-        n.color,
-        dim ? 0.05 : 0.25 + 0.4 * n.depth,
-      )
-      ctx.globalCompositeOperation = 'source-over'
-      ctx.globalAlpha = dim ? 0.2 : a
-      this.shape(n.item!.kind, n.sx, n.sy, r)
-      ctx.fillStyle = rgba(n.color, 1)
-      ctx.fill()
-      if (this.selected === n.id || this.dragNode === n) {
-        ctx.strokeStyle = rgba(this.colors.text, 1)
-        ctx.lineWidth = 1.5
-        ctx.beginPath()
-        ctx.arc(n.sx, n.sy, r + 6, 0, Math.PI * 2)
-        ctx.stroke()
-      }
-      const show =
-        rel ||
-        (this.query && this.matches(n)) ||
-        (n.depth > 0.6 && n.ss * k > 0.62)
-      const side = n.sx < this.hubOf(n).sx ? -1 : 1
-      ;(n as Node & { side?: number }).side = show ? side : undefined
-      if (show) {
-        this.text(n.label, n.sx + side * 9, n.sy, {
-          size: 12,
-          color: rgba(this.colors.text, rel ? 1 : 0.35 + 0.6 * n.depth),
-          align: side < 0 ? 'right' : 'left',
-          halo: true,
-          weight: rel ? 650 : 500,
-        })
-      }
-      ctx.globalAlpha = 1
-    }
-    void focusNode
-  }
-
   private drawMap() {
     const ctx = this.ctx
     const k = this.cam.k
-    const focus = this.dragNode?.id ?? this.hoverId ?? this.selected
+    const focus =
+      this.dragNode?.id ?? this.hoverId ?? this.keyFocus ?? this.selected
     const focusNode = focus ? this.byId.get(focus) : undefined
     const core = this.core!
     for (const n of this.nodes) {
@@ -2093,9 +1786,22 @@ export class GraphScene {
       }
     }
 
-    // Item pills.
+    // Item pills, only the ones on screen.
     const textOn = k >= 0.42
+    const view = {
+      x0: this.cam.x - this.w / 2 / k,
+      x1: this.cam.x + this.w / 2 / k,
+      y0: this.cam.y - this.h / 2 / k,
+      y1: this.cam.y + this.h / 2 / k,
+    }
     for (const item of this.items) {
+      if (
+        item.x + item.w / 2 < view.x0 ||
+        item.x - item.w / 2 > view.x1 ||
+        item.y + item.h / 2 < view.y0 ||
+        item.y - item.h / 2 > view.y1
+      )
+        continue
       const hub = this.hubOf(item)
       const rel = this.related(item)
       const dim = this.query && !this.matches(item)
@@ -2146,6 +1852,19 @@ export class GraphScene {
         ctx.fillRect(item.x + item.w / 2 - 12 - i * 10, item.y - 3, 6, 6)
       })
       ctx.globalAlpha = 1
+    }
+    const keyed = this.keyFocus ? this.byId.get(this.keyFocus) : undefined
+    if (keyed && keyed.w) {
+      ctx.setLineDash([5, 4])
+      ctx.strokeStyle = '#ffdf45'
+      ctx.lineWidth = 2.5 / k
+      ctx.strokeRect(
+        keyed.x - keyed.w / 2 - 6,
+        keyed.y - keyed.h / 2 - 6,
+        keyed.w + 12,
+        keyed.h + 12,
+      )
+      ctx.setLineDash([])
     }
     ctx.restore()
   }

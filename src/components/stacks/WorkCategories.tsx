@@ -1,21 +1,16 @@
-import { Layers, LayoutGrid, Orbit, Plus, Trash2 } from 'lucide-react'
+import { Bot, Orbit, Pencil, Plus, Tags, Trash2, Waypoints } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
-import { CategoryBoard } from '@/components/stacks/CategoryBoard'
-import {
-  YourAisDialog,
-  type CoverageActions,
-} from '@/components/stacks/CoverageControls'
+import { AiBoard } from '@/components/stacks/AiBoard'
+import type { CoverageActions } from '@/components/stacks/CoverageControls'
 import { ItemDialog } from '@/components/stacks/ItemDialog'
 import { Dialog, LiveRegion } from '@/components/stacks/parts'
-import { useMediaQuery, type LoadedItem } from '@/components/stacks/useStacks'
+import type { LoadedItem } from '@/components/stacks/useStacks'
 import {
   categoryProblemText,
   useWorkCategories,
 } from '@/components/stacks/useWorkCategories'
-import { WorkOrbit } from '@/components/stacks/WorkOrbit'
-import { demoGraph } from '@/components/stacks/graph/demoData'
 import { StackGraph } from '@/components/stacks/graph/StackGraph'
-import type { GraphData, GraphVariant } from '@/components/stacks/graph/types'
+import type { GraphData } from '@/components/stacks/graph/types'
 import { cn, primaryButtonClass, secondaryButtonClass } from '@/components/ui'
 import { placementOf } from '@/lib/stacks'
 import {
@@ -33,55 +28,43 @@ import {
   type WorkCategoriesDoc,
   type WorkItemKey,
 } from '@/lib/workCategories'
-import type { StacksDoc } from '@/types/stack'
+import type { ItemKey, StacksDoc } from '@/types/stack'
 
-type Layout = 'orbit' | 'board'
-
-/** Mockup switch: ?graph=a|b|c picks a look, &demo uses preview data. */
-function readGraph(): { variant: GraphVariant; demo: boolean } | null {
-  const query = new URLSearchParams(window.location.search)
-  const value = query.get('graph')
-  const variant: GraphVariant | null =
-    value === 'a'
-      ? 'constellation'
-      : value === 'b'
-        ? 'nebula'
-        : value === 'c'
-          ? 'map'
-          : null
-  return variant ? { variant, demo: query.has('demo') } : null
-}
-
-const STACK_RGB: Record<string, string> = {
-  teal: '79,195,180',
-  orange: '245,158,91',
-  pink: '242,140,184',
-  green: '111,207,134',
-  purple: '165,146,255',
-  ink: '163,154,143',
-}
+type Layout = 'constellation' | 'map' | 'ais'
 
 function readLayout(): Layout {
-  const value = new URLSearchParams(window.location.search).get('layout')
-  // `list` was the first name of the board.
-  return value === 'board' || value === 'list' ? 'board' : 'orbit'
+  const query = new URLSearchParams(window.location.search)
+  const value = query.get('layout') ?? query.get('view')
+  if (value === 'map') return 'map'
+  // The category board is gone (README section 4, 2026-12-16); its old links
+  // land on Your AIs, the board that replaced it.
+  if (value === 'ais' || value === 'board' || value === 'list') return 'ais'
+  return 'constellation'
 }
 
 function writeLayout(layout: Layout) {
   const url = new URL(window.location.href)
   url.searchParams.delete('view')
-  if (layout === 'board') url.searchParams.set('layout', 'board')
-  else url.searchParams.delete('layout')
+  if (layout === 'constellation') url.searchParams.delete('layout')
+  else url.searchParams.set('layout', layout)
   window.history.replaceState(window.history.state, '', url)
 }
 
+/** An AI's color for the graph, from its stack color token. */
+function stackRgb(color: string): string {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(`--st-c-${color}`)
+    .trim()
+  return value || '#a39a8f'
+}
+
 /**
- * The Stacks page. Two full-page views of the user's items by category:
- * Orbit (the picture) and Board (columns). Both only show the items; clicking
- * one opens its pop-up, where its category and the AIs that load it are
- * edited. Categories live in their own private document (README section 4,
- * 2026-12-13); AI coverage is changed through `actions` and never touches
- * categories.
+ * The Stacks page: three views (README section 4, 2026-12-16). Constellation
+ * and Map draw the user's items by category; Your AIs is a board with one
+ * column per AI. Clicking an item opens its pop-up, where its category and
+ * the AIs that load it are edited. Categories live in their own private
+ * document (README section 4, 2026-12-13); AI coverage is changed through
+ * `actions` and never touches categories.
  */
 export function WorkCategories({
   uid,
@@ -98,14 +81,8 @@ export function WorkCategories({
   const [layout, setLayout] = useState<Layout>(readLayout)
   const [open, setOpen] = useState<WorkItemKey | null>(null)
   const [managing, setManaging] = useState<string | 'new' | null>(null)
-  const [showAis, setShowAis] = useState(false)
-  const [orbitGroup, setOrbitGroup] = useState('all')
-  const wide = useMediaQuery('(min-width: 768px)')
+  const [listing, setListing] = useState(false)
   const [announcement, setAnnouncement] = useState('')
-  const [graph] = useState(readGraph)
-  const [demo, setDemo] = useState<GraphData | null>(() =>
-    graph?.demo ? demoGraph() : null,
-  )
 
   const ready =
     categories.state.status === 'ready' ? categories.state.doc : null
@@ -122,7 +99,7 @@ export function WorkCategories({
       : [...grouped, { id: UNSORTED, name: 'Unsorted', keys: [] }]
   }, [ready, items])
   const total = byKey.size
-  const realGraph: GraphData = useMemo(
+  const graphData: GraphData = useMemo(
     () => ({
       categories: groups.map((group) => ({ id: group.id, name: group.name })),
       items: groups.flatMap((group) =>
@@ -144,15 +121,11 @@ export function WorkCategories({
       ais: doc.stacks.map((stack) => ({
         id: stack.id,
         name: stack.name,
-        color: STACK_RGB[stack.color] ?? STACK_RGB.ink,
+        color: stackRgb(stack.color),
       })),
     }),
     [groups, byKey, doc],
   )
-  const stackNames = (key: WorkItemKey): string[] =>
-    (placementOf(doc, key)?.stacks ?? [])
-      .map((id) => doc.stacks.find((stack) => stack.id === id)?.name)
-      .filter((name): name is string => !!name)
   const nameOfGroup = (id: string) =>
     id === UNSORTED
       ? 'Unsorted'
@@ -199,8 +172,9 @@ export function WorkCategories({
           >
             {(
               [
-                ['orbit', 'Orbit', Orbit],
-                ['board', 'Board', LayoutGrid],
+                ['constellation', 'Constellation', Orbit],
+                ['map', 'Map', Waypoints],
+                ['ais', 'Your AIs', Bot],
               ] as const
             ).map(([value, label, Icon]) => (
               <button
@@ -222,20 +196,12 @@ export function WorkCategories({
           </div>
           <button
             type="button"
-            onClick={() => setManaging('new')}
+            onClick={() => setListing(true)}
             disabled={!ready}
             className={secondaryButtonClass}
           >
-            <Plus className="size-4" aria-hidden="true" />
-            Category
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAis(true)}
-            className={secondaryButtonClass}
-          >
-            <Layers className="size-4" aria-hidden="true" />
-            Your AIs
+            <Tags className="size-4" aria-hidden="true" />
+            Categories
           </button>
         </div>
       </header>
@@ -261,27 +227,18 @@ export function WorkCategories({
             Try again
           </button>
           <p className="text-sm text-fg-muted">
-            Your AIs still work: use the Your AIs button.
+            Your AIs still work: open the Your AIs view.
           </p>
         </div>
       )}
 
-      {graph && (demo || (ready && total > 0)) ? (
-        <StackGraph
-          variant={graph.variant}
-          data={demo ?? realGraph}
-          className="h-[calc(100dvh-16rem)] min-h-[460px] sm:h-[calc(100dvh-11.5rem)]"
-          onMove={(key, to) => {
-            if (demo)
-              setDemo({
-                ...demo,
-                items: demo.items.map((entry) =>
-                  entry.key === key ? { ...entry, category: to } : entry,
-                ),
-              })
-            else void moveItem(key as WorkItemKey, to)
-          }}
-          onOpen={demo ? undefined : (key) => setOpen(key as WorkItemKey)}
+      {layout === 'ais' ? (
+        <AiBoard
+          doc={doc}
+          items={items}
+          categoryOf={(key: ItemKey) => nameOfGroup(categoryOf(key))}
+          actions={actions}
+          onOpen={setOpen}
         />
       ) : (
         ready &&
@@ -290,31 +247,15 @@ export function WorkCategories({
             You have no saved items yet. Save a skill, agent or council from an
             AI chat or the site and it shows up here.
           </p>
-        ) : layout === 'orbit' ? (
-          <WorkOrbit
-            groups={groups}
-            byKey={byKey}
-            total={total}
-            stackNames={stackNames}
-            selectedItem={null}
-            selectedGroup={orbitGroup}
-            phone={!wide}
-            onItem={setOpen}
-            onGroup={(id) => {
-              setOrbitGroup(id)
-              pickLayout('board')
-            }}
-            onAll={() => pickLayout('board')}
-            onDropItem={(key, id) => void moveItem(key, id)}
-          />
         ) : (
-          <CategoryBoard
-            groups={groups}
-            byKey={byKey}
-            stackNames={stackNames}
-            onOpen={setOpen}
-            onMove={(key, id) => void moveItem(key, id)}
-            onManage={setManaging}
+          <StackGraph
+            key={layout}
+            variant={layout}
+            data={graphData}
+            openKey={open}
+            className="h-[calc(100dvh-16rem)] min-h-[460px] sm:h-[calc(100dvh-11.5rem)]"
+            onMove={(key, to) => void moveItem(key as WorkItemKey, to)}
+            onOpen={(key) => setOpen(key as WorkItemKey)}
           />
         ))
       )}
@@ -330,6 +271,17 @@ export function WorkCategories({
           onClose={() => setOpen(null)}
         />
       )}
+      {listing && ready && (
+        <CategoryList
+          doc={ready}
+          groups={groups}
+          onPick={(id) => {
+            setListing(false)
+            setManaging(id)
+          }}
+          onClose={() => setListing(false)}
+        />
+      )}
       {managing && ready && (
         <CategoryDialog
           id={managing}
@@ -342,15 +294,68 @@ export function WorkCategories({
           }
         />
       )}
-      {showAis && (
-        <YourAisDialog
-          doc={doc}
-          items={items}
-          actions={actions}
-          onClose={() => setShowAis(false)}
-        />
-      )}
     </main>
+  )
+}
+
+/** Every category with its count: pick one to rename or delete, or add one. */
+function CategoryList({
+  doc,
+  groups,
+  onPick,
+  onClose,
+}: {
+  doc: WorkCategoriesDoc
+  groups: readonly CategoryGroup[]
+  onPick: (id: string | 'new') => void
+  onClose: () => void
+}) {
+  const count = (id: string) =>
+    groups.find((group) => group.id === id)?.keys.length ?? 0
+  return (
+    <Dialog
+      title="Categories"
+      caption="Group your items by the work they belong to. Drag an item onto a category in Constellation or Map to move it."
+      onClose={onClose}
+      size="sm"
+      footer={
+        <button
+          type="button"
+          onClick={() => onPick('new')}
+          disabled={doc.categories.length >= MAX_CATEGORIES}
+          className={primaryButtonClass}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          New category
+        </button>
+      }
+    >
+      {doc.categories.length === 0 ? (
+        <p className="text-sm text-fg-muted">No categories yet.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {doc.categories.map((category) => (
+            <li
+              key={category.id}
+              className="flex items-center justify-between gap-3 py-2"
+            >
+              <span className="min-w-0 break-words text-fg">
+                {category.name}{' '}
+                <span className="text-fg-muted">{count(category.id)}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => onPick(category.id)}
+                aria-label={`Edit category ${category.name}`}
+                className="grid size-11 shrink-0 place-items-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg"
+              >
+                <Pencil className="size-4" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
   )
 }
 
