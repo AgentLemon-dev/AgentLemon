@@ -8,7 +8,7 @@ async function store() {
     ])
   const { db, auth } = getFirebaseServices()
   await auth.authStateReady()
-  if (!auth.currentUser) throw new Error('Sign in to use the Saved tab')
+  if (!auth.currentUser) throw new Error('Sign in to use Bookmarks')
   return createProfileSavesStore(db, auth.currentUser.uid)
 }
 

@@ -83,3 +83,57 @@ export async function listRelationships(
 ) {
   return (await store()).listRelationships(status, pageSize, afterUid)
 }
+
+/**
+ * Gives a signed-in person a username without asking: used when they skip
+ * the welcome step or save before choosing one (README section 4,
+ * 2026-12-16). Tries a few made-up names until one is free. Resolves to the
+ * profile's handle, existing or new.
+ */
+export async function ensureProfile(details: {
+  email: string | null
+  displayName: string | null
+  avatarUrl: string | null
+  /** Tried first, such as the name the welcome step already showed. */
+  preferred?: string
+}): Promise<string> {
+  const profiles = await store()
+  const { getFirebaseServices } = await import('../lib/firebase')
+  const uid = getFirebaseServices().auth.currentUser!.uid
+  const existing = await profiles.getProfile(uid)
+  if (existing) return existing.handle
+  const { suggestHandle } = await import('../lib/autoHandle')
+  const name =
+    details.displayName?.trim().slice(0, 100) ||
+    details.email?.split('@')[0].slice(0, 100) ||
+    'AgentLemon user'
+  const avatar =
+    details.avatarUrl &&
+    /^https:\/\//.test(details.avatarUrl) &&
+    details.avatarUrl.length <= 2048
+      ? details.avatarUrl
+      : null
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const handle =
+      attempt === 0 && details.preferred && validHandle(details.preferred)
+        ? details.preferred
+        : suggestHandle(details.email)
+    try {
+      await profiles.createProfile({
+        handle,
+        display_name: name,
+        avatar_url: avatar,
+      })
+      return handle
+    } catch (caught) {
+      if (
+        caught instanceof Error &&
+        caught.message === 'Profile already exists'
+      )
+        return (await profiles.getProfile(uid))!.handle
+      if (!(caught instanceof Error && caught.message === 'Handle is taken'))
+        throw caught
+    }
+  }
+  throw new Error('Could not pick a username. Choose one in Settings.')
+}

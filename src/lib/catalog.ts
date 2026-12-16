@@ -1,5 +1,5 @@
 import { displayAuthorHandle, displayAuthorName } from './authorBranding'
-import type { AgentCategoryTag, AgentFramework, AgentManifest } from '@/types/agent'
+import type { AgentCategoryTag, AgentManifest } from '@/types/agent'
 
 export type SortKey = 'popular' | 'newest' | 'top_rated'
 
@@ -12,7 +12,6 @@ export const SORT_OPTIONS: readonly { key: SortKey; label: string }[] = [
 export interface CatalogQuery {
   keyword: string
   category: AgentCategoryTag | AgentCategoryTag[] | null
-  framework: AgentFramework | 'all'
   sort: SortKey
 }
 
@@ -30,7 +29,6 @@ export function toggleCategory(selected: AgentCategoryTag[], tag: AgentCategoryT
 export const DEFAULT_QUERY: CatalogQuery = {
   keyword: '',
   category: null,
-  framework: 'all',
   sort: 'popular',
 }
 
@@ -70,7 +68,6 @@ export function queryAgents(agents: readonly AgentManifest[], query: CatalogQuer
     .filter(
       (agent) =>
         (selected.length === 0 || selected.some((tag) => agent.tags.includes(tag))) &&
-        (query.framework === 'all' || agent.framework === query.framework) &&
         matchesKeyword(agent, query.keyword),
     )
     .sort(COMPARATORS[query.sort])

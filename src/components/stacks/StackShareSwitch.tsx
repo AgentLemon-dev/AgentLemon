@@ -57,6 +57,9 @@ export function StackShareSwitch({
       >
         <span className="text-sm font-medium text-fg">
           {on ? 'Public on your profile' : 'Private'}
+          <span className="font-normal text-fg-muted">
+            {on ? ' · anyone can see this stack' : ' · only you see this stack'}
+          </span>
         </span>
         <button
           type="button"
@@ -66,14 +69,15 @@ export function StackShareSwitch({
           disabled={!sharing.ready || sharing.busy}
           onClick={flip}
           className={cn(
-            'relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50',
-            on ? 'bg-accent' : 'bg-surface-2',
+            // A visible track and knob in every theme (README section 4, 2026-12-16).
+            'relative h-7 w-12 shrink-0 rounded-full border-2 border-fg transition disabled:opacity-50',
+            on ? 'bg-accent' : 'bg-surface',
           )}
         >
           <span
             className={cn(
-              'absolute top-0.5 size-6 rounded-full bg-fg transition-all',
-              on ? 'left-[22px]' : 'left-0.5',
+              'absolute top-[2px] size-5 rounded-full bg-fg transition-all',
+              on ? 'left-[22px]' : 'left-[2px]',
             )}
           />
         </button>

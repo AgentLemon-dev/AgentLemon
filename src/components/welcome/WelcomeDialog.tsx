@@ -1,12 +1,23 @@
 import { lockBodyScroll } from '@/lib/scrollLock'
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
+import { useAuth } from '@/auth/AuthProvider'
+import { suggestHandle } from '@/lib/autoHandle'
 import { Link, useRoute } from '@/router/Router'
 import { ConnectorCard } from '../ConnectorCard'
+import { rememberProfile } from '../profile/profileMemory'
 import { UsernameForm, type SavedProfile } from '../profile/UsernameForm'
 import { PreferencesStep } from './PreferencesStep'
 import { primaryButton, secondaryButton, textLink } from '../studio/parts'
+import { cn } from '../ui'
 
 interface WelcomeDialogProps {
   uid: string
@@ -17,16 +28,37 @@ interface WelcomeDialogProps {
 
 /**
  * The one-time welcome step. First the connector link, then a username.
- * Both are optional, and closing it in any way counts as done.
+ * Both are optional, and closing it in any way counts as done. Closing it
+ * without a username makes one up (README section 4, 2026-12-16), so Save
+ * and publishing work later without a dead end.
  */
 export function WelcomeDialog({
   uid,
   suggestedName,
   avatarUrl,
-  onClose,
+  onClose: closeDialog,
 }: WelcomeDialogProps) {
   const { go } = useRoute()
+  const { user } = useAuth()
   const [saved, setSaved] = useState<SavedProfile | null>(null)
+  const autoHandle = useMemo(() => suggestHandle(user?.email), [user?.email])
+
+  function onClose() {
+    if (!saved)
+      void import('@/services/profiles')
+        .then(({ ensureProfile }) =>
+          ensureProfile({
+            email: user?.email ?? null,
+            displayName: suggestedName,
+            avatarUrl,
+            preferred: autoHandle,
+          }),
+        )
+        .then((handle) => rememberProfile(uid, handle))
+        // Offline or refused: Save and publish make one up later instead.
+        .catch(() => {})
+    closeDialog()
+  }
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
 
@@ -137,7 +169,8 @@ export function WelcomeDialog({
             ) : (
               <>
                 <p className="mb-4 text-sm text-fg-muted">
-                  You need one to publish agents.
+                  Pick your own, or skip and you will be @{autoHandle} for now.
+                  You can change it anytime in Settings.
                 </p>
                 <UsernameForm
                   uid={uid}
@@ -163,11 +196,20 @@ export function WelcomeDialog({
           </section>
         </div>
 
-        <footer className="flex justify-end border-t border-line px-5 py-4 sm:px-7">
+        <footer className="flex items-center justify-between gap-4 border-t border-line px-5 py-4 sm:px-7">
+          <p className="min-w-0 text-sm text-fg-muted">
+            {saved ? null : (
+              <>
+                Skip, and you will be{' '}
+                <span className="font-semibold text-fg">@{autoHandle}</span> for
+                now. Change it anytime in Settings.
+              </>
+            )}
+          </p>
           <button
             type="button"
             onClick={onClose}
-            className={saved ? primaryButton : secondaryButton}
+            className={cn(saved ? primaryButton : secondaryButton, 'shrink-0')}
           >
             {saved ? 'Done' : 'Skip for now'}
           </button>

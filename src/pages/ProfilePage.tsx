@@ -202,8 +202,8 @@ export default function ProfilePage() {
       ? [
           {
             id: 'saved' as const,
-            label: 'Saved',
-            count: { label: 'saved', value: extras.saves.items.length },
+            label: 'Bookmarks',
+            count: { label: 'bookmarks', value: extras.saves.items.length },
           },
         ]
       : []),

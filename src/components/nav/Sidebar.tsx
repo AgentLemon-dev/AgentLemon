@@ -118,7 +118,7 @@ export function Sidebar({
             data-autofocus
             onClick={onDismiss}
             aria-label="Close"
-            className="inline-flex size-10 items-center justify-center rounded-full bg-surface-2 text-fg transition hover:bg-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
+            className="inline-flex size-10 items-center justify-center rounded-full bg-surface-2 text-fg transition hover:bg-surface hover:ring-1 hover:ring-inset hover:ring-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
           >
             <X className="size-5" aria-hidden="true" />
           </button>
