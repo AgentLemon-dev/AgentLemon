@@ -217,7 +217,7 @@ export function Dialog({
     >
       <div
         aria-hidden="true"
-        className="fixed inset-0 bg-scrim/60"
+        className="fixed inset-0 bg-scrim/75 backdrop-blur-[3px]"
         onClick={() => close.current()}
       />
       <div
