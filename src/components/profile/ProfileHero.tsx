@@ -139,7 +139,7 @@ export function ProfileHero({
       <RoughFilter />
       <ProfileBanner
         id={details?.banner}
-        className="pf-soft pf-ink-flat pf-rough h-36 sm:h-52"
+        className="pf-soft pf-ink-flat pf-rough h-28 sm:h-44"
       />
       <div className="px-1 sm:px-4">
         <div className="-mt-14 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:-mt-20">

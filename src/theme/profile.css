@@ -102,7 +102,7 @@ html[data-theme='t7b'] .pf-note {
   background-color: var(--lm-surface);
   background-image: radial-gradient(
     circle,
-    color-mix(in srgb, var(--lm-text) 20%, transparent) 1.2px,
+    color-mix(in srgb, var(--lm-text) 13%, transparent) 1.2px,
     transparent 1.7px
   );
   background-size: 24px 24px;
@@ -133,4 +133,18 @@ html[data-theme='t7b'] .pf-note {
   transform: rotate(-3deg);
   background: color-mix(in srgb, var(--lm-skill) 60%, transparent);
   border: 1.5px dashed color-mix(in srgb, var(--lm-text) 40%, transparent);
+}
+
+/* Skill, agent and council cards on a profile use the handwriting too (owner,
+   2026-12-16). Only inside the profile's tab panel; the cards keep their
+   boxy theme look everywhere. */
+.pf-cards,
+.pf-cards * {
+  font-family:
+    'Patrick Hand', 'Kalam', 'Segoe Print', 'Comic Sans MS', cursive !important;
+  letter-spacing: 0 !important;
+}
+.pf-cards svg,
+.pf-cards svg * {
+  font-family: inherit !important;
 }
