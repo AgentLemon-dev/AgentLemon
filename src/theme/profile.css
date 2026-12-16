@@ -9,6 +9,8 @@
   font-family: 'Patrick Hand', 'Kalam', 'Segoe Print', 'Comic Sans MS', cursive;
 }
 .pf-hand h1,
+.pf-hand h2,
+.pf-hand h3,
 .pf-hand dt,
 .pf-hand dd {
   font-family: inherit !important;
