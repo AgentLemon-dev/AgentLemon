@@ -1,14 +1,10 @@
 import {
   ClipboardCheck,
   Bug,
-  FilePlus2,
   Orbit,
   Palette,
-  Plus,
   Settings,
-  Sparkles,
   UserRound,
-  Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { RouteName } from '@/router/routes'
@@ -57,7 +53,6 @@ export function accountItems(options: {
 }): SidebarItem[] {
   const items: SidebarItem[] = [
     { id: 'me', to: '/me', label: 'Profile', icon: UserRound },
-    { id: 'friends', to: '/friends', label: 'Friends', icon: Users },
     {
       id: 'stacks',
       to: '/stacks',
@@ -65,14 +60,6 @@ export function accountItems(options: {
       icon: Orbit,
       routes: ['stacks', 'stack-settings'],
     },
-    {
-      id: 'suggestions',
-      to: '/suggestions',
-      label: 'Suggestions',
-      icon: Sparkles,
-    },
-    { id: 'new-agent', to: '/studio', label: 'New agent', icon: Plus },
-    { id: 'new-skill', to: '/skills/new', label: 'New skill', icon: FilePlus2 },
     { id: 'settings', to: '/settings', label: 'Settings', icon: Settings },
   ]
   if (options.founder)

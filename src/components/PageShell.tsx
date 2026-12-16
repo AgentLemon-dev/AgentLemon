@@ -13,6 +13,8 @@ const closeFallbacks: Partial<Record<RouteName, string>> = {
   'council-member': '/councils',
   'demo-requests': '/enterprise',
   review: '/me',
+  'find-people': '/me',
+  connections: '/me',
   suggestions: '/',
   about: '/',
   'not-found': '/',
