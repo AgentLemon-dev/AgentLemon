@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { avatarPreset, bannerPreset, GOOGLE_AVATAR } from '@/lib/profilePresets'
+import { BannerArt } from '@/lib/bannerArt'
 import { cn } from '@/components/ui'
 
 /** The cover strip at the top of a profile. A preset, so nothing is uploaded. */
@@ -10,12 +11,18 @@ export function ProfileBanner({
   id: string | null | undefined
   className?: string
 }) {
+  const preset = bannerPreset(id)
+  // data-own-look keeps the theme's card rule (a flat background) off the
+  // banner; without it every banner turned into a blank card.
   return (
     <div
       aria-hidden="true"
-      className={cn('w-full', className)}
-      style={{ background: bannerPreset(id).background }}
-    />
+      data-own-look
+      className={cn('w-full overflow-hidden', className)}
+      style={{ background: preset.background }}
+    >
+      {preset.art && <BannerArt id={preset.art} />}
+    </div>
   )
 }
 
@@ -25,6 +32,7 @@ export function AvatarGlyph({ id, size }: { id: string; size: number }) {
   return (
     <span
       aria-hidden="true"
+      data-avatar
       className="grid shrink-0 place-items-center rounded-full"
       style={{ width: size, height: size, background: preset.background }}
     >
@@ -68,13 +76,14 @@ export function ProfileAvatar({
     wanted === GOOGLE_AVATAR && googleUrl && /^https:\/\//.test(googleUrl)
       ? googleUrl
       : null
-  const frame = ring ? 'ring-4 ring-page' : ''
+  const frame = ring ? 'pf-avatar-ring' : ''
   if (photo && !failed)
     return (
       <img
         src={photo}
         alt=""
         referrerPolicy="no-referrer"
+        data-avatar
         onError={() => setFailed(true)}
         width={size}
         height={size}
@@ -84,13 +93,14 @@ export function ProfileAvatar({
     )
   if (avatarPreset(wanted))
     return (
-      <span className={cn('inline-flex rounded-full', frame)}>
+      <span data-avatar className={cn('inline-flex rounded-full', frame)}>
         <AvatarGlyph id={wanted} size={size} />
       </span>
     )
   return (
     <span
       aria-hidden="true"
+      data-avatar
       style={{ width: size, height: size, fontSize: size * 0.42 }}
       className={cn(
         'grid shrink-0 place-items-center rounded-full bg-accent font-semibold uppercase text-accent-ink',

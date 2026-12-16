@@ -11,7 +11,12 @@
 
 export type ThemeId = 't1' | 't2' | 't3' | 't4' | 't5' | 't6' | 't7a' | 't7b'
 
-/** Skill, agent and council colors on the helix. Dot colors are "r,g,b". */
+/**
+ * Skill, agent and council colors on the helix. The council is where skills
+ * and agents meet, so it is a mix of the two: blue and red give purple,
+ * yellow and violet give green. Pick the council color the same way for any
+ * new theme. Dot colors are "r,g,b".
+ */
 export interface ItemColors {
   skill: string
   /** Skill word on the helix: darker on light pages so it reads. */
@@ -155,8 +160,8 @@ export const THEMES: readonly ThemeDef[] = [
       skillRim: '#0b4f8a',
       agent: '196,49,75',
       agentText: '#c4314b',
-      council: '16,124,16',
-      councilText: '#107c10',
+      council: '112,72,168',
+      councilText: '#6b3fa3',
     },
     '#c4314b',
   ),
@@ -207,8 +212,8 @@ export const THEMES: readonly ThemeDef[] = [
       skillRim: '#378ef0',
       agent: '240,97,109',
       agentText: '#ff8a93',
-      council: '76,194,122',
-      councilText: '#4cc27a',
+      council: '168,112,214',
+      councilText: '#c79cf2',
     },
     '#f0616d',
   ),

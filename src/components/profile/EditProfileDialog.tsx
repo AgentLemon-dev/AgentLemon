@@ -119,12 +119,12 @@ export function EditProfileDialog({
         </div>
 
         <div className="mt-4 overflow-hidden rounded-2xl">
-          <ProfileBanner id={banner} className="h-24" />
+          <ProfileBanner id={banner} className="h-28" />
         </div>
 
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Banner</legend>
-          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
+          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
             {BANNER_PRESETS.map((preset) => (
               <button
                 key={preset.id}
@@ -140,6 +140,9 @@ export function EditProfileDialog({
                 )}
                 style={{ background: preset.background }}
               >
+                <span className="absolute inset-0 overflow-hidden">
+                  <ProfileBanner id={preset.id} className="h-full" />
+                </span>
                 {banner === preset.id && (
                   <Check
                     className="absolute right-1 top-1 size-4 rounded-full bg-page p-0.5 text-fg"

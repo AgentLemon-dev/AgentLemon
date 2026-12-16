@@ -1,0 +1,136 @@
+/*
+ * The profile header, from the banner down to the item tabs, is drawn in the
+ * Sketch hand-drawn style (owner, 2026-12-16): rounded, wobbly outlines,
+ * handwriting, a little tilt. It is the one place the square rule lifts, and
+ * the colors still come from the theme tokens, so every theme keeps its own
+ * palette. The item grid below the tabs stays boxy and themed.
+ */
+
+.pf-hand {
+  font-family:
+    'Patrick Hand', 'Kalam', 'Segoe Print', 'Comic Sans MS', cursive !important;
+  letter-spacing: 0 !important;
+}
+
+/* Wobbly rounded outlines. They sit after the square rule and are more
+   specific, so they win over its `border-radius: 0 !important`. */
+html[data-theme] .pf-soft {
+  border-radius: 22px 30px 24px 28px / 28px 22px 30px 24px !important;
+}
+html[data-theme] .pf-pill {
+  border-radius: 999px 900px 999px 920px / 900px 999px 920px 999px !important;
+}
+
+.pf-ink {
+  border: 2.5px solid var(--lm-text);
+  box-shadow: 4px 5px 0 var(--lm-text);
+}
+.pf-ink-flat {
+  border: 2.5px solid var(--lm-text);
+}
+.pf-dashed {
+  border: 2px dashed var(--lm-text);
+}
+
+.pf-avatar-ring {
+  border: 3px solid var(--lm-text);
+  box-shadow:
+    0 0 0 5px var(--lm-bg),
+    3px 4px 0 5px var(--lm-text);
+}
+
+/* Sticky-note count tiles. */
+.pf-note {
+  background: color-mix(
+    in srgb,
+    var(--pf-tint, var(--lm-surface-2)) 42%,
+    var(--lm-surface)
+  );
+  color: var(--lm-text);
+}
+.pf-note[data-kind='skill'] {
+  --pf-tint: var(--lm-skill);
+  transform: rotate(-1.6deg);
+}
+.pf-note[data-kind='agent'] {
+  --pf-tint: var(--lm-agent);
+  transform: rotate(1.1deg);
+}
+.pf-note[data-kind='council'] {
+  --pf-tint: var(--lm-council);
+  transform: rotate(-0.7deg);
+}
+
+/* Tabs: hand-drawn chips on a dashed line. */
+.pf-tab {
+  border: 2px solid transparent;
+  color: var(--lm-muted);
+}
+.pf-tab:hover {
+  color: var(--lm-text);
+  border-color: var(--lm-text);
+}
+.pf-tab[aria-selected='true'] {
+  color: var(--lm-accent-ink);
+  background: var(--lm-accent);
+  border: 2.5px solid var(--lm-text);
+  box-shadow: 3px 4px 0 var(--lm-text);
+  transform: rotate(-0.8deg);
+}
+
+/* Glass themes: keep the glass, drop the hard shadow so it does not look pasted on. */
+html[data-theme='t7a'] .pf-ink,
+html[data-theme='t7b'] .pf-ink,
+html[data-theme='t7a'] .pf-sheet,
+html[data-theme='t7b'] .pf-sheet {
+  box-shadow: 0 10px 28px -14px rgb(0 0 0 / 0.5);
+}
+html[data-theme='t7a'] .pf-note,
+html[data-theme='t7b'] .pf-note {
+  backdrop-filter: blur(10px);
+}
+.pf-tab[aria-selected='true'] span {
+  color: inherit;
+}
+
+.pf-rough {
+  filter: url(#pf-rough);
+}
+
+/* The header is one notebook page: dot grid, wobbly edge, hard shadow. */
+.pf-sheet {
+  background-color: var(--lm-surface);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--lm-text) 20%, transparent) 1.2px,
+    transparent 1.7px
+  );
+  background-size: 24px 24px;
+  position: relative;
+  box-shadow: 5px 6px 0 var(--lm-text);
+}
+.pf-sheet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2.5px solid var(--lm-text);
+  border-radius: inherit;
+  filter: url(#pf-rough);
+  pointer-events: none;
+}
+
+/* A strip of tape holding the bio note. */
+.pf-tape {
+  position: relative;
+}
+.pf-tape::before {
+  content: '';
+  position: absolute;
+  top: -13px;
+  left: 28px;
+  width: 86px;
+  height: 24px;
+  transform: rotate(-3deg);
+  background: color-mix(in srgb, var(--lm-skill) 60%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--lm-text) 40%, transparent);
+}
