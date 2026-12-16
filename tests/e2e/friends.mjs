@@ -103,8 +103,8 @@ for (const width of [1440, 375]) {
     await button('Friends').waitFor()
     assert.equal(await overflow(), true)
 
-    // The Friends page lists them.
-    await page.goto(`${preview}/friends`)
+    // Followers and following lists them.
+    await page.goto(`${preview}/connections?tab=followers`)
     await main.getByText(other.handle).first().waitFor()
     await shot('3-friends-page')
 
