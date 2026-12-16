@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import { cn } from '@/components/ui'
 import type { HeroCount } from './ProfileHero'
 
 export interface ProfileTab<T extends string> {
@@ -34,7 +35,7 @@ export function ProfileTabs<T extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className="flex gap-2 overflow-x-auto px-2 pb-4 pt-2 sm:gap-4 sm:px-5"
+      className="flex gap-5 overflow-x-auto border-b border-line px-2 sm:gap-10 sm:px-6"
     >
       {tabs.map((tab) => {
         const active = tab.id === value
@@ -48,7 +49,12 @@ export function ProfileTabs<T extends string>({
             aria-controls="profile-panel"
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(tab.id)}
-            className="pf-tab pf-rough pf-hand pf-pill inline-flex min-h-11 items-center gap-2 whitespace-nowrap px-5 text-xl transition-colors focus-visible:outline-2 focus-visible:outline-accent-fg"
+            className={cn(
+              'pf-hand -mb-px inline-flex min-h-12 items-center gap-2 whitespace-nowrap border-b-[3px] px-1 text-xl transition-colors focus-visible:outline-2 focus-visible:outline-accent-fg',
+              active
+                ? 'border-accent-fg text-fg'
+                : 'border-transparent text-fg-muted hover:text-fg',
+            )}
           >
             {tab.label}
             {tab.count && tab.count.value !== null && (

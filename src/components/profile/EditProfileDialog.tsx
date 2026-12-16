@@ -124,7 +124,7 @@ export function EditProfileDialog({
 
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Banner</legend>
-          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
+          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
             {BANNER_PRESETS.map((preset) => (
               <button
                 key={preset.id}

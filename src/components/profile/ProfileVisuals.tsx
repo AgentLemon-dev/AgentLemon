@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { avatarPreset, bannerPreset, GOOGLE_AVATAR } from '@/lib/profilePresets'
-import { BannerArt } from '@/lib/bannerArt'
 import { cn } from '@/components/ui'
 
 /** The cover strip at the top of a profile. A preset, so nothing is uploaded. */
@@ -18,11 +17,9 @@ export function ProfileBanner({
     <div
       aria-hidden="true"
       data-own-look
-      className={cn('w-full overflow-hidden', className)}
+      className={cn('w-full', className)}
       style={{ background: preset.background }}
-    >
-      {preset.art && <BannerArt id={preset.art} />}
-    </div>
+    />
   )
 }
 

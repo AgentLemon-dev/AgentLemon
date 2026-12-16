@@ -4,56 +4,17 @@
  * permanent. Add new presets, never rename or reuse an id.
  */
 
-import type { BannerArtId } from './bannerArt'
-
 export interface BannerPreset {
   id: string
   label: string
   /** A CSS `background` value. */
   background: string
-  /** Hand-drawn art that takes its colors from the theme (see bannerArt.tsx). */
-  art?: BannerArtId
 }
 
-export const DEFAULT_BANNER = 'sk-hills'
+export const DEFAULT_BANNER = 'theme'
 
 export const BANNER_PRESETS: readonly BannerPreset[] = [
-  {
-    id: 'sk-hills',
-    label: 'Hills',
-    background: 'var(--lm-surface-2)',
-    art: 'hills',
-  },
-  {
-    id: 'sk-helix',
-    label: 'Helix',
-    background: 'var(--lm-surface-2)',
-    art: 'helix',
-  },
-  {
-    id: 'sk-contour',
-    label: 'Contours',
-    background: 'var(--lm-surface-2)',
-    art: 'contour',
-  },
-  {
-    id: 'sk-paper',
-    label: 'Paper cut',
-    background: 'var(--lm-surface-2)',
-    art: 'paper',
-  },
-  {
-    id: 'sk-scribble',
-    label: 'Scribble',
-    background: 'var(--lm-surface-2)',
-    art: 'scribble',
-  },
-  {
-    id: 'sk-graph',
-    label: 'Graph paper',
-    background: 'var(--lm-surface-2)',
-    art: 'graph',
-  },
+  { id: 'theme', label: 'Theme color', background: 'var(--lm-accent)' },
   { id: 'violet', label: 'Violet', background: '#573be6' },
   { id: 'lemon', label: 'Lemon', background: '#fad628' },
   {
