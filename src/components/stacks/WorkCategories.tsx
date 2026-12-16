@@ -13,6 +13,9 @@ import {
   useWorkCategories,
 } from '@/components/stacks/useWorkCategories'
 import { WorkOrbit } from '@/components/stacks/WorkOrbit'
+import { demoGraph } from '@/components/stacks/graph/demoData'
+import { StackGraph } from '@/components/stacks/graph/StackGraph'
+import type { GraphData, GraphVariant } from '@/components/stacks/graph/types'
 import { cn, primaryButtonClass, secondaryButtonClass } from '@/components/ui'
 import { placementOf } from '@/lib/stacks'
 import {
@@ -33,6 +36,30 @@ import {
 import type { StacksDoc } from '@/types/stack'
 
 type Layout = 'orbit' | 'board'
+
+/** Mockup switch: ?graph=a|b|c picks a look, &demo uses preview data. */
+function readGraph(): { variant: GraphVariant; demo: boolean } | null {
+  const query = new URLSearchParams(window.location.search)
+  const value = query.get('graph')
+  const variant: GraphVariant | null =
+    value === 'a'
+      ? 'constellation'
+      : value === 'b'
+        ? 'nebula'
+        : value === 'c'
+          ? 'map'
+          : null
+  return variant ? { variant, demo: query.has('demo') } : null
+}
+
+const STACK_RGB: Record<string, string> = {
+  teal: '79,195,180',
+  orange: '245,158,91',
+  pink: '242,140,184',
+  green: '111,207,134',
+  purple: '165,146,255',
+  ink: '163,154,143',
+}
 
 function readLayout(): Layout {
   const value = new URLSearchParams(window.location.search).get('layout')
@@ -75,6 +102,10 @@ export function WorkCategories({
   const [orbitGroup, setOrbitGroup] = useState('all')
   const wide = useMediaQuery('(min-width: 768px)')
   const [announcement, setAnnouncement] = useState('')
+  const [graph] = useState(readGraph)
+  const [demo, setDemo] = useState<GraphData | null>(() =>
+    graph?.demo ? demoGraph() : null,
+  )
 
   const ready =
     categories.state.status === 'ready' ? categories.state.doc : null
@@ -91,6 +122,33 @@ export function WorkCategories({
       : [...grouped, { id: UNSORTED, name: 'Unsorted', keys: [] }]
   }, [ready, items])
   const total = byKey.size
+  const realGraph: GraphData = useMemo(
+    () => ({
+      categories: groups.map((group) => ({ id: group.id, name: group.name })),
+      items: groups.flatMap((group) =>
+        group.keys.flatMap((key) => {
+          const item = byKey.get(key)
+          return item
+            ? [
+                {
+                  key,
+                  name: item.name,
+                  kind: item.kind,
+                  category: group.id,
+                  ais: placementOf(doc, key)?.stacks ?? [],
+                },
+              ]
+            : []
+        }),
+      ),
+      ais: doc.stacks.map((stack) => ({
+        id: stack.id,
+        name: stack.name,
+        color: STACK_RGB[stack.color] ?? STACK_RGB.ink,
+      })),
+    }),
+    [groups, byKey, doc],
+  )
   const stackNames = (key: WorkItemKey): string[] =>
     (placementOf(doc, key)?.stacks ?? [])
       .map((id) => doc.stacks.find((stack) => stack.id === id)?.name)
@@ -208,7 +266,25 @@ export function WorkCategories({
         </div>
       )}
 
-      {ready &&
+      {graph && (demo || (ready && total > 0)) ? (
+        <StackGraph
+          variant={graph.variant}
+          data={demo ?? realGraph}
+          className="h-[calc(100dvh-16rem)] min-h-[460px] sm:h-[calc(100dvh-11.5rem)]"
+          onMove={(key, to) => {
+            if (demo)
+              setDemo({
+                ...demo,
+                items: demo.items.map((entry) =>
+                  entry.key === key ? { ...entry, category: to } : entry,
+                ),
+              })
+            else void moveItem(key as WorkItemKey, to)
+          }}
+          onOpen={demo ? undefined : (key) => setOpen(key as WorkItemKey)}
+        />
+      ) : (
+        ready &&
         (total === 0 ? (
           <p className="text-fg-muted">
             You have no saved items yet. Save a skill, agent or council from an
@@ -240,7 +316,8 @@ export function WorkCategories({
             onMove={(key, id) => void moveItem(key, id)}
             onManage={setManaging}
           />
-        ))}
+        ))
+      )}
 
       {openItem && ready && open && (
         <ItemDialog
