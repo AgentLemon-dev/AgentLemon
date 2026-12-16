@@ -1,5 +1,6 @@
 import { Link, useRoute } from '@/router/Router'
 import { AccountMenu } from './auth/AccountMenu'
+import { SettingsGear } from './nav/SettingsGear'
 import { UpdatesBell } from './nav/UpdatesBell'
 import { LemonMark } from './brand/LemonMark'
 import { Wordmark } from './brand/Wordmark'
@@ -37,6 +38,7 @@ export function TopNav() {
 
         <nav
           aria-label="Main"
+          data-r="control"
           className="hidden shrink-0 items-center md:flex lg:gap-1"
         >
           {SITE_LINKS.map(({ to, label, labelPrefix, routes }) => {
@@ -45,6 +47,7 @@ export function TopNav() {
               <Link
                 key={to}
                 to={to}
+                data-r="control"
                 aria-current={current ? 'page' : undefined}
                 aria-label={labelPrefix ? `${labelPrefix}${label}` : undefined}
                 className={cn(
@@ -70,6 +73,7 @@ export function TopNav() {
         {/* Never squeezed: the search narrows first. */}
         <div className="relative flex shrink-0 items-center">
           <UpdatesBell />
+          <SettingsGear />
           <AccountMenu />
         </div>
       </div>

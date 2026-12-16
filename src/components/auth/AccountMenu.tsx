@@ -82,6 +82,7 @@ function VisitorControl() {
       <button
         type="button"
         onClick={() => openSignIn()}
+        data-r="control"
         className={cn(primaryButtonClass, 'max-md:hidden')}
       >
         Sign in
@@ -278,6 +279,7 @@ function SignedInControl() {
         aria-controls={open ? panelId : undefined}
         aria-label={`Account: ${label}${needsEmailVerification ? ', email not verified' : ''}`}
         onClick={() => setOpen(true)}
+        data-avatar
         className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg max-md:grid max-md:place-items-center max-md:bg-surface max-md:text-fg max-md:hover:bg-surface-2"
       >
         {/* A phone shows the menu icon; the picture moves into the sidebar. */}
@@ -405,6 +407,7 @@ function Avatar({ name, url }: { name: string; url: string | null }) {
         alt=""
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
+        data-avatar
         className="size-10 rounded-full object-cover"
       />
     )
@@ -412,6 +415,7 @@ function Avatar({ name, url }: { name: string; url: string | null }) {
   return (
     <span
       aria-hidden="true"
+      data-avatar
       className="grid size-10 place-items-center rounded-full bg-accent text-base font-semibold uppercase text-accent-ink"
     >
       {name.trim().charAt(0) || '?'}

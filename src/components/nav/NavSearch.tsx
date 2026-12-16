@@ -89,6 +89,7 @@ export function NavSearch() {
             placeholder="Search"
             autoComplete="off"
             enterKeyHint="search"
+            data-r="control"
             className="h-10 w-full rounded-full border border-transparent bg-surface-2 pl-10 pr-4 text-sm text-fg placeholder:text-fg-muted focus:border-accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
           />
         </label>

@@ -1,0 +1,60 @@
+/*
+ * Profile touches (owner, 2026-12-16): handwriting on the whole profile, with
+ * the theme's own colors and surfaces. The pen look is kept light: a wavy
+ * underline under the name and circle profile pictures. Banners are a plain
+ * fill of the theme's main color.
+ */
+
+.pf-hand {
+  font-family: 'Patrick Hand', 'Kalam', 'Segoe Print', 'Comic Sans MS', cursive;
+}
+.pf-hand h1,
+.pf-hand dt,
+.pf-hand dd {
+  font-family: inherit !important;
+  letter-spacing: 0 !important;
+}
+
+.pf-avatar-ring {
+  border: 3px solid var(--lm-text);
+  box-shadow: 0 0 0 4px var(--lm-bg);
+}
+
+/* Skill, agent and council cards on a profile use the handwriting too. */
+.pf-cards,
+.pf-cards * {
+  font-family:
+    'Patrick Hand', 'Kalam', 'Segoe Print', 'Comic Sans MS', cursive !important;
+  letter-spacing: 0 !important;
+}
+.pf-cards svg,
+.pf-cards svg * {
+  font-family: inherit !important;
+}
+
+/* Moderate rounding on profile pages only (owner, 2026-12-16): the banner,
+   the counts card and the item cards. Not pills; the rest stays square. */
+html[data-theme] .pf-round-md,
+html[data-theme]
+  .pf-cards
+  :is(
+    article,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ) {
+  border-radius: 18px !important;
+}
+
+/* Rounded corners, but not pills (owner, 2026-12-16): controls get a small
+   round, cards a larger one. Mark an element data-r="control" or "card". */
+html[data-theme] [data-r='control'] {
+  border-radius: 12px !important;
+}
+html[data-theme] [data-r='card'] {
+  border-radius: 18px !important;
+}
+/* Buttons in the profile header follow suit. */
+html[data-theme] .pf-hand :is(a, button):not([data-avatar]) {
+  border-radius: 12px !important;
+}

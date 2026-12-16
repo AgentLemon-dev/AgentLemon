@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './theme/tokens.css';
 @import './theme/themes.css';
+@import './theme/profile.css';
 
 /* Class-based dark mode, toggled on <html> by ThemeProvider. */
 @custom-variant dark (&:where(.dark, .dark *));

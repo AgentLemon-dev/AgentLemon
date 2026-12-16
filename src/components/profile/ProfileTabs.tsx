@@ -35,7 +35,8 @@ export function ProfileTabs<T extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className="flex gap-5 overflow-x-auto border-b border-line px-2 sm:gap-10 sm:px-6"
+      data-r="card"
+      className="pf-hand flex gap-1.5 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5"
     >
       {tabs.map((tab) => {
         const active = tab.id === value
@@ -49,16 +50,17 @@ export function ProfileTabs<T extends string>({
             aria-controls="profile-panel"
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(tab.id)}
+            data-r="control"
             className={cn(
-              '-mb-px inline-flex min-h-12 items-center gap-2 whitespace-nowrap border-b-[3px] px-1 text-[15px] font-semibold transition-colors sm:text-base focus-visible:outline-2 focus-visible:outline-accent-fg',
+              'inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 text-xl transition-colors focus-visible:outline-2 focus-visible:outline-accent-fg sm:flex-none sm:px-6',
               active
-                ? 'border-accent-fg text-fg'
-                : 'border-transparent text-fg-muted hover:text-fg',
+                ? 'bg-accent text-accent-ink'
+                : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
             )}
           >
             {tab.label}
             {tab.count && tab.count.value !== null && (
-              <span className="text-sm font-normal text-fg-muted">
+              <span className="text-sm font-normal opacity-70">
                 {tab.count.value}
                 {tab.count.more ? '+' : ''}
               </span>
