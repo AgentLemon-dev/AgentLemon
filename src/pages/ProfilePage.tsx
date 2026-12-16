@@ -272,7 +272,7 @@ export default function ProfilePage() {
             id="profile-panel"
             role="tabpanel"
             aria-labelledby={`profile-tab-${tab}`}
-            className="mt-6"
+            className="pf-cards mt-6"
           >
             {tab === 'agents' && (
               <>

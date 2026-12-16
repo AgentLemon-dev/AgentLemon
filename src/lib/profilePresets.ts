@@ -11,9 +11,10 @@ export interface BannerPreset {
   background: string
 }
 
-export const DEFAULT_BANNER = 'violet'
+export const DEFAULT_BANNER = 'theme'
 
 export const BANNER_PRESETS: readonly BannerPreset[] = [
+  { id: 'theme', label: 'Theme color', background: 'var(--lm-accent)' },
   { id: 'violet', label: 'Violet', background: '#573be6' },
   { id: 'lemon', label: 'Lemon', background: '#fad628' },
   {

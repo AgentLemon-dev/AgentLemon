@@ -1,8 +1,40 @@
 import { Link2, Lock, Plus } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link } from '@/router/Router'
 import { linkLabel, safeLink, type ProfileDetails } from '@/lib/profileDetails'
 import { ProfileAvatar, ProfileBanner } from './ProfileVisuals'
+
+const HAND_FONT =
+  'https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap'
+
+/** The handwriting font is only needed on profiles, so only they load it. */
+function useHandFont() {
+  useEffect(() => {
+    for (const link of document.head.querySelectorAll('link[rel="stylesheet"]'))
+      if (link.getAttribute('href') === HAND_FONT) return
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = HAND_FONT
+    document.head.appendChild(link)
+  }, [])
+}
+
+/** A hand-drawn underline in the theme's accent color. */
+function Squiggle() {
+  return (
+    <svg
+      viewBox="0 0 220 14"
+      aria-hidden="true"
+      className="mt-1 h-3.5 w-40 text-accent-fg sm:w-56"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3.5"
+      strokeLinecap="round"
+    >
+      <path d="M4 8c14-8 24 6 40-1s24-6 40 0 26 5 42-2 28-4 44 1 26 3 42-2" />
+    </svg>
+  )
+}
 
 export interface HeroCount {
   label: string
@@ -44,14 +76,15 @@ export function ProfileHero({
   beforeActions?: ReactNode
   note?: ReactNode
 }) {
+  useHandFont()
   const links = (details?.links ?? [])
     .map((link) => safeLink(link))
     .filter((link): link is URL => link !== null)
   return (
-    <header>
+    <div className="pf-hand">
       <ProfileBanner
         id={details?.banner}
-        className="h-32 rounded-3xl sm:h-48"
+        className="pf-round-md h-28 border border-line sm:h-44"
       />
       <div className="px-2 sm:px-6">
         <div className="-mt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:-mt-16">
@@ -83,10 +116,11 @@ export function ProfileHero({
         <div className="mt-4 min-w-0">
           <h1
             tabIndex={-1}
-            className="break-words text-3xl font-semibold tracking-[-0.02em] text-fg outline-none sm:text-4xl"
+            className="break-words text-4xl font-normal text-fg outline-none sm:text-5xl"
           >
             {name}
           </h1>
+          <Squiggle />
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
             {handle && <span className="font-mono">@{handle}</span>}
             {isPrivate && (
@@ -99,12 +133,12 @@ export function ProfileHero({
         </div>
 
         {details?.bio && (
-          <p className="mt-4 max-w-2xl whitespace-pre-line break-words text-base leading-relaxed text-fg">
+          <p className="mt-4 max-w-2xl whitespace-pre-line break-words text-xl leading-snug text-fg">
             {details.bio}
           </p>
         )}
         {links.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-base">
             {links.map((url) => (
               <li key={url.href} className="min-w-0">
                 <a
@@ -122,7 +156,7 @@ export function ProfileHero({
         )}
 
         {followCounts.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-fg-muted">
+          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-lg text-fg-muted">
             {followCounts.map((count) => {
               const body = (
                 <>
@@ -166,12 +200,12 @@ export function ProfileHero({
 
         <dl
           aria-label="Items shared on this profile"
-          className="mt-5 grid grid-cols-3 gap-4 rounded-3xl bg-surface p-5 sm:max-w-xl sm:p-6"
+          className="mt-5 grid grid-cols-3 gap-4 pf-round-md rounded-3xl bg-surface p-5 sm:max-w-xl sm:p-6"
         >
           {itemCounts.map((count) => (
             <div key={count.label} className="flex min-w-0 flex-col-reverse">
-              <dt className="text-sm text-fg-muted">{count.label}</dt>
-              <dd className="text-2xl font-semibold tracking-[-0.02em] text-fg sm:text-3xl">
+              <dt className="text-base text-fg-muted">{count.label}</dt>
+              <dd className="text-3xl font-normal text-fg sm:text-4xl">
                 {count.value === null
                   ? '–'
                   : `${count.value}${count.more ? '+' : ''}`}
@@ -181,6 +215,6 @@ export function ProfileHero({
         </dl>
         {note && <p className="mt-2 max-w-xl text-xs text-fg-muted">{note}</p>}
       </div>
-    </header>
+    </div>
   )
 }
