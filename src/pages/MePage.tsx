@@ -79,7 +79,7 @@ export default function MePage() {
     { value: 'councils', label: 'Councils', count: counts.councils },
     {
       value: 'saved',
-      label: 'Saved',
+      label: 'Bookmarks',
       count: {
         count: savedCount ?? 0,
         hasMore: false,
@@ -133,7 +133,10 @@ export default function MePage() {
             My items
           </h2>
           <p className="mt-2 max-w-2xl text-fg-muted">
-            Manage your agents, skills, and councils in one place.{' '}
+            Your copies of agents, skills, and councils live here.{' '}
+            <strong className="font-medium text-fg">Bookmarks</strong> are links
+            to other people’s public items, and they update when the author
+            does.{' '}
             <Link
               to="/stacks"
               className="font-medium text-accent-fg underline-offset-4 hover:underline"
@@ -233,11 +236,13 @@ export default function MePage() {
               className="space-y-3"
             >
               <h2 id="me-saved" className="text-2xl font-semibold text-fg">
-                Saved
+                Bookmarks
               </h2>
               <p className="text-fg-muted">
-                Public items you bookmarked. This is the Saved tab on your
-                profile, and the setting below decides who sees it.
+                Links to other people’s public items. A bookmark follows the
+                author’s updates. To keep your own copy, press Save on the item
+                instead. The setting below decides who sees this tab on your
+                profile.
               </p>
               <MySaved onCount={setSavedCount} />
             </section>

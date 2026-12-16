@@ -15,6 +15,7 @@ import { ItemSaveActions } from '@/components/detail/ItemSaveActions'
 import { skillInstallText } from '@/lib/installText'
 import { formatBytes, skillBytes } from '@/lib/skillRepository'
 import { SKILL_INSTRUCTIONS_PATH } from '@/lib/skillSchema'
+import { skillTitle } from '@/lib/itemTitle'
 import { publicOriginLabel } from '@/lib/portability'
 import type {
   SkillFile,
@@ -88,6 +89,16 @@ export function SkillDetail({
     .filter((f) => f.path !== SKILL_INSTRUCTIONS_PATH)
     .sort(comparePaths)
   const opened = openPath ? files?.find((f) => f.path === openPath) : null
+  const install = (
+    <InstallDialog
+      kind="Skill"
+      name={skillTitle(skill)}
+      directText={files && skillInstallText({ ...skill, files })}
+      connectedText={connectable ? loadPrompt(skill) : undefined}
+      restricted={!connectable}
+      limitation="Text and reference files are included. Scripts and external tools require a compatible AI workspace and your approval."
+    />
+  )
 
   return (
     <div className="space-y-6 text-sm">
@@ -187,25 +198,17 @@ export function SkillDetail({
         )}
       </div>
 
-      {isPublic && uid !== skill.author.uid && (
+      {isPublic && uid !== skill.author.uid ? (
         <ItemSaveActions
           kind="skill"
           id={skill.id}
           load={async () => ({ ...skill, files: files ?? [] })}
           ready={!!files}
+          install={install}
         />
+      ) : (
+        <section className="space-y-3">{install}</section>
       )}
-
-      <section className="space-y-3">
-        <InstallDialog
-          kind="Skill"
-          name={skill.name}
-          directText={files && skillInstallText({ ...skill, files })}
-          connectedText={connectable ? loadPrompt(skill) : undefined}
-          restricted={!connectable}
-          limitation="Text and reference files are included. Scripts and external tools require a compatible AI workspace and your approval."
-        />
-      </section>
 
       <details className="space-y-3">
         <summary className="cursor-pointer text-lg font-semibold">

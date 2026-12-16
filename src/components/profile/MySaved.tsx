@@ -28,7 +28,7 @@ export function MySaved({
     import('@/services/profileSaves')
       .then((api) => api.getProfileSaves(uid))
       .then((value) => live && setSaves(value))
-      .catch(() => live && setError('Could not load your Saved tab.'))
+      .catch(() => live && setError('Could not load your Bookmarks tab.'))
     return () => {
       live = false
     }
@@ -79,7 +79,7 @@ export function MySaved({
           emptyText="Nothing saved yet. Press Bookmark on any public agent, skill or council to add it here."
         />
       ) : (
-        !error && <p role="status">Loading your Saved tab…</p>
+        !error && <p role="status">Loading your Bookmarks tab…</p>
       )}
     </div>
   )

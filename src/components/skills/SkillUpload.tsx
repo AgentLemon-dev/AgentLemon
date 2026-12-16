@@ -46,6 +46,7 @@ import {
   type Identity,
 } from '@/lib/studioManifest'
 import { getProfile, type UserProfile } from '@/services/profiles'
+import { UsernamePrompt } from './UsernamePrompt'
 import * as skillsApi from '@/services/skills'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
 import { entriesFromDrop, entriesFromFileList } from './filePickers'
@@ -118,6 +119,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     undefined,
   )
   const [profileError, setProfileError] = useState('')
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [takenIds, setTakenIds] = useState<Set<string> | null>(null)
   const [reading, setReading] = useState(false)
   const uploadRequest = useRef(0)
@@ -468,6 +470,11 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   const blockCount = check.findings.filter((f) => f.severity === 'block').length
   const warnCount = check.findings.length - blockCount
   const sharing = draft.visibility !== 'private'
+  // An empty form shows no file errors until the person types or presses Save.
+  const typed =
+    showAll ||
+    [name, description, instructions, draft.text].some((v) => v.trim() !== '')
+  const [idOpen, setIdOpen] = [advancedOpen, setAdvancedOpen]
 
   return (
     <div className="mt-4 space-y-6 text-sm">
@@ -477,6 +484,19 @@ export function SkillUpload({ editId }: { editId: string | null }) {
         version={draft.version}
         onUseVersion={(version) => update({ version })}
       />
+
+      {profile === null && user && (
+        <UsernamePrompt
+          email={user.email}
+          displayName={user.displayName}
+          avatarUrl={user.avatarUrl}
+          loadError={profileError}
+          onDone={(p) => {
+            setProfileError('')
+            setProfile(p)
+          }}
+        />
+      )}
 
       {guided && (
         <Section id={`${ids}-about`} title="1. Tell Us About Your Skill">
@@ -490,6 +510,31 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             hint="For example, Invoice Checker."
             problems={shownProblems('name').map((p) => p.message)}
           />
+          {!editing && (
+            <p className="-mt-2 break-all text-xs text-fg-muted">
+              Web address:{' '}
+              <code className="font-mono text-fg">
+                agentlemon.web.app/skills/
+                <strong>
+                  {effectiveId(draft) ||
+                    slugify(name).slice(0, 64) ||
+                    'your-skill'}
+                </strong>
+              </code>{' '}
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-fg sm:min-h-0"
+                onClick={() => {
+                  setIdOpen(true)
+                  requestAnimationFrame(() =>
+                    document.getElementById(`${ids}-id`)?.focus(),
+                  )
+                }}
+              >
+                Change
+              </button>
+            </p>
+          )}
           <TextField
             id={`${ids}-description`}
             label="Description"
@@ -622,7 +667,9 @@ export function SkillUpload({ editId }: { editId: string | null }) {
                 Edit the original instructions file
               </button>
             </details>
-            <FileNotesView check={check} path={SKILL_INSTRUCTIONS_PATH} />
+            {typed && (
+              <FileNotesView check={check} path={SKILL_INSTRUCTIONS_PATH} />
+            )}
           </div>
         ) : (
           <div>
@@ -649,7 +696,9 @@ export function SkillUpload({ editId }: { editId: string | null }) {
               the skill does and when to use it. Write the instructions below
               them.
             </p>
-            <FileNotesView check={check} path={SKILL_INSTRUCTIONS_PATH} />
+            {typed && (
+              <FileNotesView check={check} path={SKILL_INSTRUCTIONS_PATH} />
+            )}
           </div>
         )}
 
@@ -658,60 +707,47 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           files={files.length}
           idBase={`${ids}-meter`}
         />
-        <ProblemLines problems={shownProblems('files').map((p) => p.message)} />
+        {typed && (
+          <ProblemLines
+            problems={shownProblems('files').map((p) => p.message)}
+          />
+        )}
       </Section>
 
-      <Section id={`${ids}-details`} title="Skill Information">
-        <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[7rem_1fr]">
-          <dt className="font-medium text-fg">Name</dt>
-          <dd className="min-w-0">
-            {front ? (
-              <code className="break-all font-mono">{front.name}</code>
-            ) : (
-              <span className="text-fg-muted">
-                Read from your skill instructions once added.
-              </span>
-            )}
-            <ProblemLines
-              problems={shownProblems('name').map((p) => p.message)}
-            />
-          </dd>
-          <dt className="font-medium text-fg">Description</dt>
-          <dd className="min-w-0 whitespace-pre-wrap break-words">
-            {front?.description ?? (
-              <span className="text-fg-muted">
-                Read from your skill instructions once added.
-              </span>
-            )}
-            <ProblemLines
-              problems={shownProblems('description').map((p) => p.message)}
-            />
-            <OtherFindings check={check} field="description" />
-          </dd>
-        </dl>
+      <Section
+        id={`${ids}-details`}
+        title={guided ? 'Tags and Advanced Options' : 'Skill Information'}
+      >
+        {!guided && (
+          <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[7rem_1fr]">
+            <dt className="font-medium text-fg">Name</dt>
+            <dd className="min-w-0">
+              {front ? (
+                <code className="break-all font-mono">{front.name}</code>
+              ) : (
+                <span className="text-fg-muted">
+                  Read from your skill instructions once added.
+                </span>
+              )}
+              <ProblemLines
+                problems={shownProblems('name').map((p) => p.message)}
+              />
+            </dd>
+            <dt className="font-medium text-fg">Description</dt>
+            <dd className="min-w-0 whitespace-pre-wrap break-words">
+              {front?.description ?? (
+                <span className="text-fg-muted">
+                  Read from your skill instructions once added.
+                </span>
+              )}
+              <ProblemLines
+                problems={shownProblems('description').map((p) => p.message)}
+              />
+              <OtherFindings check={check} field="description" />
+            </dd>
+          </dl>
+        )}
         <OtherFindings check={check} field="name" />
-
-        <TextField
-          id={`${ids}-id`}
-          label="Unique Name"
-          value={editing ? draft.id : effectiveId(draft)}
-          disabled={editing}
-          onChange={(id) => update({ id, idTouched: true })}
-          hint={
-            editing
-              ? 'The id cannot change after the first save.'
-              : 'Part of the skill’s address. It starts as the name in your skill instructions.'
-          }
-          problems={shownProblems('id').map((p) => p.message)}
-        />
-        <TextField
-          id={`${ids}-version`}
-          label="Version"
-          value={draft.version}
-          onChange={(version) => update({ version })}
-          hint="Like 1.0.0. Raise it when you change a skill people already use."
-          problems={shownProblems('version').map((p) => p.message)}
-        />
         <TextField
           id={`${ids}-tags`}
           label="Category and tags"
@@ -722,6 +758,42 @@ export function SkillUpload({ editId }: { editId: string | null }) {
         >
           <OtherFindings check={check} field="tags" />
         </TextField>
+        <details
+          open={
+            idOpen ||
+            (showAll &&
+              shownProblems('id').length + shownProblems('version').length > 0)
+          }
+          onToggle={(e) => setIdOpen(e.currentTarget.open)}
+          className="space-y-4"
+        >
+          <summary className="min-h-11 cursor-pointer py-2 font-medium text-fg sm:min-h-0">
+            Advanced: web address and version
+          </summary>
+          <div className="mt-3 space-y-4">
+            <TextField
+              id={`${ids}-id`}
+              label="Unique Name"
+              value={editing ? draft.id : effectiveId(draft)}
+              disabled={editing}
+              onChange={(id) => update({ id, idTouched: true })}
+              hint={
+                editing
+                  ? 'The id cannot change after the first save.'
+                  : 'Part of the skill’s address. It starts as the name in your skill instructions.'
+              }
+              problems={shownProblems('id').map((p) => p.message)}
+            />
+            <TextField
+              id={`${ids}-version`}
+              label="Version"
+              value={draft.version}
+              onChange={(version) => update({ version })}
+              hint="Like 1.0.0. Raise it when you change a skill people already use."
+              problems={shownProblems('version').map((p) => p.message)}
+            />
+          </div>
+        </details>
       </Section>
 
       <Section id={`${ids}-who`} title="3. Who Can Access This">
@@ -823,16 +895,9 @@ export function SkillUpload({ editId }: { editId: string | null }) {
         <SelfContainedNotice warnings={selfContained} />
         {needsEmailVerification && <VerifyEmailNotice />}
         {profile === null && (
-          <Notice tone="warn" title="Choose your username first">
-            <p>
-              {profileError ||
-                'Skills are published under your username, and you have not picked one yet.'}{' '}
-              <Link to="/settings" className={textLink}>
-                Choose your username in Settings
-              </Link>
-              .
-            </p>
-          </Notice>
+          <p className="text-xs text-fg-muted">
+            Pick a username at the top of this page to save.
+          </p>
         )}
         {showAll && check.problemCount > 0 && (
           <Notice

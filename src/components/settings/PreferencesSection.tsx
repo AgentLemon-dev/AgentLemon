@@ -236,37 +236,6 @@ export function PreferencesSection() {
 
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-fg">
-          What do you want AgentLemon for?
-        </legend>
-        <div className="flex flex-wrap gap-2">
-          {GOALS_OPTIONS.map((opt) => (
-            <OptionBtn
-              key={opt}
-              value={opt}
-              selected={goals.has(opt)}
-              onClick={() => toggle(goals, setGoals, opt)}
-            />
-          ))}
-          <OptionBtn
-            value="Other"
-            selected={goals.has('Other')}
-            onClick={() => toggle(goals, setGoals, 'Other')}
-          />
-        </div>
-        {goals.has('Other') && (
-          <input
-            type="text"
-            maxLength={60}
-            placeholder="What else?"
-            value={goalsOther}
-            onChange={(e) => setGoalsOther(e.target.value)}
-            className="mt-2 w-full max-w-md rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-sm text-fg focus:border-accent-fg focus:outline-none focus:ring-1 focus:ring-accent-fg"
-          />
-        )}
-      </fieldset>
-
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium text-fg">
           Which AI apps do you use?
         </legend>
         <div className="flex flex-wrap gap-2">

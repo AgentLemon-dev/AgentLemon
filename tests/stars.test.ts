@@ -30,7 +30,7 @@ async function renderWithProviders(node: () => ReactNode) {
   )
 }
 
-test('the detail view has vote buttons with the count, a help line, and an author link', async () => {
+test('the detail view has vote buttons with the count and an author link, and no refresh note', async () => {
   const { AgentDetailModal } =
     await import('../src/components/detail/AgentDetailModal')
   const agent = SEED_AGENTS[0]
@@ -43,7 +43,8 @@ test('the detail view has vote buttons with the count, a help line, and an autho
   assert.doesNotMatch(button[0], /rounded-full|bg-amber/)
   // Signed out: no pressed state, because nothing is known yet.
   assert.doesNotMatch(button[0], /aria-pressed/)
-  assert.match(markup, /refresh about hourly/)
+  // Owner decision 2026-12-16: the vote refresh note is gone.
+  assert.doesNotMatch(markup, /refresh about hourly/)
   assert.match(markup, new RegExp(`href="/u/${agent.author.handle}"`))
 })
 

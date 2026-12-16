@@ -1,7 +1,8 @@
 import { Eye, Star, Wrench } from 'lucide-react'
 import { formatCount, formatRelativeTime } from '@/lib/format'
 import type { AgentManifest } from '@/types/agent'
-import { AuthorLink, FrameworkBadge } from './ui'
+import { AuthorLink } from './ui'
+import { ownerScopedId } from '@/lib/itemTitle'
 import { VerificationBadge } from '@/components/verification/VerificationBadge'
 
 interface AgentCardProps {
@@ -14,8 +15,7 @@ export function AgentCard({ agent, onOpen }: AgentCardProps) {
 
   return (
     <article className="card-lift group relative flex h-full flex-col rounded-3xl bg-surface p-6">
-      <div className="flex items-start justify-between gap-3">
-        <FrameworkBadge framework={agent.framework} />
+      <div className="flex items-start justify-end gap-3">
         <span className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums text-accent-fg">
           <Star className="size-3.5 fill-current" />
           {formatCount(agent.stats.stars)}
@@ -34,6 +34,9 @@ export function AgentCard({ agent, onOpen }: AgentCardProps) {
         </button>
         <span className="ml-2 font-mono text-xs font-normal text-fg-muted">v{agent.version}</span>
       </h3>
+      <p className="mt-0.5 break-all font-mono text-xs text-fg-muted">
+        {ownerScopedId(agent.author.handle, agent.id)}
+      </p>
 
       <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-fg-muted">
         {agent.description}
@@ -57,10 +60,12 @@ export function AgentCard({ agent, onOpen }: AgentCardProps) {
             <Wrench className="size-3.5" />
             {toolCount} {toolCount === 1 ? 'tool' : 'tools'}
           </span>
-          <span className="inline-flex items-center gap-1" title="Views">
-            <Eye className="size-3.5" />
-            {formatCount(agent.stats.views)}
-          </span>
+          {agent.stats.views > 0 && (
+            <span className="inline-flex items-center gap-1" title="Views">
+              <Eye className="size-3.5" />
+              {formatCount(agent.stats.views)}
+            </span>
+          )}
         </div>
       </footer>
       <div className="mt-2 flex items-center justify-between gap-2">

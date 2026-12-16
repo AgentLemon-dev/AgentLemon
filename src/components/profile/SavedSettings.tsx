@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { VISIBILITY_LABELS, type SavedVisibility } from '@/lib/profileSaves'
 
 const hints: Record<SavedVisibility, string> = {
-  public: 'Anyone signed in can see your Saved tab.',
+  public: 'Anyone signed in can see your Bookmarks tab.',
   friends: 'Only your accepted friends can see it.',
   private: 'Only you can see it.',
 }
@@ -21,7 +21,7 @@ export function SavedSettings({
   return (
     <div className="rounded-3xl bg-surface p-5">
       <p id={`${name}-label`} className="font-semibold text-fg">
-        Who can see your Saved tab
+        Who can see your Bookmarks tab
       </p>
       <div
         role="radiogroup"

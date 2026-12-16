@@ -19,7 +19,10 @@ html[data-theme] *::after {
 /* Profile pictures stay circles (owner, 2026-12-16): the one exception to
    the square rule. Add data-avatar to the picture and, if it has one, its frame. */
 html[data-theme] [data-avatar],
-html[data-theme] [data-avatar] > * {
+html[data-theme] [data-avatar] > *,
+/* On/off switches stay pill shaped so they read as switches (owner, 2026-12-16). */
+html[data-theme] [role='switch'],
+html[data-theme] [role='switch'] > * {
   border-radius: 9999px !important;
 }
 html[data-theme] .card-lift:hover,
