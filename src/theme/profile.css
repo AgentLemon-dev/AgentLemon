@@ -31,3 +31,17 @@
 .pf-cards svg * {
   font-family: inherit !important;
 }
+
+/* Moderate rounding on profile pages only (owner, 2026-12-16): the banner,
+   the counts card and the item cards. Not pills; the rest stays square. */
+html[data-theme] .pf-round-md,
+html[data-theme]
+  .pf-cards
+  :is(
+    article,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ) {
+  border-radius: 18px !important;
+}

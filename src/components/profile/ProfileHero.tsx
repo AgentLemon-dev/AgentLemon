@@ -79,7 +79,7 @@ export function ProfileHero({
     <div className="pf-hand">
       <ProfileBanner
         id={details?.banner}
-        className="h-28 border border-line sm:h-44"
+        className="pf-round-md h-28 border border-line sm:h-44"
       />
       <div className="px-2 sm:px-6">
         <div className="-mt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:-mt-16">
@@ -166,7 +166,7 @@ export function ProfileHero({
 
         <dl
           aria-label="Items shared on this profile"
-          className="mt-5 grid grid-cols-3 gap-4 rounded-3xl bg-surface p-5 sm:max-w-xl sm:p-6"
+          className="mt-5 grid grid-cols-3 gap-4 pf-round-md rounded-3xl bg-surface p-5 sm:max-w-xl sm:p-6"
         >
           {itemCounts.map((count) => (
             <div key={count.label} className="flex min-w-0 flex-col-reverse">
