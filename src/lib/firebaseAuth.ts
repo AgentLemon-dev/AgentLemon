@@ -31,6 +31,7 @@ function userView(user: User): AuthUser {
     email: user.email ?? '',
     avatarUrl: user.photoURL,
     emailVerified: user.emailVerified,
+    signedInAt: user.metadata.lastSignInTime,
   }
 }
 const auth = () => getAuthInstance()
