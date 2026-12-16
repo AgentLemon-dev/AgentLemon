@@ -23,6 +23,8 @@ test('site styles use semantic theme colors', () => {
     if (!/\.(tsx|css)$/.test(path) || path.startsWith('theme/')) continue
     // The helix canvas draws the original fixed-color illustration.
     if (path === 'components/home/HelixScene.tsx') continue
+    // The theme tiles are small fixed illustrations of each theme.
+    if (path === 'components/appearance/ThemePicker.tsx') continue
 
     let content = readFileSync(join(source, entry), 'utf8')
     // Only the four official SVG fills inside GoogleMark are exempt.

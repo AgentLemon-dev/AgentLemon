@@ -1,0 +1,372 @@
+/*
+ * Per-theme look beyond the color tokens: fonts, the square rule, glass, glow,
+ * paper and hard shadows. The colors themselves live in `themes.ts` and are
+ * set on <html> by ThemeProvider and by the pre-paint script in index.html.
+ *
+ * Owner decision 2026-12-16: boxy and sharp everywhere, buttons included. The
+ * square rule is one selector on purpose; the Tailwind rounded-* classes in the
+ * components are left alone, so any new component is square under every theme.
+ * Dots, avatars and switches become squares with it. Round shapes that mean
+ * something (the helix canvas, spinners) are drawn, not styled, and keep their
+ * look.
+ */
+
+html[data-theme] *,
+html[data-theme] *::before,
+html[data-theme] *::after {
+  border-radius: 0 !important;
+}
+html[data-theme] .card-lift:hover,
+html[data-theme] .home-card:hover {
+  transform: none;
+}
+
+/* ---------- t1 ---------- */
+html[data-theme='t1'] {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='t1'] h1,
+html[data-theme='t1'] h2,
+html[data-theme='t1'] h3 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+html[data-theme='t1']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  border: 1px solid #d1d1d1 !important;
+  background: #fff !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12) !important;
+}
+html[data-theme='t1'] header,
+html[data-theme='t1'] nav {
+  background: #fff !important;
+  border-bottom: 1px solid #d1d1d1 !important;
+}
+html[data-theme='t1'] .card-lift:hover {
+  border-color: #0f6cbd !important;
+}
+
+/* ---------- t2 ---------- */
+html[data-theme='t2'] {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+}
+html[data-theme='t2'] body {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/><feColorMatrix values='0 0 0 0 .2 0 0 0 0 .2 0 0 0 0 .2 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+html[data-theme='t2'] h1,
+html[data-theme='t2'] h2,
+html[data-theme='t2'] h3 {
+  font-family: 'Lora', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+html[data-theme='t2']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  border: 1px solid #1a1a1a !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme='t2'] :is(a, button)[class*='bg-accent'] {
+  border: 1px solid #1a1a1a;
+}
+html[data-theme='t2'] header,
+html[data-theme='t2'] nav {
+  background: #fdfbf7 !important;
+  border-bottom: 1px solid #1a1a1a !important;
+}
+html[data-theme='t2'] * {
+  transition: none !important;
+}
+html[data-theme='t2'] .card-lift:hover,
+html[data-theme='t2'] .home-card:hover {
+  background: #f0ede6 !important;
+}
+
+/* ---------- t3 ---------- */
+html[data-theme='t3'] {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='t3'] h1,
+html[data-theme='t3'] h2,
+html[data-theme='t3'] h3 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+html[data-theme='t3']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  border: 1px solid #4b4b4b !important;
+  background: #2c2c2c !important;
+  box-shadow: none !important;
+}
+html[data-theme='t3'] header,
+html[data-theme='t3'] nav {
+  background: #262626 !important;
+  border-bottom: 1px solid #4b4b4b !important;
+}
+html[data-theme='t3'] .card-lift:hover {
+  border-color: #2272d6 !important;
+}
+
+/* ---------- t4 ---------- */
+html[data-theme='t4'] {
+  --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='t4'] h1,
+html[data-theme='t4'] h2,
+html[data-theme='t4'] h3 {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+html[data-theme='t4']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  border: 2px solid #7c5cff !important;
+  background: #f6f3ff !important;
+  box-shadow: 6px 6px 0 #cbc2ea !important;
+}
+html[data-theme='t4'] :is(a, button)[class*='bg-accent'] {
+  border: 2px solid #3b25a8;
+  box-shadow: 4px 4px 0 #3b25a8;
+}
+html[data-theme='t4'] header,
+html[data-theme='t4'] nav {
+  background: #ece7fa !important;
+  border-bottom: 2px solid #7c5cff !important;
+}
+html[data-theme='t4'] .card-lift:hover {
+  box-shadow: 8px 8px 0 #b7a9ee !important;
+}
+
+/* ---------- t5 ---------- */
+html[data-theme='t5'] {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='t5'] body {
+  background:
+    radial-gradient(
+      900px 420px at 50% -80px,
+      rgb(139 140 255 / 0.22),
+      transparent 70%
+    ),
+    linear-gradient(rgb(139 140 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(139 140 255 / 0.05) 1px, transparent 1px),
+    #08090c !important;
+  background-size:
+    auto,
+    40px 40px,
+    40px 40px;
+}
+html[data-theme='t5'] h1,
+html[data-theme='t5'] h2,
+html[data-theme='t5'] h3 {
+  font-family: 'Space Mono', ui-monospace, monospace;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+html[data-theme='t5'] h1 {
+  text-shadow: 0 0 22px rgb(139 140 255 / 0.5);
+}
+html[data-theme='t5']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  border: 1px solid rgb(139 140 255 / 0.5) !important;
+  background: rgb(139 140 255 / 0.05) !important;
+  box-shadow:
+    0 0 0 1px rgb(139 140 255 / 0.08),
+    0 0 20px rgb(139 140 255 / 0.18),
+    inset 0 0 18px rgb(139 140 255 / 0.06) !important;
+}
+html[data-theme='t5'] :is(a, button)[class*='bg-accent'] {
+  box-shadow: 0 0 16px rgb(139 140 255 / 0.6);
+}
+html[data-theme='t5'] header,
+html[data-theme='t5'] nav {
+  background: rgb(8 9 12 / 0.9) !important;
+  border-bottom: 1px solid rgb(139 140 255 / 0.5) !important;
+  box-shadow: 0 6px 24px -10px rgb(139 140 255 / 0.4);
+}
+html[data-theme='t5'] .card-lift:hover,
+html[data-theme='t5'] .home-card:hover {
+  background: rgb(139 140 255 / 0.12) !important;
+  box-shadow: 0 0 28px rgb(139 140 255 / 0.4) !important;
+}
+html[data-theme='t5'] .eyebrow {
+  text-shadow: 0 0 8px rgb(139 140 255 / 0.7);
+}
+
+/* ---------- t6 ---------- */
+html[data-theme='t6'] {
+  --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='t6'] h1,
+html[data-theme='t6'] h2,
+html[data-theme='t6'] h3 {
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+html[data-theme='t6']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  border: 1px solid #0a0a0a !important;
+  box-shadow: none !important;
+  background: #fff !important;
+}
+html[data-theme='t6'] header,
+html[data-theme='t6'] nav {
+  background: #fff !important;
+  border-bottom: 1px solid #0a0a0a !important;
+}
+html[data-theme='t6'] .card-lift:hover,
+html[data-theme='t6'] .home-card:hover {
+  background: #fad628 !important;
+}
+
+/* ---------- t7a ---------- */
+html[data-theme='t7a'] {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='t7a'] body {
+  background:
+    radial-gradient(
+      700px 520px at 12% 12%,
+      rgb(250 214 40 / 0.42),
+      transparent 70%
+    ),
+    radial-gradient(
+      800px 600px at 88% 72%,
+      rgb(255 236 150 / 0.5),
+      transparent 70%
+    ),
+    radial-gradient(
+      520px 420px at 78% 2%,
+      rgb(140 120 255 / 0.18),
+      transparent 70%
+    ),
+    #fbfaf4 !important;
+  background-attachment: fixed;
+}
+html[data-theme='t7a'] h1,
+html[data-theme='t7a'] h2,
+html[data-theme='t7a'] h3 {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+html[data-theme='t7a']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  background: rgb(255 255 255 / 0.6) !important;
+  backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.95) !important;
+  box-shadow:
+    0 0 0 1px rgb(214 176 0 / 0.35),
+    0 10px 30px rgb(160 130 0 / 0.12),
+    inset 0 1px 0 #fff !important;
+}
+html[data-theme='t7a'] :is(a, button)[class*='bg-accent'] {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    0 0 0 1px rgb(160 130 0 / 0.5);
+}
+html[data-theme='t7a'] header,
+html[data-theme='t7a'] nav {
+  background: rgb(255 255 255 / 0.55) !important;
+  backdrop-filter: blur(30px) saturate(180%);
+  border-bottom: 1px solid rgb(214 176 0 / 0.4) !important;
+}
+
+/* ---------- t7b ---------- */
+html[data-theme='t7b'] {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='t7b'] body {
+  background:
+    radial-gradient(
+      700px 520px at 15% 15%,
+      rgb(111 82 255 / 0.38),
+      transparent 70%
+    ),
+    radial-gradient(
+      800px 600px at 85% 75%,
+      rgb(70 60 200 / 0.3),
+      transparent 70%
+    ),
+    radial-gradient(
+      500px 400px at 75% 0%,
+      rgb(250 214 40 / 0.1),
+      transparent 70%
+    ),
+    #120f1e !important;
+  background-attachment: fixed;
+}
+html[data-theme='t7b'] h1,
+html[data-theme='t7b'] h2,
+html[data-theme='t7b'] h3 {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+html[data-theme='t7b']
+  :is(
+    article,
+    .glass,
+    .glass-strong,
+    [class*='rounded-3xl'],
+    [class*='rounded-2xl'],
+    [class*='rounded-xl']
+  ):not([class*='after:']):not(button):not(a) {
+  background: rgb(200 190 255 / 0.08) !important;
+  backdrop-filter: blur(36px) saturate(170%);
+  border: 1px solid rgb(150 130 255 / 0.4) !important;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.3) !important;
+}
+html[data-theme='t7b'] header,
+html[data-theme='t7b'] nav {
+  background: rgb(200 190 255 / 0.07) !important;
+  backdrop-filter: blur(36px) saturate(170%);
+  border-bottom: 1px solid rgb(150 130 255 / 0.4) !important;
+}

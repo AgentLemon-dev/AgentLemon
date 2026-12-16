@@ -7,12 +7,12 @@ import { cn } from '../ui'
 
 const KIND_LABEL = { agent: 'Agent', skill: 'Skill', council: 'Council' }
 
-/** A lemon dot with a rim, so it still shows on cream. */
+/** The skill dot (the theme's skill color) with a rim, so it shows on light pages. */
 function SkillDot({ size }: { size: string }) {
   return (
     <span
       className={cn(
-        'box-border shrink-0 rounded-full border-[1.5px] border-[var(--lm-dot-skill-rim)] bg-lemon',
+        'box-border shrink-0 rounded-full border-[1.5px] border-[var(--lm-dot-skill-rim)] bg-[var(--lm-skill)]',
         size,
       )}
     />

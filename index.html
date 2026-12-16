@@ -23,47 +23,38 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
     <script>
-      // Apply the chosen colors before first paint to avoid a flash. The app
-      // saves its computed CSS variables under agentlemon.appearance.cache
-      // (src/theme/appearance.ts), so this script holds no color logic. With
-      // nothing saved it applies the defaults (light, cream, lemon + purple),
-      // which the build inserts from the same module, mode included.
+      // Apply the chosen theme before first paint to avoid a flash. The data
+      // for every theme is inserted at build time from src/theme/themes.ts, so
+      // this script holds no color logic. With nothing saved it applies the
+      // default theme; anyone who only ever chose Mode (the retired light or
+      // dark toggle) gets the matching theme (dark to T5, light to T1). The
+      // app saves the choice under agentlemon.theme.
       ;(function () {
-        var defaults = /*__APPEARANCE_DEFAULTS__*/ null
+        var data = /*__APPEARANCE_THEMES__*/ null
         var root = document.documentElement
-        function apply(dark, tokens) {
-          root.classList.toggle('dark', dark)
-          root.style.colorScheme = dark ? 'dark' : 'light'
-          for (var name in tokens) root.style.setProperty(name, tokens[name])
+        function apply(id) {
+          var t = data.themes[id]
+          root.dataset.theme = id
+          root.classList.toggle('dark', t.dark)
+          root.style.colorScheme = t.dark ? 'dark' : 'light'
+          for (var name in t.tokens) root.style.setProperty(name, t.tokens[name])
+          var link = document.createElement('link')
+          link.rel = 'stylesheet'
+          link.href = t.fonts
+          document.head.appendChild(link)
         }
+        var id = data.default
         try {
-          // The Stacks map is always dark. When it was the last thing shown
-          // at /stacks, paint its colors now (agentlemon.appearance.mapCache,
-          // separate from the saved choice) so the nav never flashes cream.
-          // The page puts the saved choice back the moment the map is gone.
-          var map = JSON.parse(localStorage.getItem('agentlemon.appearance.mapCache') || 'null')
-          if (
-            map && map.tokens &&
-            location.pathname.replace(/\/+$/, '') === '/stacks' &&
-            !/[?&]view=board(&|$)/.test(location.search) &&
-            window.matchMedia('(min-width: 768px)').matches
-          ) {
-            root.dataset.paint = 'map'
-            return apply(true, map.tokens)
-          }
-          var mode = localStorage.getItem('agentlemon:theme')
-          if (mode !== 'light' && mode !== 'dark') mode = defaults ? defaults.mode : 'light'
-          var cache = JSON.parse(localStorage.getItem('agentlemon.appearance.cache') || 'null')
-          if (cache && cache.mode === mode && cache.tokens?.['--lm-success-text']) return apply(cache.dark, cache.tokens)
-          if (defaults) return apply(defaults[mode].dark, defaults[mode].tokens)
-          apply(mode === 'dark', {})
-        } catch (_) {
-          if (defaults) apply(defaults[defaults.mode].dark, defaults[defaults.mode].tokens)
-        }
+          var saved = localStorage.getItem(data.themeKey)
+          var legacy = localStorage.getItem(data.legacyKey)
+          if (saved && data.themes[saved]) id = saved
+          else if (legacy === 'dark' || legacy === 'light') id = data.legacy[legacy]
+        } catch (_) {}
+        apply(id)
       })()
     </script>
   </head>

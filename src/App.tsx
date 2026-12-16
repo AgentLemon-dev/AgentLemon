@@ -7,7 +7,6 @@ import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink
 import { HomePage } from './pages/HomePage'
 import { Link, useRoute } from './router/Router'
 import { legacyRedirect, type RouteName } from './router/routes'
-import { useTheme } from './theme/ThemeProvider'
 
 // Every page but the home page is its own chunk. None of them, and nothing
 // that reaches Firebase, is in the startup bundle (tests/auth-ui.test.ts).
@@ -55,13 +54,6 @@ export default function App() {
   useLayoutEffect(() => {
     if (redirect) go(redirect, { replace: true })
   }, [redirect, go])
-
-  // The pre-paint script paints /stacks dark when the map was last shown
-  // there. Anywhere else, hand the colors straight back to the saved choice.
-  const { releasePrePaint } = useTheme()
-  useLayoutEffect(() => {
-    if (route.name !== 'stacks') releasePrePaint()
-  }, [route.name, releasePrePaint])
 
   const Page = route.name === 'home' ? null : PAGES[route.name]
   const pageKey = `${route.name}:${route.params.handle ?? route.params.id ?? ''}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`

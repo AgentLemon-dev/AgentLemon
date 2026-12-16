@@ -9,8 +9,9 @@ const fieldClass =
 
 export function BugReportForm({ onSubmitted }: { onSubmitted?: () => void }) {
   const { user } = useAuth()
-  const { theme: savedTheme, forcedDark } = useTheme()
-  const theme = forcedDark ? 'dark' : savedTheme
+  const { dark } = useTheme()
+  // The report keeps its two-value field: the page was dark or light.
+  const theme = dark ? 'dark' : 'light'
   const id = useId()
   const [whatHappened, setWhatHappened] = useState('')
   const [whatExpected, setWhatExpected] = useState('')
