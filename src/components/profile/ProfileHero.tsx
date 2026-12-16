@@ -1,5 +1,6 @@
-import { Link2, Lock } from 'lucide-react'
+import { Link2, Lock, Plus } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
+import { Link } from '@/router/Router'
 import { linkLabel, safeLink, type ProfileDetails } from '@/lib/profileDetails'
 import { ProfileAvatar, ProfileBanner } from './ProfileVisuals'
 
@@ -41,6 +42,10 @@ export interface HeroCount {
   value: number | null
   /** True when more may exist than were counted. */
   more?: boolean
+  /** Makes the count a link, for example to the follower list. */
+  to?: string
+  /** A small + button after the count, with its label and target. */
+  plus?: { to: string; label: string }
 }
 
 /**
@@ -152,14 +157,43 @@ export function ProfileHero({
 
         {followCounts.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-lg text-fg-muted">
-            {followCounts.map((count) => (
-              <span key={count.label}>
-                <span className="font-semibold text-fg">
-                  {count.value === null ? '–' : count.value}
-                </span>{' '}
-                {count.label}
-              </span>
-            ))}
+            {followCounts.map((count) => {
+              const body = (
+                <>
+                  <span className="font-semibold text-fg">
+                    {count.value === null ? '–' : count.value}
+                  </span>{' '}
+                  {count.label}
+                </>
+              )
+              return (
+                <span
+                  key={count.label}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  {count.to ? (
+                    <Link
+                      to={count.to}
+                      className="rounded-md hover:text-fg hover:underline underline-offset-4"
+                    >
+                      {body}
+                    </Link>
+                  ) : (
+                    <span>{body}</span>
+                  )}
+                  {count.plus && (
+                    <Link
+                      to={count.plus.to}
+                      aria-label={count.plus.label}
+                      title={count.plus.label}
+                      className="inline-flex size-6 items-center justify-center rounded-full bg-surface-2 text-fg hover:bg-surface"
+                    >
+                      <Plus className="size-3.5" aria-hidden="true" />
+                    </Link>
+                  )}
+                </span>
+              )
+            })}
           </div>
         )}
         {beforeActions && <div className="mt-3">{beforeActions}</div>}

@@ -18,6 +18,14 @@
       ]
     },
     {
+      "collectionGroup": "followers",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "follower_uid", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "agents",
       "queryScope": "COLLECTION",
       "fields": [

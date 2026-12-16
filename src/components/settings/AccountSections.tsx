@@ -9,6 +9,7 @@ import { PreferencesSection } from '@/components/settings/PreferencesSection'
 import { FollowSettings } from '@/components/settings/FollowSettings'
 import { EmailSettings } from '@/components/settings/EmailSettings'
 import { ConnectedApps } from '@/components/settings/ConnectedApps'
+import type { SettingsSectionId } from '@/components/settings/sections'
 import { SettingsSection as Section } from '@/components/settings/SettingsSection'
 import { StacksActivity } from '@/components/settings/StacksActivity'
 import { secondaryButton, textLink } from '@/components/studio/parts'
@@ -21,8 +22,15 @@ type ProfileLoad =
   | { state: 'error'; message: string }
   | { state: 'ready'; profile: { handle: string; display_name: string } | null }
 
-/** The signed-in sections of Settings. Loaded only for a signed-in visitor. */
-export default function AccountSections() {
+/**
+ * The signed-in sections of Settings: the one the side list has open. Loaded
+ * only for a signed-in visitor.
+ */
+export default function AccountSections({
+  section,
+}: {
+  section: SettingsSectionId
+}) {
   const { user, signOut } = useAuth()
   const [load, setLoad] = useState<ProfileLoad>({ state: 'loading' })
   const [signingOut, setSigningOut] = useState(false)
@@ -30,7 +38,7 @@ export default function AccountSections() {
   const uid = user?.uid ?? null
 
   useEffect(() => {
-    if (!uid) return
+    if (!uid || section !== 'general') return
     let active = true
     getProfile(uid)
       .then((profile) => {
@@ -49,7 +57,7 @@ export default function AccountSections() {
     return () => {
       active = false
     }
-  }, [uid])
+  }, [uid, section])
 
   if (!user) return null
 
@@ -67,81 +75,97 @@ export default function AccountSections() {
 
   return (
     <>
-      <Section id="settings-profile" title="Profile">
-        {load.state === 'loading' && (
-          <p aria-busy="true">Loading your profile.</p>
-        )}
-        {load.state === 'error' && (
-          <p role="alert" className="text-danger-text">
-            {load.message}
-          </p>
-        )}
-        {load.state === 'ready' && (
-          <>
-            {load.profile ? (
-              <p className="mb-4">
-                People see you as{' '}
-                <Link to={`/u/${load.profile.handle}`} className={textLink}>
-                  @{load.profile.handle}
-                </Link>
-                .
-              </p>
-            ) : (
-              <p className="mb-4">
-                You have not chosen a username yet. You need one to publish
-                agents.
+      {section === 'general' && (
+        <>
+          <Section id="settings-profile" title="Profile">
+            {load.state === 'loading' && (
+              <p aria-busy="true">Loading your profile.</p>
+            )}
+            {load.state === 'error' && (
+              <p role="alert" className="text-danger-text">
+                {load.message}
               </p>
             )}
-            <UsernameForm
-              // Remount after the first save so the form switches to editing.
-              key={load.profile ? 'edit' : 'create'}
-              uid={user.uid}
-              profile={load.profile}
-              suggestedName={user.displayName}
-              avatarUrl={user.avatarUrl}
-              onSaved={(profile) => setLoad({ state: 'ready', profile })}
-            />
-          </>
-        )}
-      </Section>
+            {load.state === 'ready' && (
+              <>
+                {load.profile ? (
+                  <p className="mb-4">
+                    People see you as{' '}
+                    <Link to={`/u/${load.profile.handle}`} className={textLink}>
+                      @{load.profile.handle}
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <p className="mb-4">
+                    You have not chosen a username yet. You need one to publish
+                    agents.
+                  </p>
+                )}
+                <UsernameForm
+                  // Remount after the first save so the form switches to editing.
+                  key={load.profile ? 'edit' : 'create'}
+                  uid={user.uid}
+                  profile={load.profile}
+                  suggestedName={user.displayName}
+                  avatarUrl={user.avatarUrl}
+                  onSaved={(profile) => setLoad({ state: 'ready', profile })}
+                />
+              </>
+            )}
+          </Section>
 
-      <Section id="settings-privacy" title="Privacy and followers">
-        <FollowSettings />
-      </Section>
+          <Section id="settings-preferences" title="Your answers">
+            <PreferencesSection />
+          </Section>
+        </>
+      )}
 
-      <Section id="settings-preferences" title="Your answers">
-        <PreferencesSection />
-      </Section>
+      {section === 'privacy' && (
+        <Section id="settings-privacy" title="Privacy and followers">
+          <FollowSettings />
+        </Section>
+      )}
 
-      <Section id="settings-email" title="Email">
-        <EmailSettings />
-      </Section>
+      {section === 'email' && (
+        <Section id="settings-email" title="Email">
+          <EmailSettings />
+        </Section>
+      )}
 
-      <Section id="settings-connector" title="MCP Connector (AI Connection)">
-        <ConnectorCard />
-      </Section>
-      <ConnectedApps />
+      {section === 'connections' && (
+        <>
+          <Section
+            id="settings-connector"
+            title="MCP Connector (AI Connection)"
+          >
+            <ConnectorCard />
+          </Section>
+          <ConnectedApps />
+          <Section id="settings-stacks-activity" title="Stacks activity">
+            <StacksActivity />
+          </Section>
+        </>
+      )}
 
-      <Section id="settings-stacks-activity" title="Stacks activity">
-        <StacksActivity />
-      </Section>
-
-      <Section id="settings-account" title="Account">
-        <button
-          type="button"
-          onClick={onSignOut}
-          aria-disabled={signingOut || undefined}
-          className={secondaryButton}
-        >
-          <LogOut className="size-4" aria-hidden="true" />
-          {signingOut ? 'Signing out' : 'Sign out'}
-        </button>
-        {signOutError && (
-          <p role="alert" className="mt-2 text-danger-text">
-            {signOutError}
-          </p>
-        )}
-      </Section>
+      {section === 'account' && (
+        <Section id="settings-account" title="Account">
+          <button
+            type="button"
+            onClick={onSignOut}
+            aria-disabled={signingOut || undefined}
+            className={secondaryButton}
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            {signingOut ? 'Signing out' : 'Sign out'}
+          </button>
+          {signOutError && (
+            <p role="alert" className="mt-2 text-danger-text">
+              {signOutError}
+            </p>
+          )}
+        </Section>
+      )}
     </>
   )
 }

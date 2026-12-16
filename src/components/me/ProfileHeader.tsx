@@ -86,8 +86,14 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
           {
             label: ready?.followers === 1 ? 'follower' : 'followers',
             value: ready?.followers ?? null,
+            to: '/connections?tab=followers',
           },
-          { label: 'following', value: ready?.following ?? null },
+          {
+            label: 'following',
+            value: ready?.following ?? null,
+            to: '/connections?tab=following',
+            plus: { to: '/find-people', label: 'Find people' },
+          },
         ]}
         actions={
           <>

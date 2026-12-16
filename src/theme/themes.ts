@@ -41,7 +41,7 @@ export interface ThemeDef {
   items: ItemColors
 }
 
-export const DEFAULT_THEME: ThemeId = 't1'
+export const DEFAULT_THEME: ThemeId = 't6'
 
 /** What a visitor who only ever chose Mode gets (owner, 2026-12-16). */
 export const LEGACY_MODE_THEME = { light: 't1', dark: 't5' } as const

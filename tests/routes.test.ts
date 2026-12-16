@@ -23,8 +23,10 @@ test('static pages match, with or without one trailing slash', () => {
     ['/me/', 'me'],
     ['/settings', 'settings'],
     ['/settings/', 'settings'],
-    ['/friends', 'friends'],
-    ['/friends/', 'friends'],
+    ['/find-people', 'find-people'],
+    ['/find-people/', 'find-people'],
+    ['/friends', 'find-people'],
+    ['/connections', 'connections'],
     ['/studio', 'studio'],
     ['/review', 'review'],
     ['/admin/demo-requests', 'demo-requests'],
@@ -120,14 +122,18 @@ test('every route has a title and the gated set is exact', () => {
   )
   assert.equal(routeTitle(matchRoute('/u/ada')), '@ada · AgentLemon')
   assert.match(routeTitle(matchRoute('/x')), /not found/)
-  assert.equal(routeTitle(matchRoute('/friends')), 'Friends · AgentLemon')
+  assert.equal(
+    routeTitle(matchRoute('/find-people')),
+    'Find people · AgentLemon',
+  )
   assert.equal(
     routeTitle(matchRoute('/academy')),
     'AI made simple · AgentLemon',
   )
   assert.deepEqual([...SIGNED_IN_ROUTES].sort(), [
     'bug-reports',
-    'friends',
+    'connections',
+    'find-people',
     'me',
     'review',
     'room',

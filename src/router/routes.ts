@@ -18,7 +18,8 @@ export type RouteName =
   | 'me'
   | 'settings'
   | 'connect'
-  | 'friends'
+  | 'find-people'
+  | 'connections'
   | 'studio'
   | 'review'
   | 'rooms'
@@ -53,7 +54,8 @@ export interface Route {
  */
 export const SIGNED_IN_ROUTES: readonly RouteName[] = [
   'me',
-  'friends',
+  'find-people',
+  'connections',
   'studio',
   'review',
   'rooms',
@@ -74,7 +76,10 @@ const STATIC: Record<string, RouteName> = {
   '/me': 'me',
   '/settings': 'settings',
   '/connect': 'connect',
-  '/friends': 'friends',
+  '/find-people': 'find-people',
+  // The Friends page is gone; old links land on Find people.
+  '/friends': 'find-people',
+  '/connections': 'connections',
   '/studio': 'studio',
   '/review': 'review',
   '/rooms': 'rooms',
@@ -206,8 +211,10 @@ export function routeTitle(route: Route): string {
       return `Settings · ${SITE}`
     case 'connect':
       return `Connect to ${SITE}`
-    case 'friends':
-      return `Friends · ${SITE}`
+    case 'find-people':
+      return `Find people · ${SITE}`
+    case 'connections':
+      return `Followers and following · ${SITE}`
     case 'studio':
       return `Manifest Studio · ${SITE}`
     case 'review':
