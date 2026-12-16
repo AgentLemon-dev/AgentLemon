@@ -45,3 +45,16 @@ html[data-theme]
   ) {
   border-radius: 18px !important;
 }
+
+/* Rounded corners, but not pills (owner, 2026-12-16): controls get a small
+   round, cards a larger one. Mark an element data-r="control" or "card". */
+html[data-theme] [data-r='control'] {
+  border-radius: 12px !important;
+}
+html[data-theme] [data-r='card'] {
+  border-radius: 18px !important;
+}
+/* Buttons in the profile header follow suit. */
+html[data-theme] .pf-hand :is(a, button):not([data-avatar]) {
+  border-radius: 12px !important;
+}
