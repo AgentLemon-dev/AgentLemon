@@ -1,6 +1,6 @@
 import { cn } from '../ui'
 
-/** "AgentLemon" in the top bar: Instrument Sans 600, 18px, -0.02em. */
+/** "AgentLemon" in the top bar: the theme font, 600, 18px, -0.02em. */
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span

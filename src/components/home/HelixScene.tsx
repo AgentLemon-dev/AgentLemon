@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import { parseHex, tokensFor, type Rgb } from '@/theme/appearance'
+import { themeById, type ItemColors, type ThemeId } from '@/theme/themes'
+
+type Rgb = readonly [number, number, number]
+
+/** "#rrggbb" to [r, g, b], or null. */
+function hexRgb(value: string | undefined): Rgb | null {
+  const m = /^#([0-9a-f]{6})$/i.exec(value ?? '')
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
 import { useTheme } from '@/theme/ThemeProvider'
 
 /**
@@ -31,6 +41,8 @@ export interface HelixPalette {
   ink: Rgb
   /** Theme muted text, for the "SKILLS + AGENTS" caption. */
   inkMuted: string
+  /** Skill, agent and council colors for the dots and pointer words. */
+  items: ItemColors
 }
 
 export interface HelixElements {
@@ -81,8 +93,6 @@ export interface HelixController {
 const TAU = Math.PI * 2
 /** Seconds the helix takes to wind up fully. */
 const WIND = 5.4
-const LEMON = '250,214,40'
-const GREEN = '34,197,94'
 
 const sm = (x: number) => {
   x = x < 0 ? 0 : x > 1 ? 1 : x
@@ -121,25 +131,25 @@ function makeSprites(doc: HelixEnv['doc'], palette: HelixPalette) {
     }
     return cv
   }
-  const { dark } = palette
+  const { dark, items } = palette
   const ink = palette.ink.join(',')
-  const purple = dark ? '127,102,255' : '97,66,255'
-  // 0 lemon, 2 ink, 4 purple, 6 green; the odd ones are soft glows.
+  // 0 skill, 2 ink, 4 agent, 6 council; the odd ones are soft glows.
   return [
-    mk(LEMON, dark ? null : '#a98800'),
-    mk(LEMON, null, true),
+    mk(items.skill, dark ? null : items.skillRim),
+    mk(items.skill, null, true),
     mk(ink, null),
     mk(ink, null, true),
-    mk(purple, null),
-    mk(purple, null, true),
-    mk(GREEN, null),
-    mk(GREEN, null, true),
+    mk(items.agent, null),
+    mk(items.agent, null, true),
+    mk(items.council, null),
+    mk(items.council, null, true),
   ]
 }
 
 const sameColors = (a: HelixPalette, b: HelixPalette) =>
   a.dark === b.dark &&
   a.inkMuted === b.inkMuted &&
+  a.items === b.items &&
   a.ink.every((c, i) => c === b.ink[i])
 
 /**
@@ -541,9 +551,9 @@ export function createHelix(
       const inkM = palette.inkMuted
       // A bold colored word. In cream mode SKILLS is a darker lemon (#715a00,
       // 5.9:1 on cream; the design's #a98800 was 3.0:1).
-      const skillCol = dark ? '#fad628' : '#715a00'
-      const agentCol = dark ? '#a391ff' : '#573be6'
-      const councilCol = dark ? '#22c55e' : '#126a33'
+      const skillCol = palette.items.skillText
+      const agentCol = palette.items.agentText
+      const councilCol = palette.items.councilText
       const word = (label: string, y0: number, a: number, col: string) => {
         ctx.globalAlpha = a
         ctx.fillStyle = col
@@ -714,16 +724,16 @@ export function createHelix(
   }
 }
 
-/** Ink and muted text from the active theme. */
-export function helixPalette(
-  appearance: Parameters<typeof tokensFor>[0],
-): HelixPalette {
-  const { tokens, dark } = tokensFor(appearance)
+/** Ink, muted text and the item colors from the active theme. */
+export function helixPalette(themeId: ThemeId): HelixPalette {
+  const def = themeById(themeId)
   return {
-    dark,
+    dark: def.dark,
     ink:
-      parseHex(tokens['--lm-text']) ?? (dark ? [246, 241, 231] : [28, 24, 20]),
-    inkMuted: tokens['--lm-muted'],
+      hexRgb(def.tokens['--lm-text']) ??
+      (def.dark ? [246, 241, 231] : [28, 24, 20]),
+    inkMuted: def.tokens['--lm-muted'],
+    items: def.items,
   }
 }
 
@@ -747,8 +757,8 @@ export default function HelixScene({
   stage?: HelixStage
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const { appearance } = useTheme()
-  const palette = useMemo(() => helixPalette(appearance), [appearance])
+  const { themeId } = useTheme()
+  const palette = useMemo(() => helixPalette(themeId), [themeId])
   const controller = useRef<HelixController | null>(null)
   const latest = useRef({ palette, stage })
   latest.current = { palette, stage }

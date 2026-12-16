@@ -12,7 +12,7 @@ import HelixScene, {
   type HelixPalette,
   type HelixStage,
 } from '../src/components/home/HelixScene'
-import { DEFAULT_STATE } from '../src/theme/appearance'
+import { DEFAULT_THEME } from '../src/theme/themes'
 import { ThemeProvider } from '../src/theme/ThemeProvider'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -156,7 +156,7 @@ function desktopElements(): HelixElements & {
   }
 }
 
-const palette: HelixPalette = helixPalette(DEFAULT_STATE)
+const palette: HelixPalette = helixPalette(DEFAULT_THEME)
 
 function start(
   options: {
@@ -286,11 +286,20 @@ test('the canvas is decorative and never takes the pointer', () => {
   )
 })
 
-test('the palette follows the theme mode', () => {
-  assert.equal(helixPalette(DEFAULT_STATE).dark, false)
-  const dark = helixPalette({ ...DEFAULT_STATE, mode: 'dark' })
+test('the palette follows the theme', () => {
+  assert.equal(helixPalette(DEFAULT_THEME).dark, false)
+  const dark = helixPalette('t5')
   assert.equal(dark.dark, true)
   assert.ok(dark.ink[0] > 200)
+})
+
+test('each theme gives the helix its own skill and agent colors', () => {
+  const t1 = helixPalette('t1').items
+  const t2 = helixPalette('t2').items
+  assert.equal(t1.skill, '15,108,189')
+  assert.equal(t1.agent, '196,49,75')
+  assert.equal(t2.skill, '250,214,40')
+  assert.equal(t2.agent, '97,66,255')
 })
 
 test('the lemon press is gone', () => {
@@ -298,10 +307,7 @@ test('the lemon press is gone', () => {
   assert.doesNotMatch(css, /lp-|home-glass|nebula/)
   const hero = readFileSync(join(ROOT, 'src', 'components', 'Hero.tsx'), 'utf8')
   assert.doesNotMatch(hero, /atom|LemonPress/i)
-  // Light-mode SKILLS uses the darker lemon that passes on cream.
-  const scene = readFileSync(
-    join(ROOT, 'src', 'components', 'home', 'HelixScene.tsx'),
-    'utf8',
-  )
-  assert.match(scene, /'#715a00'/)
+  // Light-theme SKILLS uses the darker lemon that passes on cream.
+  const themes = readFileSync(join(ROOT, 'src', 'theme', 'themes.ts'), 'utf8')
+  assert.match(themes, /'#715a00'/)
 })

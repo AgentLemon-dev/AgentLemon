@@ -1,27 +1,29 @@
-/* Light defaults for first paint; tests/appearance.test.ts checks them. */
+/*
+ * First-paint defaults: the default theme (T1 Fluent 2). Every theme's real
+ * values live in themes.ts and are set on <html> before first paint;
+ * tests/themes.test.ts checks these match T1.
+ */
 :root {
-  --lm-bg: #f6f1e7;
-  --lm-surface: #ece7de;
-  --lm-surface-2: #e2ded5;
-  --lm-text: #1c1814;
-  --lm-muted: #635f59;
-  --lm-border: #dcd7ce;
-  --lm-accent: #fad628;
-  --lm-accent-ink: #000000;
-  --lm-accent-text: #573be6;
+  --lm-bg: #fafafa;
+  --lm-surface: #ffffff;
+  --lm-surface-2: #f0f0f0;
+  --lm-text: #242424;
+  --lm-muted: #616161;
+  --lm-border: #d1d1d1;
+  --lm-accent: #0f6cbd;
+  --lm-accent-ink: #ffffff;
+  --lm-accent-text: #0f6cbd;
   --lm-success-text: #046e50;
   --lm-danger-text: #be123c;
   --lm-warning-text: #715a00;
   --lm-shadow: 0 18px 40px -20px rgb(28 24 20 / 0.28);
   --lm-lemon: #fad628;
   --lm-scrim: #1c1814;
-  --lm-dot-agent: #6142ff;
-  --lm-dot-skill-rim: #d4b106;
-}
-
-.dark {
-  --lm-dot-agent: #7f66ff;
-  --lm-dot-skill-rim: var(--lm-lemon);
+  --lm-skill: rgb(15 108 189);
+  --lm-agent: #c4314b;
+  --lm-council: rgb(16 124 16);
+  --lm-dot-agent: #c4314b;
+  --lm-dot-skill-rim: #0b4f8a;
 }
 
 /* Hue previews belong to the custom color picker. */

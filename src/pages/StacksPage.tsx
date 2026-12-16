@@ -1,5 +1,5 @@
 import '@/theme/stacks.css'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { PageHold } from '@/components/PageShell'
 import RequireAccount from '@/components/RequireAccount'
@@ -23,8 +23,6 @@ import {
   secondaryButtonClass,
 } from '@/components/ui'
 import { Link } from '@/router/Router'
-import { browserStorage, clearMapCache } from '@/theme/appearance'
-import { useForcedDark } from '@/theme/ThemeProvider'
 
 function Problem({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   return (
@@ -153,10 +151,6 @@ function StacksScreen() {
   const [creating, setCreating] = useState(false)
   const [editingRules, setEditingRules] = useState(false)
 
-  // /stacks used to open on a dark map and remember that for the pre-paint
-  // script. It no longer does, so forget it once.
-  useEffect(() => clearMapCache(browserStorage()), [])
-
   if (state.status === 'loading') return <PageHold />
   if (state.status === 'error')
     return (
@@ -249,13 +243,6 @@ function StacksScreen() {
 }
 
 export default function StacksPage() {
-  // While a remembered session restores, keep whatever the pre-paint script
-  // painted; signed out, the saved theme comes back at once.
-  const { status } = useAuth()
-  const [prePainted] = useState(
-    () => document.documentElement.dataset.paint === 'map',
-  )
-  useForcedDark(prePainted && status === 'restoring', { takeOver: true })
   return (
     <RequireAccount
       title="Stacks"

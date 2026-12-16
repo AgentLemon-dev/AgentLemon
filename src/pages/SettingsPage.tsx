@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { AppearanceControls } from '@/components/appearance/AppearanceControls'
+import { ThemePicker } from '@/components/appearance/ThemePicker'
 import { PageShell } from '@/components/PageShell'
 import { SettingsSection as Section } from '@/components/settings/SettingsSection'
 import { primaryButtonClass } from '@/components/ui'
@@ -25,13 +25,7 @@ export default function SettingsPage() {
     <PageShell title="Settings">
       <div className="mt-6 space-y-10 text-sm">
         <Section id="settings-appearance" title="Appearance">
-          <p className="mb-4">
-            Pick a mode, a background, and an accent color. Your choice is saved
-            in this browser only.
-          </p>
-          <div className="max-w-md">
-            <AppearanceControls />
-          </div>
+          <ThemePicker />
         </Section>
 
         {status === 'restoring' ? (

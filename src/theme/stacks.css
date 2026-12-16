@@ -13,9 +13,9 @@
   --st-muted: #b8b0a5;
   --st-line: color-mix(in srgb, #f6f1e7 14%, transparent);
   --st-glass: color-mix(in srgb, #1c1814 66%, transparent);
-  --st-lemon: #fad628;
-  --st-agent: #8b74ff;
-  --st-council: #4cc27a;
+  --st-lemon: var(--lm-skill);
+  --st-agent: var(--lm-agent);
+  --st-council: var(--lm-council);
   --st-warn: #f59e5b;
   --st-tile-ink: #1c1814;
 
@@ -38,13 +38,9 @@
   --st-c-ink: #a39a8f;
 
   /* Kind marks on the light or dark page (paired with the word, always). */
-  --st-kind-skill: #fad628;
-  --st-kind-agent: #6142ff;
-  --st-kind-council: #23874d;
-}
-.dark {
-  --st-kind-agent: #8b74ff;
-  --st-kind-council: #4cc27a;
+  --st-kind-skill: var(--lm-skill);
+  --st-kind-agent: var(--lm-agent);
+  --st-kind-council: var(--lm-council);
 }
 
 /* ---------- Ground ---------- */

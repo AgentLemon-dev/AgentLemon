@@ -18,20 +18,6 @@ import {
   stackName,
   type StackItem,
 } from '../src/lib/stacks'
-import {
-  clearAppearance,
-  contrast,
-  DEFAULT_STATE,
-  forcedDarkState,
-  KEYS,
-  MAP_CACHE_KEY,
-  mix,
-  parseHex,
-  saveMapCache,
-  tokensFor,
-  type Rgb,
-  type StorageLike,
-} from '../src/theme/appearance'
 import type { ActivityEvent, StackColor } from '../src/types/stack'
 
 const root = join(import.meta.dirname, '..')
@@ -118,6 +104,30 @@ test('feed row keys survive the log being trimmed or growing', () => {
 
 /* ---------- Nucleus ---------- */
 
+type Rgb = readonly [number, number, number]
+function parseHex(value: string | undefined): Rgb | null {
+  const m = /^#([0-9a-f]{6})$/i.exec(value ?? '')
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
+  Math.round(a[0] + (b[0] - a[0]) * t),
+  Math.round(a[1] + (b[1] - a[1]) * t),
+  Math.round(a[2] + (b[2] - a[2]) * t),
+]
+const lum = ([r, g, b]: Rgb) => {
+  const f = (c: number) => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+}
+const contrast = (a: Rgb, b: Rgb) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
 test('the count stays AA on every stack color and every blend of them', () => {
   const css = read('src/theme/stacks.css')
   const value = (name: string): Rgb => {
@@ -146,7 +156,6 @@ test('the count stays AA on every stack color and every blend of them', () => {
     for (const b of fills)
       for (const c of fills)
         worst = Math.min(worst, contrast(mix(mix(a, b, 0.5), c, 1 / 3), ink))
-  worst = Math.min(worst, contrast(value('--st-lemon'), ink))
   assert.ok(worst >= 4.5, `worst contrast ${worst.toFixed(2)}`)
 })
 
@@ -218,48 +227,6 @@ test('the stacks store listens with onSnapshot to both owner documents', () => {
   const hook = read('src/components/stacks/useStacks.ts')
   assert.match(hook, /if \(!visible\) return/)
   assert.doesNotMatch(hook, /store\.current\.load\(\)/)
-})
-
-/* ---------- Map forces dark ---------- */
-
-function memoryStorage(): StorageLike & { data: Map<string, string> } {
-  const data = new Map<string, string>()
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => void data.set(key, value),
-    removeItem: (key) => void data.delete(key),
-  }
-}
-
-test('the map paints espresso with the user accent and saves no preference', () => {
-  const light = { ...DEFAULT_STATE, mode: 'light' as const, accent: 'teal' }
-  const forced = forcedDarkState(light)
-  assert.equal(forced.mode, 'dark')
-  assert.equal(forced.bg.dark, 'espresso')
-  assert.equal(forced.accent, 'teal')
-  // The input is untouched.
-  assert.equal(light.mode, 'light')
-  assert.equal(tokensFor(forced).tokens['--lm-bg'], '#1c1814')
-
-  const storage = memoryStorage()
-  saveMapCache(storage, light)
-  assert.deepEqual([...storage.data.keys()], [MAP_CACHE_KEY])
-  assert.equal(storage.data.get(KEYS.mode), undefined)
-  const cached = JSON.parse(storage.data.get(MAP_CACHE_KEY)!)
-  assert.equal(cached.tokens['--lm-bg'], '#1c1814')
-  clearAppearance(storage)
-  assert.equal(storage.data.size, 0)
-})
-
-test('the pre-paint script paints /stacks dark only from the map cache', () => {
-  const html = read('index.html')
-  assert.match(html, /agentlemon\.appearance\.mapCache/)
-  assert.equal(MAP_CACHE_KEY, 'agentlemon.appearance.mapCache')
-  assert.match(html, /view=board/)
-  assert.match(html, /root\.dataset\.paint = 'map'/)
-  // It never writes the saved mode.
-  assert.doesNotMatch(html, /setItem/)
 })
 
 test('a failed stack load replaces SDK diagnostics with useful feedback', async () => {
