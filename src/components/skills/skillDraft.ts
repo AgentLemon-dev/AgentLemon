@@ -17,6 +17,7 @@ import {
   SKILL_MAX_FILE_BYTES,
   SKILL_MAX_FILES,
   SKILL_MAX_TAGS,
+  SKILL_TITLE_MAX,
   stripCommonRoot,
   utf8ByteLength,
   type SkillIssue,
@@ -171,6 +172,8 @@ export interface SkillDraft {
   id: string
   /** False until the author types an id; until then it follows the name. */
   idTouched: boolean
+  /** Free display name; may repeat across skills. Empty means none. */
+  title: string
   version: string
   tags: string
   visibility: SkillVisibility
@@ -183,6 +186,7 @@ export function emptySkillDraft(): SkillDraft {
     text: SKILL_TEMPLATE,
     id: '',
     idTouched: false,
+    title: '',
     version: '1.0.0',
     tags: '',
     visibility: 'private',
@@ -231,6 +235,7 @@ export function draftFromRecord(record: SkillManifest): SkillDraft {
     text: textOnly ? files[0].content : SKILL_TEMPLATE,
     id: record.id,
     idTouched: true,
+    title: record.title ?? '',
     version: record.version,
     tags: record.tags.join(', '),
     visibility: record.visibility,
@@ -275,6 +280,9 @@ export function draftToManifest(
     version: draft.version.trim(),
     name: front?.name ?? '',
     description: front?.description ?? '',
+    ...(draft.title.trim() && {
+      title: draft.title.trim().slice(0, SKILL_TITLE_MAX),
+    }),
     author: {
       uid: identity.uid,
       name: identity.name,

@@ -127,7 +127,7 @@ export function createSkillReader(
         (entry) => !tag || entry.tags.includes(tag.toLowerCase()),
       )
       const ranked = rankCandidates(skills, queryTerms(query), (s) => [
-        [(s.name + ' ' + s.id).toLowerCase(), 5],
+        [(s.name + ' ' + s.id + ' ' + (s.title ?? '')).toLowerCase(), 5],
         [s.tags.join(' '), 4],
         [s.description.toLowerCase(), 2],
       ])
@@ -136,6 +136,7 @@ export function createSkillReader(
         id: s.id,
         version: s.version,
         name: s.name,
+        ...(s.title && { title: s.title }),
         description: s.description,
         tags: s.tags,
         author: authorSummary(s.author),
@@ -159,6 +160,7 @@ export function createSkillReader(
       return jsonResult({
         ref: pin(id, skill.version),
         name: skill.name,
+        ...(skill.title && { title: skill.title }),
         description: skill.description,
         author: authorSummary(skill.author),
         notice,

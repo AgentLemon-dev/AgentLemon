@@ -605,3 +605,16 @@ test('skillSchema imports nothing that a Worker cannot run', () => {
     /\bnode:|\bajv\b|\bprocess\.|\bBuffer\b|require\(/,
   )
 })
+
+test('a skill may carry a free display name of 1 to 100 characters', () => {
+  assert.equal(
+    validateSkillManifest({ ...skill(), title: 'Marketing Plan' }).ok,
+    true,
+  )
+  assert.equal(validateSkillManifest({ ...skill(), title: ' ' }).ok, false)
+  assert.equal(
+    validateSkillManifest({ ...skill(), title: 'x'.repeat(101) }).ok,
+    false,
+  )
+  assert.equal(validateSkillManifest({ ...skill(), title: 7 }).ok, false)
+})

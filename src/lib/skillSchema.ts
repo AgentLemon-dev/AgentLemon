@@ -37,6 +37,8 @@ export const SKILL_MAX_TAGS = 10
 /** SKILL.md frontmatter limits, matching the Agent Skills format. */
 export const SKILL_NAME_MAX = 64
 export const SKILL_DESCRIPTION_MAX = 1024
+/** Free display name (README section 4, 2026-12-16). */
+export const SKILL_TITLE_MAX = 100
 
 /** Text reference types, by lowercase extension. Everything else is a script. */
 export const SKILL_REFERENCE_EXTENSIONS: readonly string[] = [
@@ -384,6 +386,7 @@ function shapes(strict: boolean) {
     version: versionSchema,
     name: agentIdSchema.max(SKILL_NAME_MAX),
     description: text.max(SKILL_DESCRIPTION_MAX),
+    title: text.max(SKILL_TITLE_MAX).optional(),
     author,
     tags,
     stats,

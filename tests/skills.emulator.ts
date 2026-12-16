@@ -98,6 +98,10 @@ test('skill access, sharing, proposals, immutable approval and queued public fil
         }),
       )
     assert.equal(stored.author.uid, 'alice')
+    // Owner decision, 2026-12-16: an optional free display name, 1 to 100 characters.
+    await updateDoc(doc(alice, live), { title: 'Marketing Plan' })
+    for (const title of ['', 'x'.repeat(101), 7])
+      await assertFails(updateDoc(doc(alice, live), { title }))
     assert.equal(stored.author.verified, false)
     assert.equal(stored.review_status, 'pending')
     for (const viewer of [bob, admin, env.unauthenticatedContext().firestore()])

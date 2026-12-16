@@ -732,7 +732,10 @@ service cloud.firestore {
         && (n <= 2 ? (files[0].kind in kinds && (n == 1 || files[1].kind in kinds)) : tenFilesGroup(files, n, kinds));
     }
     function validSkill(data, skillId) {
-      return data.keys().hasOnly(['skill_schema_version', 'visibility', 'id', 'name', 'version', 'description', 'author', 'tags', 'files', 'stats', 'owner_uid', 'review_status', 'saved_from_chat', 'origin_app'])
+      return data.keys().hasOnly(['skill_schema_version', 'visibility', 'id', 'name', 'version', 'description', 'author', 'tags', 'files', 'stats', 'owner_uid', 'review_status', 'saved_from_chat', 'origin_app', 'title'])
+        // Free display name, optional (owner decision, 2026-12-16).
+        // One regex keeps the 50-file case under the 1,000-step rule limit.
+        && data.get('title', 'x').matches('^[\\s\\S]{1,100}$')
         && validChatMarker(data)
         && validOriginApp(data)
         && data.skill_schema_version == 1
@@ -740,9 +743,10 @@ service cloud.firestore {
         && data.visibility in ['public', 'friends', 'private']
         && data.review_status in ['pending', 'approved', 'rejected']
         && data.owner_uid is string && data.owner_uid.size() > 0
-        && data.name is string && data.name.size() > 0
-        && data.version is string && data.version.size() > 0
-        && data.description is string && data.description.size() > 0
+        // Non-empty strings, one regex each, to stay under the rule step limit.
+        && data.name.matches('^[\\s\\S]+$')
+        && data.version.matches('^[\\s\\S]+$')
+        && data.description.matches('^[\\s\\S]+$')
         && data.author is map
         && data.author.keys().hasOnly(['uid', 'name', 'handle', 'verified'])
         && data.author.uid == data.owner_uid
