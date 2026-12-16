@@ -45,7 +45,9 @@ html[data-theme='t1']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   border: 1px solid #d1d1d1 !important;
   background: #fff !important;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.12) !important;
@@ -82,7 +84,9 @@ html[data-theme='t2']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   border: 1px solid #1a1a1a !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -121,7 +125,9 @@ html[data-theme='t3']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   border: 1px solid #4b4b4b !important;
   background: #2c2c2c !important;
   box-shadow: none !important;
@@ -153,7 +159,9 @@ html[data-theme='t4']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   border: 2px solid #7c5cff !important;
   background: #f6f3ff !important;
   box-shadow: 6px 6px 0 #cbc2ea !important;
@@ -208,7 +216,9 @@ html[data-theme='t5']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   border: 1px solid rgb(139 140 255 / 0.5) !important;
   background: rgb(139 140 255 / 0.05) !important;
   box-shadow:
@@ -252,7 +262,9 @@ html[data-theme='t6']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   border: 1px solid #0a0a0a !important;
   box-shadow: none !important;
   background: #fff !important;
@@ -305,7 +317,9 @@ html[data-theme='t7a']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   background: rgb(255 255 255 / 0.6) !important;
   backdrop-filter: blur(30px) saturate(180%);
   border: 1px solid rgb(255 255 255 / 0.95) !important;
@@ -364,7 +378,9 @@ html[data-theme='t7b']
     [class*='rounded-3xl'],
     [class*='rounded-2xl'],
     [class*='rounded-xl']
-  ):not([class*='after:']):not(button):not(a):not([data-own-look]) {
+  ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
+    [aria-modal='true']
+  ):not(dialog) {
   background: rgb(200 190 255 / 0.08) !important;
   backdrop-filter: blur(36px) saturate(170%);
   border: 1px solid rgb(150 130 255 / 0.4) !important;
@@ -375,4 +391,17 @@ html[data-theme='t7b'] nav {
   background: rgb(200 190 255 / 0.07) !important;
   backdrop-filter: blur(36px) saturate(170%);
   border-bottom: 1px solid rgb(150 130 255 / 0.4) !important;
+}
+
+/* ---------- Modal dialogs ---------- */
+/* Every theme's card look skips modal dialogs: in see-through themes (t2, t5,
+   t7a, t7b) it made dialog text unreadable over the page (Aidan, 2026-12-16,
+   README section 4). A modal is always a solid panel in the theme's surface
+   color, and the scrim behind it is darker and softly blurred. */
+html[data-theme] [role='dialog'][aria-modal='true'],
+html[data-theme] dialog {
+  background-color: var(--lm-surface) !important;
+  backdrop-filter: none !important;
+  border: 1px solid var(--lm-border) !important;
+  box-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.55) !important;
 }
