@@ -28,12 +28,15 @@ export function PageShell({
   children,
   onClose,
   bare = false,
+  wide = false,
 }: {
   title: ReactNode
   children?: ReactNode
   onClose?: () => void
   /** On phones, drop the page padding and panel so the content fills the screen. */
   bare?: boolean
+  /** Use the full page width instead of the narrow reading column. */
+  wide?: boolean
 }) {
   const { route, go } = useRoute()
   const fallback = closeFallbacks[route.name]
@@ -42,7 +45,8 @@ export function PageShell({
   return (
     <main
       className={cn(
-        'mx-auto w-full flex-1 max-w-3xl',
+        'mx-auto w-full flex-1',
+        wide ? 'max-w-6xl' : 'max-w-3xl',
         bare ? 'px-0 py-0 sm:px-6 sm:py-16' : 'px-4 py-12 sm:px-6 sm:py-16',
       )}
     >

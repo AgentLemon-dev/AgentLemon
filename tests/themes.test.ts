@@ -51,7 +51,7 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-test('there are eight themes with unique ids and the default is T1', () => {
+test('there are eight themes with unique ids and the default is T6', () => {
   assert.deepEqual(THEME_IDS, [
     't1',
     't2',
@@ -63,11 +63,11 @@ test('there are eight themes with unique ids and the default is T1', () => {
     't7b',
   ])
   assert.equal(new Set(THEME_IDS).size, 8)
-  assert.equal(DEFAULT_THEME, 't1')
+  assert.equal(DEFAULT_THEME, 't6')
 })
 
 test('every theme sets the full token set', () => {
-  const keys = Object.keys(themeById('t1').tokens).sort()
+  const keys = Object.keys(themeById('t6').tokens).sort()
   for (const theme of THEMES) {
     assert.deepEqual(Object.keys(theme.tokens).sort(), keys, theme.id)
     for (const key of [
@@ -154,9 +154,9 @@ test('the lemon logo stays lemon under every theme', () => {
     assert.equal(theme.tokens['--lm-lemon'], '#fad628')
 })
 
-test('the first-paint defaults in tokens.css are T1', () => {
+test('the first-paint defaults in tokens.css are T6', () => {
   const css = read('src/theme/tokens.css')
-  for (const [name, value] of Object.entries(themeById('t1').tokens))
+  for (const [name, value] of Object.entries(themeById('t6').tokens))
     assert.match(
       css,
       new RegExp(`${name}: ${value.replace(/[()]/g, '\\$&')};`),
@@ -168,14 +168,14 @@ test('a saved theme wins; old Mode choices migrate; else the default', () => {
   assert.equal(resolveSavedTheme('t7a', 'dark'), 't7a')
   assert.equal(resolveSavedTheme(null, 'dark'), 't5')
   assert.equal(resolveSavedTheme(null, 'light'), 't1')
-  assert.equal(resolveSavedTheme(null, null), 't1')
-  assert.equal(resolveSavedTheme('nope', null), 't1')
+  assert.equal(resolveSavedTheme(null, null), 't6')
+  assert.equal(resolveSavedTheme('nope', null), 't6')
   assert.equal(resolveSavedTheme('nope', 'dark'), 't5')
 })
 
 test('loading and saving go through agentlemon.theme', () => {
   const storage = memoryStorage()
-  assert.equal(loadTheme(storage), 't1')
+  assert.equal(loadTheme(storage), 't6')
   storage.setItem(LEGACY_MODE_KEY, 'dark')
   assert.equal(loadTheme(storage), 't5')
   saveTheme(storage, 't3')
@@ -183,7 +183,7 @@ test('loading and saving go through agentlemon.theme', () => {
   assert.equal(loadTheme(storage), 't3')
   saveTheme(storage, 'bad' as never)
   assert.equal(storage.data.get(THEME_KEY), 't3')
-  assert.equal(loadTheme(null), 't1')
+  assert.equal(loadTheme(null), 't6')
 })
 
 test('choosing a theme clears the keys the retired pickers wrote', () => {
@@ -203,7 +203,7 @@ test('choosing a theme clears the keys the retired pickers wrote', () => {
 
 test('the pre-paint data covers every theme and the script reads it', () => {
   const data = prePaintThemes()
-  assert.equal(data.default, 't1')
+  assert.equal(data.default, 't6')
   assert.deepEqual(Object.keys(data.themes), [...THEME_IDS])
   assert.deepEqual(data.legacy, { light: 't1', dark: 't5' })
   for (const [id, entry] of Object.entries(data.themes)) {
