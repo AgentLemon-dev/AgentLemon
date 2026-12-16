@@ -13,17 +13,20 @@ const KIND_WORD: Record<GraphKind, string> = {
 
 function readColors(): SceneColors {
   const root = getComputedStyle(document.documentElement)
-  const v = (name: string, fallback: string) =>
-    root.getPropertyValue(name).trim() || fallback
+  const v = (name: string, fallback: [number, number, number]) => {
+    const value = root.getPropertyValue(name).trim()
+    return value ? parseColor(value) : fallback
+  }
   return {
-    skill: parseColor(v('--lm-skill', 'rgb(250,214,40)')),
-    agent: parseColor(v('--lm-agent', 'rgb(127,102,255)')),
-    council: parseColor(v('--lm-council', 'rgb(34,197,94)')),
+    skill: v('--lm-skill', [250, 214, 40]),
+    agent: v('--lm-agent', [127, 102, 255]),
+    council: v('--lm-council', [34, 197, 94]),
     text: [246, 241, 231],
     muted: [184, 176, 165],
     ground: [13, 12, 16],
     font: getComputedStyle(document.body).fontFamily || 'sans-serif',
-    mono: v('--font-mono', 'ui-monospace, monospace'),
+    mono:
+      root.getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace',
   }
 }
 
@@ -120,10 +123,6 @@ export function StackGraph({
     return () => window.clearTimeout(id)
   }, [toast])
 
-  // Theme colors for the legend (the theme is in the render's dependencies
-  // through useTheme); the scene reads its own copy.
-  const colors = readColors()
-  const rgb = (c: readonly number[]) => `rgb(${c.join(',')})`
   const aiName = new Map(data.ais.map((ai) => [ai.id, ai.name]))
 
   const control =
@@ -135,7 +134,7 @@ export function StackGraph({
     <section
       aria-label={`${LOOK_LABEL[variant]} view of your items`}
       className={cn(
-        'relative isolate overflow-hidden border border-[var(--st-line)] bg-[#0d0c10] text-[var(--st-text)]',
+        'relative isolate overflow-hidden border border-[var(--st-line)] bg-[var(--st-ground)] text-[var(--st-text)]',
         className,
       )}
     >
@@ -233,21 +232,21 @@ export function StackGraph({
         <span className="flex items-center gap-1.5">
           <i
             className="block size-2.5"
-            style={{ background: rgb(colors.skill), borderRadius: '50%' }}
+            style={{ background: 'var(--lm-skill)', borderRadius: '50%' }}
           />
           Skill
         </span>
         <span className="flex items-center gap-1.5">
           <i
             className="block size-2.5 rotate-45"
-            style={{ background: rgb(colors.agent) }}
+            style={{ background: 'var(--lm-agent)' }}
           />
           Agent
         </span>
         <span className="flex items-center gap-1.5">
           <i
             className="block size-3 [clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]"
-            style={{ background: rgb(colors.council) }}
+            style={{ background: 'var(--lm-council)' }}
           />
           Council
         </span>
@@ -255,7 +254,7 @@ export function StackGraph({
           <span key={ai.id} className="flex items-center gap-1.5">
             <i
               className="block size-2.5 border"
-              style={{ borderColor: rgb(parseColor(ai.color)) }}
+              style={{ borderColor: ai.color }}
             />
             {ai.name}
           </span>

@@ -55,7 +55,8 @@ function stackRgb(color: string): string {
   const value = getComputedStyle(document.documentElement)
     .getPropertyValue(`--st-c-${color}`)
     .trim()
-  return value || '#a39a8f'
+  // parseColor turns an empty value into a neutral grey.
+  return value
 }
 
 /**

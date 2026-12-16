@@ -2,7 +2,7 @@
 
 Which AI covers which of your items. Approved by the owner on 2026-12-05 (README decision log). Build brief: `prompts/stacks.md`. Tasks ST-1 to ST-5 in README section 6.
 
-A **stack** is one AI app the user has (Claude, ChatGPT, Gemini, Cursor, Codex, Copilot, or another) plus the list of the user's own skills, agents, and councils that this AI covers. The page lives at `/stacks` and is signed-in only. Since 2026-12-13 it opens on the By category Orbit and List views (README section 4); each item shows which AIs load it, and the List view has a Your AIs section. The old map and board are gone, so the activity helpers below no longer have a screen.
+A **stack** is one AI app the user has (Claude, ChatGPT, Gemini, Cursor, Codex, Copilot, or another) plus the list of the user's own skills, agents, and councils that this AI covers. The page lives at `/stacks` and is signed-in only. Since 2026-12-16 it has three views (README section 4): Constellation and Map, canvas graphs of the work categories (`src/components/stacks/graph/`), and Your AIs, a board with one column per AI plus the bench (`AiBoard.tsx`). Clicking an item opens its pop-up with the category and the AIs that load it. The old map, board and Orbit are gone, so the activity helpers below no longer have a screen.
 
 ## 1. Behavior
 
