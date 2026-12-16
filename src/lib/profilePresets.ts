@@ -15,7 +15,6 @@ export const DEFAULT_BANNER = 'theme'
 
 export const BANNER_PRESETS: readonly BannerPreset[] = [
   { id: 'theme', label: 'Theme color', background: 'var(--lm-accent)' },
-  { id: 'violet', label: 'Violet', background: '#573be6' },
   { id: 'lemon', label: 'Lemon', background: '#fad628' },
   {
     id: 'dusk',
@@ -55,12 +54,23 @@ export const BANNER_PRESETS: readonly BannerPreset[] = [
   },
 ] as const
 
-const bannerIds = new Set(BANNER_PRESETS.map((banner) => banner.id))
+/**
+ * Retired ids. 'violet' was the default for everyone who never picked a
+ * banner, so it now reads as the theme color (owner, 2026-12-16). The stored
+ * record is left alone: only the reading changes.
+ */
+const LEGACY_BANNERS: Record<string, string> = { violet: 'theme' }
+
+const bannerIds = new Set([
+  ...BANNER_PRESETS.map((banner) => banner.id),
+  ...Object.keys(LEGACY_BANNERS),
+])
 
 /** Unknown or missing ids fall back to the default, so old data never breaks. */
 export function bannerPreset(id: string | null | undefined): BannerPreset {
+  const wanted = (id && LEGACY_BANNERS[id]) || id
   return (
-    BANNER_PRESETS.find((banner) => banner.id === id) ??
+    BANNER_PRESETS.find((banner) => banner.id === wanted) ??
     BANNER_PRESETS.find((banner) => banner.id === DEFAULT_BANNER)!
   )
 }
