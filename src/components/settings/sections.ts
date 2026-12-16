@@ -9,6 +9,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'email', label: 'Email', account: true },
   { id: 'connections', label: 'AI connections', account: true },
   { id: 'account', label: 'Account', account: true },
+  // Shown to admins only (SettingsPage hides it for everyone else).
+  { id: 'testaccounts', label: 'Admin: test accounts', account: true },
 ] as const
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id']

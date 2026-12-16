@@ -11,6 +11,7 @@ import { EmailSettings } from '@/components/settings/EmailSettings'
 import { ConnectedApps } from '@/components/settings/ConnectedApps'
 import type { SettingsSectionId } from '@/components/settings/sections'
 import { SettingsSection as Section } from '@/components/settings/SettingsSection'
+import { TestAccountsSection } from '@/components/settings/TestAccountsSection'
 import { StacksActivity } from '@/components/settings/StacksActivity'
 import { secondaryButton, textLink } from '@/components/studio/parts'
 import { describeServiceError } from '@/lib/studioErrors'
@@ -146,6 +147,12 @@ export default function AccountSections({
             <StacksActivity />
           </Section>
         </>
+      )}
+
+      {section === 'testaccounts' && (
+        <Section id="settings-test-accounts" title="Test accounts">
+          <TestAccountsSection />
+        </Section>
       )}
 
       {section === 'account' && (

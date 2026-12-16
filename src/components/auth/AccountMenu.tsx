@@ -10,7 +10,9 @@ import {
 } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { describeAuthError } from '@/auth/authErrors'
+import type { AuthUser } from '@/lib/auth'
 import { isDemoFounder } from '@/lib/demoRequest'
+import { isNewSignIn } from '@/lib/testAccounts'
 import { useRoute } from '@/router/Router'
 import { Sidebar } from '../nav/Sidebar'
 import { SidebarList } from '../nav/SidebarList'
@@ -26,6 +28,27 @@ const WelcomeGate = lazy(() => import('../welcome/WelcomeGate'))
  * Admin status per uid, asked once per session the first time the menu
  * opens. The services module (and Firestore) loads only then.
  */
+const resetByUser = new Map<string, Promise<void>>()
+function testAccountReset(user: AuthUser): Promise<void> {
+  const key = `${user.uid}@${user.signedInAt ?? ''}`
+  let pending = resetByUser.get(key)
+  if (!pending) {
+    pending = isNewSignIn(user.uid, user.signedInAt)
+      ? import('@/services/testAccounts')
+          .then((module) => module.resetIfTestAccount(user))
+          .then((wiped) => {
+            if (!wiped) return
+            // Start from a clean page so nothing from before the wipe lingers.
+            // Never settles, so the welcome check waits for the new page.
+            window.location.reload()
+            return new Promise<void>(() => {})
+          })
+          .catch(() => {})
+      : Promise.resolve()
+    resetByUser.set(key, pending)
+  }
+  return pending
+}
 const adminByUid = new Map<string, Promise<boolean>>()
 function checkAdmin(uid: string): Promise<boolean> {
   let pending = adminByUid.get(uid)
@@ -212,11 +235,24 @@ function SignedInControl() {
   // Settings, which already has everything it offers. Latched, so it stays
   // mounted after it records itself as shown.
   const signInOpen = dialog !== null
+  // A listed test account wipes itself at sign-in, before the welcome check
+  // looks for a profile. Everyone else settles at once and loads nothing.
+  const [resetDone, setResetDone] = useState<string | null>(null)
   useEffect(() => {
-    if (!uid || welcomeFor === uid) return
+    if (!user) return
+    let active = true
+    void testAccountReset(user).then(() => {
+      if (active) setResetDone(user.uid)
+    })
+    return () => {
+      active = false
+    }
+  }, [user])
+  useEffect(() => {
+    if (!uid || welcomeFor === uid || resetDone !== uid) return
     if (signInOpen || route.name === 'settings') return
     if (needsWelcomeCheck(uid)) setWelcomeFor(uid)
-  }, [uid, welcomeFor, signInOpen, route.name])
+  }, [uid, welcomeFor, signInOpen, route.name, resetDone])
 
   if (!user) return null
   const label = user.displayName || user.email

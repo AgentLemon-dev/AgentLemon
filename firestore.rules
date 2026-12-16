@@ -96,6 +96,9 @@ service cloud.firestore {
       allow update: if signedIn() && request.auth.uid == uid && validProfile(uid)
         && request.resource.data.created_at == resource.data.created_at
         && (request.resource.data.handle == resource.data.handle || !existsAfter(handlePath(resource.data.handle)));
+      // Only an account an admin listed under test_accounts may delete its own
+      // profile, so it can start over (README section 4, 2026-12-16).
+      allow delete: if signedIn() && request.auth.uid == uid && isTestAccount();
       match /relationships/{other} {
         function participant() { return signedIn() && request.auth.uid in [uid, other] && uid != other; }
         function mirrored() { return getAfter(relationshipPath(other, uid)).data == request.resource.data; }
@@ -236,7 +239,8 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && getAfter(userPath(request.auth.uid)).data.handle == handle;
       allow delete: if signedIn() && resource.data.uid == request.auth.uid
-        && getAfter(userPath(request.auth.uid)).data.handle != handle;
+        && (!existsAfter(userPath(request.auth.uid))
+          || getAfter(userPath(request.auth.uid)).data.handle != handle);
     }
     match /connector_grants/{uid} {
       function validGrants() {
@@ -374,6 +378,33 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list, create, update, delete: if false;
+    }
+    // Test accounts (README section 4, 2026-12-16). The id is the lower-case
+    // email. An admin adds and removes them; the account itself may read its
+    // own entry, stamp wiped_at, and remove a one-time entry after its reset.
+    function testAccountPath(email) { return /databases/$(database)/documents/test_accounts/$(email); }
+    function ownTestEmail(email) { return verifiedEmail() && request.auth.token.email.lower() == email; }
+    function isTestAccount() {
+      return verifiedEmail() && exists(testAccountPath(request.auth.token.email.lower()));
+    }
+    match /test_accounts/{email} {
+      function validTestAccount() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['mode', 'updated_at'])
+          && d.keys().hasOnly(['mode', 'updated_at', 'wiped_at'])
+          && d.mode in ['always', 'once']
+          && d.updated_at == request.time
+          && (!d.keys().hasAny(['wiped_at']) || d.wiped_at is timestamp)
+          && email == email.lower() && email.size() <= 320;
+      }
+      allow get: if ownTestEmail(email) || isAdmin();
+      allow list: if isAdmin() && bounded();
+      allow create: if isAdmin() && validTestAccount();
+      allow update: if (isAdmin() && validTestAccount())
+        || (ownTestEmail(email)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wiped_at'])
+          && request.resource.data.wiped_at == request.time);
+      allow delete: if isAdmin() || (ownTestEmail(email) && resource.data.mode == 'once');
     }
     // Friends are people who follow each other: two active follows.
     function activeFollow(target, follower) {
