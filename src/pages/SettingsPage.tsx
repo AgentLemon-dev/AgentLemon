@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { ThemePicker } from '@/components/appearance/ThemePicker'
 import { PageShell } from '@/components/PageShell'
@@ -34,7 +34,23 @@ export default function SettingsPage() {
     window.location.hash,
   )
   // Signed out, only the sections that need no account are listed.
-  const listed = SETTINGS_SECTIONS.filter((s) => signedIn || !s.account)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const uid = user?.uid ?? null
+  useEffect(() => {
+    if (!uid) return
+    let active = true
+    import('@/services/agents')
+      .then((m) => m.isCurrentUserAdmin())
+      .then((admin) => active && setIsAdmin(admin))
+      .catch(() => active && setIsAdmin(false))
+    return () => {
+      active = false
+      setIsAdmin(false)
+    }
+  }, [uid])
+  const listed = SETTINGS_SECTIONS.filter(
+    (s) => (signedIn || !s.account) && (s.id !== 'testaccounts' || isAdmin),
+  )
 
   return (
     <PageShell title="Settings" wide>

@@ -5,6 +5,8 @@ export interface AuthUser {
   email: string
   avatarUrl: string | null
   emailVerified: boolean
+  /** When this sign-in happened. A restored session keeps the same value. */
+  signedInAt?: string
 }
 
 export interface GoogleSignInOptions {
