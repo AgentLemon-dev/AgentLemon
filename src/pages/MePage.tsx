@@ -128,145 +128,145 @@ export default function MePage() {
           ]}
         />
 
-        <h2
-          id="my-items"
-          className="mt-10 text-fg text-3xl font-semibold tracking-[-0.02em]"
-        >
-          My items
-        </h2>
-        <p className="mt-2 max-w-2xl text-fg-muted">
-          Manage your agents, skills, and councils in one place.{' '}
-          <Link
-            to="/stacks"
-            className="font-medium text-accent-fg underline-offset-4 hover:underline"
-          >
-            See which AI covers each one in Stacks
-          </Link>
-          .
-        </p>
+        <div className="pf-hand">
+          <h2 id="my-items" className="mt-10 text-fg text-4xl font-normal">
+            My items
+          </h2>
+          <p className="mt-2 max-w-2xl text-fg-muted">
+            Manage your agents, skills, and councils in one place.{' '}
+            <Link
+              to="/stacks"
+              className="font-medium text-accent-fg underline-offset-4 hover:underline"
+            >
+              See which AI covers each one in Stacks
+            </Link>
+            .
+          </p>
 
-        <nav aria-label="Filter my items" className="mt-6 flex flex-wrap gap-2">
-          {filters.map(({ value, label, count }) => {
-            const active = selected === value
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => show(value)}
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
-                  active
-                    ? 'border-accent bg-accent text-accent-ink'
-                    : 'border-line bg-surface text-fg hover:bg-surface-2'
-                }`}
-              >
-                {label}
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs ${
-                    active ? 'bg-accent-ink/10' : 'bg-surface-2'
+          <nav
+            aria-label="Filter my items"
+            data-r="card"
+            className="mt-6 flex gap-1.5 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5"
+          >
+            {filters.map(({ value, label, count }) => {
+              const active = selected === value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => show(value)}
+                  data-r="control"
+                  className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap px-4 text-xl transition-colors ${
+                    active
+                      ? 'bg-accent text-accent-ink'
+                      : 'text-fg-muted hover:bg-surface-2 hover:text-fg'
                   }`}
                 >
-                  {countText(count)}
-                </span>
-              </button>
-            )
-          })}
-        </nav>
+                  {label}
+                  <span className="text-sm font-normal opacity-70">
+                    {countText(count)}
+                  </span>
+                </button>
+              )
+            })}
+          </nav>
 
-        <div className="mt-8 space-y-8">
-          <section
-            aria-labelledby="me-agents"
-            hidden={selected !== 'all' && selected !== 'agents'}
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2
-                id="me-agents"
-                className="text-lg text-fg text-2xl font-semibold"
-              >
-                Agents you made
-              </h2>
-              <Link to="/studio" className={primaryButton}>
-                New agent
-              </Link>
-            </div>
-            <MyAgents onCount={onCount.agents} />
-          </section>
-
-          <section
-            aria-labelledby="me-skills"
-            hidden={selected !== 'all' && selected !== 'skills'}
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2
-                id="me-skills"
-                className="text-lg text-fg text-2xl font-semibold"
-              >
-                Skills you made
-              </h2>
-              <Link to="/skills/new" className={primaryButton}>
-                New skill
-              </Link>
-            </div>
-            <MySkills onCount={onCount.skills} />
-          </section>
-
-          <section
-            aria-labelledby="me-councils"
-            hidden={selected !== 'all' && selected !== 'councils'}
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2
-                id="me-councils"
-                className="text-lg text-fg text-2xl font-semibold"
-              >
-                Your councils
-              </h2>
-              <Link to="/councils" className={primaryButton}>
-                Browse councils
-              </Link>
-            </div>
-            <MyCouncils onCount={onCount.councils} />
-          </section>
-
-          <section
-            aria-labelledby="me-saved"
-            hidden={selected !== 'saved'}
-            className="space-y-3"
-          >
-            <h2 id="me-saved" className="text-2xl font-semibold text-fg">
-              Saved
-            </h2>
-            <p className="text-fg-muted">
-              Public items you bookmarked. This is the Saved tab on your
-              profile, and the setting below decides who sees it.
-            </p>
-            <MySaved onCount={setSavedCount} />
-          </section>
-
-          <section
-            aria-labelledby="me-shared"
-            className="space-y-3"
-            hidden={selected !== 'all'}
-          >
-            <h2
-              id="me-shared"
-              className="text-lg text-fg text-2xl font-semibold"
+          <div className="pf-cards mt-8 space-y-8">
+            <section
+              aria-labelledby="me-agents"
+              hidden={selected !== 'all' && selected !== 'agents'}
             >
-              Shared with me
-            </h2>
-            <p className="text-fg-muted">
-              Agents, skills, and councils your friends share with friends. Open
-              a friend to see theirs.
-            </p>
-            <SharedWithMe
-              friendExtra={(uid, name) => (
-                <>
-                  <FriendSkills uid={uid} name={name} />
-                  <MyCouncils key={uid} owner={uid} />
-                </>
-              )}
-            />
-          </section>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2
+                  id="me-agents"
+                  className="text-lg text-fg text-2xl font-semibold"
+                >
+                  Agents you made
+                </h2>
+                <Link to="/studio" className={primaryButton}>
+                  New agent
+                </Link>
+              </div>
+              <MyAgents onCount={onCount.agents} />
+            </section>
+
+            <section
+              aria-labelledby="me-skills"
+              hidden={selected !== 'all' && selected !== 'skills'}
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2
+                  id="me-skills"
+                  className="text-lg text-fg text-2xl font-semibold"
+                >
+                  Skills you made
+                </h2>
+                <Link to="/skills/new" className={primaryButton}>
+                  New skill
+                </Link>
+              </div>
+              <MySkills onCount={onCount.skills} />
+            </section>
+
+            <section
+              aria-labelledby="me-councils"
+              hidden={selected !== 'all' && selected !== 'councils'}
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2
+                  id="me-councils"
+                  className="text-lg text-fg text-2xl font-semibold"
+                >
+                  Your councils
+                </h2>
+                <Link to="/councils" className={primaryButton}>
+                  Browse councils
+                </Link>
+              </div>
+              <MyCouncils onCount={onCount.councils} />
+            </section>
+
+            <section
+              aria-labelledby="me-saved"
+              hidden={selected !== 'saved'}
+              className="space-y-3"
+            >
+              <h2 id="me-saved" className="text-2xl font-semibold text-fg">
+                Saved
+              </h2>
+              <p className="text-fg-muted">
+                Public items you bookmarked. This is the Saved tab on your
+                profile, and the setting below decides who sees it.
+              </p>
+              <MySaved onCount={setSavedCount} />
+            </section>
+
+            <section
+              aria-labelledby="me-shared"
+              className="space-y-3"
+              hidden={selected !== 'all'}
+            >
+              <h2
+                id="me-shared"
+                className="text-lg text-fg text-2xl font-semibold"
+              >
+                Shared with me
+              </h2>
+              <p className="text-fg-muted">
+                Agents, skills, and councils your friends share with friends.
+                Open a friend to see theirs.
+              </p>
+              <SharedWithMe
+                friendExtra={(uid, name) => (
+                  <>
+                    <FriendSkills uid={uid} name={name} />
+                    <MyCouncils key={uid} owner={uid} />
+                  </>
+                )}
+              />
+            </section>
+          </div>
         </div>
       </main>
     </RequireAccount>
