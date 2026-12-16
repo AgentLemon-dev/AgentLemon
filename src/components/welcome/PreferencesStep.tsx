@@ -8,8 +8,6 @@ interface PreferencesStepProps {
 export function PreferencesStep({ onDone }: PreferencesStepProps) {
   const [useFor, setUseFor] = useState<Set<string>>(new Set())
   const [useForOther, setUseForOther] = useState('')
-  const [goals, setGoals] = useState<Set<string>>(new Set())
-  const [goalsOther, setGoalsOther] = useState('')
   const [aiApps, setAiApps] = useState<Set<string>>(new Set())
   const [aiAppsOther, setAiAppsOther] = useState('')
   const [helpTopics, setHelpTopics] = useState<Set<string>>(new Set())
@@ -35,9 +33,6 @@ export function PreferencesStep({ onDone }: PreferencesStepProps) {
         const resolveUseFor = [...useFor].map((u) =>
           u === 'Other' ? useForOther.trim() || 'Other' : u,
         )
-        const resolveGoals = [...goals].map((g) =>
-          g === 'Other' ? goalsOther.trim() || 'Other' : g,
-        )
         const resolveAiApps = [...aiApps].map((a) =>
           a === 'Other' ? aiAppsOther.trim() || 'Other' : a,
         )
@@ -47,7 +42,6 @@ export function PreferencesStep({ onDone }: PreferencesStepProps) {
         const { savePreferences } = await import('@/services/preferences')
         await savePreferences({
           ...(resolveUseFor.length > 0 ? { use_for: resolveUseFor } : {}),
-          ...(resolveGoals.length > 0 ? { goals: resolveGoals } : {}),
           ...(resolveAiApps.length > 0 ? { ai_apps: resolveAiApps } : {}),
           ...(resolveHelpTopics.length > 0
             ? { help_topics: resolveHelpTopics }
@@ -138,46 +132,7 @@ export function PreferencesStep({ onDone }: PreferencesStepProps) {
         </div>
       </fieldset>
 
-      {/* Q2: goals, multi pick */}
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium text-fg">
-          What do you want AgentLemon for?
-        </legend>
-        <div className="flex flex-wrap gap-2">
-          {[
-            'Find agents and skills to use',
-            'Share my own',
-            'Use my own skills in all my AI apps',
-            'Just looking',
-          ].map((opt) => (
-            <OptionButton
-              key={opt}
-              value={opt}
-              selected={goals.has(opt)}
-              onClick={() => toggleMulti(goals, setGoals, opt)}
-              multi={true}
-            />
-          ))}
-          <OptionButton
-            value="Other"
-            selected={goals.has('Other')}
-            onClick={() => toggleMulti(goals, setGoals, 'Other')}
-            multi={true}
-          />
-          {goals.has('Other') && (
-            <input
-              type="text"
-              maxLength={60}
-              placeholder="What else?"
-              value={goalsOther}
-              onChange={(e) => setGoalsOther(e.target.value)}
-              className="mt-1 w-full rounded-2xl border border-line bg-surface-2 px-4 py-3 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-accent-fg"
-            />
-          )}
-        </div>
-      </fieldset>
-
-      {/* Q3: ai_apps, multi pick */}
+      {/* Q2: ai_apps, multi pick */}
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-fg">
           Which AI apps do you use?
@@ -211,7 +166,7 @@ export function PreferencesStep({ onDone }: PreferencesStepProps) {
         </div>
       </fieldset>
 
-      {/* Q4: help_topics, multi pick */}
+      {/* Q3: help_topics, multi pick */}
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-fg">
           What do you want help with?

@@ -45,7 +45,8 @@ export function VerificationBadge({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         className={cn(
-          'relative z-10 inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium hover:text-fg',
+          // The ::after grows the tap area to 44 px without changing the look.
+          "relative z-10 inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] hover:text-fg",
           TONE[state],
           className,
         )}

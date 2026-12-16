@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ownerScopedId } from '@/lib/itemTitle'
 import { Link } from '@/router/Router'
 import { VerificationBadge } from '@/components/verification/VerificationBadge'
 
@@ -8,6 +9,7 @@ export function CatalogCard({
   tags = item.tags,
   footer,
   children,
+  title,
 }: {
   kind: 'skill' | 'council'
   item: {
@@ -16,10 +18,13 @@ export function CatalogCard({
     version: string
     description: string
     tags: string[]
+    author?: { handle: string }
   }
   tags?: string[]
   footer: ReactNode
   children?: ReactNode
+  /** Shown instead of `item.name`, such as a skill's readable title. */
+  title?: string
 }) {
   return (
     <article className="card-lift group relative flex h-full flex-col rounded-3xl bg-surface p-6">
@@ -39,9 +44,12 @@ export function CatalogCard({
           to={`/${kind}s/${encodeURIComponent(item.id)}`}
           className="text-left after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent-fg"
         >
-          {item.name}
+          {title ?? item.name}
         </Link>
       </h3>
+      <p className="mt-0.5 break-all font-mono text-xs text-fg-muted">
+        {ownerScopedId(item.author?.handle, item.id)}
+      </p>
 
       <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-fg-muted">
         {item.description}

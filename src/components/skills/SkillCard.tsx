@@ -3,6 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { CatalogCard } from '@/components/catalog/CatalogCard'
 import { AuthorLink } from '@/components/ui'
 import { formatRelativeTime } from '@/lib/format'
+import { skillTitle } from '@/lib/itemTitle'
 import { hasScripts } from './ScriptNotice'
 import { formatBytes, skillBytes } from '@/lib/skillRepository'
 import type { SkillIndexEntry } from '@/types/skill'
@@ -14,6 +15,7 @@ export function SkillCard({ skill }: { skill: SkillIndexEntry }) {
     <CatalogCard
       kind="skill"
       item={skill}
+      title={skillTitle(skill)}
       tags={skill.tags.slice(0, 3)}
       footer={
         <>

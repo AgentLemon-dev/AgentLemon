@@ -67,7 +67,7 @@ export function addSaved(saves: ProfileSaves, key: SavedKey): ProfileSaves {
   if (saves.items.includes(key)) return saves
   if (saves.items.length >= SAVED_MAX)
     throw new Error(
-      `Your Saved tab holds ${SAVED_MAX} items. Remove one to add another.`,
+      `Your Bookmarks tab holds ${SAVED_MAX} items. Remove one to add another.`,
     )
   return { ...saves, items: [key, ...saves.items] }
 }

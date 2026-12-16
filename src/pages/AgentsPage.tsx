@@ -30,7 +30,7 @@ let cachedAgents: AgentManifest[] | null = null
 let cachedQuery: CatalogQuery = DEFAULT_QUERY
 
 /**
- * The agent catalog: keyword filter, category pills, framework filter, sort,
+ * The agent catalog: keyword filter, category pills, sort,
  * the cards, and the detail view. Reads `catalog.json` only (invariant 3).
  * `/agents?agent=<id>` opens one agent; `/?agent=<id>` redirects here.
  */

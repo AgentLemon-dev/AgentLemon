@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PageHold, PageShell } from '@/components/PageShell'
+import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { SkillBadge } from '@/components/skills/parts'
 import { SkillDetail } from '@/components/skills/SkillDetail'
 import { textLink } from '@/components/studio/parts'
@@ -43,11 +44,14 @@ export default function SkillPage() {
     )
 
   return (
-    <PageShell title={skill.name} onClose={() => closeDetail(go, '/skills')}>
+    <PageShell
+      title={skillTitle(skill)}
+      onClose={() => closeDetail(go, '/skills')}
+    >
       <div className="-mt-1 mb-5 flex flex-wrap items-center gap-x-4 gap-y-1">
         <SkillBadge />
         <code className="break-all font-mono text-xs text-fg-muted">
-          {skill.id}@{skill.version}
+          {ownerScopedId(skill.author.handle, skill.id)} · v{skill.version}
         </code>
       </div>
       <SkillDetail

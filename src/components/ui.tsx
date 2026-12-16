@@ -97,7 +97,9 @@ export function AuthorLink({
       to={`/u/${author.handle}`}
       onClick={onNavigate}
       title={`See all public agents from @${displayAuthorHandle(author.handle)}`}
-      className="group/author relative z-10 inline-flex min-w-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
+      // The invisible ::after grows the tap area to 44 px tall without moving
+      // anything (README section 4, 2026-12-16).
+      className="group/author relative z-10 inline-flex min-w-0 rounded after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
     >
       <AuthorTag author={author} />
     </Link>

@@ -4,7 +4,7 @@ import { cn } from '@/components/ui'
 import { CATALOG_SORT_OPTIONS, type CatalogSort } from '@/lib/catalogSort'
 
 export const catalogFieldClass =
-  'h-10 rounded-full border border-line bg-surface-2 px-4 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:ring-2 focus:ring-accent-fg'
+  'h-11 sm:h-10 rounded-full border border-line bg-surface-2 px-4 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:ring-2 focus:ring-accent-fg'
 export const catalogGridClass = 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3'
 export const catalogMessageClass = 'rounded-3xl bg-surface p-10 text-center'
 
@@ -91,7 +91,7 @@ export function CatalogPage({
                     onChange={() => onSort(key)}
                     className="peer sr-only"
                   />
-                  <span className="flex h-9 items-center justify-center whitespace-nowrap rounded-full px-3 text-sm font-medium text-fg-muted transition hover:text-fg peer-checked:bg-surface peer-checked:text-fg peer-focus-visible:outline-2 peer-focus-visible:outline-accent-fg">
+                  <span className="flex h-11 items-center justify-center whitespace-nowrap rounded-full px-3 sm:h-9 text-sm font-medium text-fg-muted transition hover:text-fg peer-checked:bg-surface peer-checked:text-fg peer-focus-visible:outline-2 peer-focus-visible:outline-accent-fg">
                     {label}
                   </span>
                 </label>

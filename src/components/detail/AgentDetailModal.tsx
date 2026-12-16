@@ -23,7 +23,8 @@ import { VoteButtons } from '@/components/ratings/VoteButtons'
 import { CommentsSection } from '@/components/ratings/CommentsSection'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { fetchRatings, type RatingData } from '@/services/ratings'
-import { AuthorLink, cn, CopyButton, FrameworkBadge } from '../ui'
+import { AuthorLink, cn, CopyButton } from '../ui'
+import { ownerScopedId } from '@/lib/itemTitle'
 import { agentInstallText } from '@/lib/installText'
 import { InstallDialog } from './InstallDialog'
 import { SchemaViewer } from './SchemaViewer'
@@ -153,6 +154,18 @@ export function AgentDetailModal({
     document.getElementById(`${baseId}-tab-${next.id}`)?.focus()
   }
 
+  const saveable = agent.visibility === 'public' && uid !== agent.author.uid
+  const install = (
+    <InstallDialog
+      kind="Agent"
+      name={agent.name}
+      directText={agentInstallText(agent)}
+      restricted={!installable}
+      connectedText={installable ? `Use AgentLemon to load agent ${agent.id}@${agent.version} and follow its blueprint for my task.` : undefined}
+      limitation={agent.tools_required.length ? 'This agent requires companion tools. Their actions may be unavailable until you connect those tools separately.' : 'This agent needs no companion tools.'}
+    />
+  )
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
@@ -172,10 +185,9 @@ export function AgentDetailModal({
         <header className="px-5 pt-5 sm:px-7 sm:pt-7">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <FrameworkBadge framework={agent.framework} />
-                <span className="font-mono text-xs text-fg-muted">v{agent.version}</span>
-              </div>
+              <p className="break-all font-mono text-xs text-fg-muted">
+                {ownerScopedId(agent.author.handle, agent.id)} · v{agent.version}
+              </p>
               <h2 id={titleId} className="mt-2 text-lg font-semibold tracking-normal">
                 {agent.name}
               </h2>
@@ -187,10 +199,12 @@ export function AgentDetailModal({
                   initialThumbsUp={rating?.thumbs_up ?? agent.stats.stars}
                   initialThumbsDown={rating?.thumbs_down ?? 0}
                 />
-                <span className="inline-flex items-center gap-1">
-                  <Eye className="size-3.5" />
-                  {formatCount(agent.stats.views)} views
-                </span>
+                {agent.stats.views > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <Eye className="size-3.5" />
+                    {formatCount(agent.stats.views)} views
+                  </span>
+                )}
                 <span>Updated {formatRelativeTime(agent.stats.updated_at)}</span>
                 {uid && uid !== agent.author.uid && (
                   <button
@@ -203,9 +217,6 @@ export function AgentDetailModal({
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-[11px] text-fg-muted">
-                Vote totals in the catalog refresh about hourly.
-              </p>
               {agent.visibility === 'public' && (
                 <div className="mt-2">
                   <VerificationBadge kind="agent" id={agent.id} />
@@ -216,14 +227,21 @@ export function AgentDetailModal({
                   {publicOriginLabel(originApp)}
                 </p>
               )}
-              {agent.visibility === 'public' && uid !== agent.author.uid && (
-                <div className="mt-3">
-                  <ItemSaveActions
-                    kind="agent"
-                    id={agent.id}
-                    load={async () => agent}
-                  />
-                </div>
+              {saveable && (
+                <>
+                  {/* On phones the description comes before the buttons. */}
+                  <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-fg-muted sm:hidden">
+                    {agent.description}
+                  </p>
+                  <div className="mt-3">
+                    <ItemSaveActions
+                      kind="agent"
+                      id={agent.id}
+                      load={async () => agent}
+                      install={install}
+                    />
+                  </div>
+                </>
               )}
             </div>
             <button
@@ -295,16 +313,9 @@ export function AgentDetailModal({
           )}
         </div>
 
-        <footer className="border-t border-line px-5 py-4 sm:px-7">
-          <InstallDialog
-            kind="Agent"
-            name={agent.name}
-            directText={agentInstallText(agent)}
-            restricted={!installable}
-            connectedText={installable ? `Use AgentLemon to load agent ${agent.id}@${agent.version} and follow its blueprint for my task.` : undefined}
-            limitation={agent.tools_required.length ? 'This agent requires companion tools. Their actions may be unavailable until you connect those tools separately.' : 'This agent needs no companion tools.'}
-          />
-        </footer>
+        {!saveable && (
+          <footer className="border-t border-line px-5 py-4 sm:px-7">{install}</footer>
+        )}
       </div>
 
       {showReport && (

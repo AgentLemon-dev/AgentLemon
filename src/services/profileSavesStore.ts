@@ -28,7 +28,7 @@ export function createProfileSavesStore(db: Firestore, uid: string) {
     },
     async save(input: ProfileSaves): Promise<ProfileSaves> {
       if (!isVisibility(input.visibility))
-        throw new Error('Pick who can see your Saved tab.')
+        throw new Error('Pick who can see your Bookmarks tab.')
       const next = parseSaves(input as unknown as Record<string, unknown>)
       await setDoc(ref(uid), { ...next, updated_at: serverTimestamp() })
       return next

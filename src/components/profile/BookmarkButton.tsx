@@ -21,7 +21,8 @@ export function forgetMySaves(uid: string) {
 }
 
 /**
- * Bookmarks a public item to the Saved tab of your profile. This is not
+ * Bookmarks a public item to the Bookmarks tab of your profile (shown as an
+ * icon, README section 4, 2026-12-16). This is not
  * "Save", which makes a private copy: a bookmark is only a pointer, so
  * nothing private can leak through the tab.
  */
@@ -83,7 +84,7 @@ export function BookmarkButton({
       setError(
         reason instanceof Error && /holds \d+ items/.test(reason.message)
           ? reason.message
-          : 'Could not update your Saved tab. Try again.',
+          : 'Could not update your Bookmarks tab. Try again.',
       )
     } finally {
       setBusy(false)
@@ -98,14 +99,18 @@ export function BookmarkButton({
         onClick={toggle}
         disabled={busy}
         aria-pressed={saved === true}
-        title="Bookmark this on the Saved tab of your profile"
+        aria-label={saved ? 'Bookmarked' : 'Bookmark'}
+        title={
+          saved
+            ? 'Bookmarked on your profile. Press to remove it.'
+            : 'Bookmark: keep a link to this on the Bookmarks tab of your profile'
+        }
         className={cn(
-          'inline-flex items-center justify-center gap-2 rounded-full bg-surface-2 font-semibold text-fg transition duration-200 hover:-translate-y-0.5 hover:shadow-lift disabled:cursor-not-allowed disabled:opacity-50',
-          compact ? 'h-9 px-3 text-xs' : 'h-11 px-6 text-sm',
+          'inline-flex items-center justify-center rounded-full bg-surface-2 font-semibold text-fg transition duration-200 hover:-translate-y-0.5 hover:shadow-lift disabled:cursor-not-allowed disabled:opacity-50',
+          compact ? 'size-9' : 'size-11',
         )}
       >
         <Icon className="size-4" aria-hidden="true" />
-        {saved ? 'Bookmarked' : 'Bookmark'}
       </button>
       {error && (
         <span role="alert" className="text-xs text-danger-text">

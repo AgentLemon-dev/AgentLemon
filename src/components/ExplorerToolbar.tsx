@@ -1,6 +1,6 @@
 import { Search, X } from 'lucide-react'
 import { selectedCategories, SORT_OPTIONS, toggleCategory, type CatalogQuery } from '@/lib/catalog'
-import { AGENT_CATEGORIES, AGENT_FRAMEWORKS, FRAMEWORK_LABELS } from '@/types/agent'
+import { AGENT_CATEGORIES } from '@/types/agent'
 import { cn } from './ui'
 
 interface ExplorerToolbarProps {
@@ -11,12 +11,12 @@ interface ExplorerToolbarProps {
 }
 
 const fieldClass =
-  'h-10 rounded-full border border-line bg-surface-2 px-4 text-sm focus:border-accent-fg focus:outline-none'
+  'h-11 rounded-full sm:h-10 border border-line bg-surface-2 px-4 text-sm focus:border-accent-fg focus:outline-none'
 
 export function ExplorerToolbar({ query, onChange, onReset, resultCount }: ExplorerToolbarProps) {
   const selected = selectedCategories(query.category)
   const categories = AGENT_CATEGORIES.filter(({ tag }) => selected.includes(tag))
-  const isFiltered = query.keyword !== '' || selected.length > 0 || query.framework !== 'all'
+  const isFiltered = query.keyword !== '' || selected.length > 0
 
   return (
     <div className="rounded-3xl bg-surface p-3 sm:p-4">
@@ -33,23 +33,6 @@ export function ExplorerToolbar({ query, onChange, onReset, resultCount }: Explo
           />
         </label>
 
-        <label className="flex items-center gap-2 text-sm text-fg-muted">
-          <span className="shrink-0">AI Technology</span>
-          <select
-            value={query.framework}
-            onChange={(event) =>
-              onChange({ framework: event.target.value as CatalogQuery['framework'] })
-            }
-            className={cn(fieldClass, 'w-full lg:w-40 [&>option]:bg-surface-2')}
-          >
-            <option value="all">All AI technologies</option>
-            {AGENT_FRAMEWORKS.map((framework) => (
-              <option key={framework} value={framework}>
-                {FRAMEWORK_LABELS[framework]}
-              </option>
-            ))}
-          </select>
-        </label>
 
         <div
           role="radiogroup"
@@ -64,7 +47,7 @@ export function ExplorerToolbar({ query, onChange, onReset, resultCount }: Explo
               aria-checked={query.sort === key}
               onClick={() => onChange({ sort: key })}
               className={cn(
-                'h-8 flex-1 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition',
+                'h-11 flex-1 whitespace-nowrap sm:h-8 rounded-full px-3.5 text-sm font-medium transition',
                 query.sort === key ? 'bg-accent text-accent-ink' : 'text-fg-muted hover:text-fg',
               )}
             >
