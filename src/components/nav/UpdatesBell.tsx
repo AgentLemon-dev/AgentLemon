@@ -188,6 +188,7 @@ function BellPanel({ uid }: { uid: string }) {
         aria-label={label}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
+        data-r="control"
         onClick={() => setOpen((value) => !value)}
         className={cn(
           'relative inline-flex size-10 items-center justify-center rounded-full text-fg transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',

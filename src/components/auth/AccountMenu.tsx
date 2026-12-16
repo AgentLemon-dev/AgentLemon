@@ -82,6 +82,7 @@ function VisitorControl() {
       <button
         type="button"
         onClick={() => openSignIn()}
+        data-r="control"
         className={cn(primaryButtonClass, 'max-md:hidden')}
       >
         Sign in

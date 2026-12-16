@@ -3,7 +3,6 @@ import {
   Bug,
   Orbit,
   Palette,
-  Settings,
   UserRound,
   type LucideIcon,
 } from 'lucide-react'
@@ -60,7 +59,6 @@ export function accountItems(options: {
       icon: Orbit,
       routes: ['stacks', 'stack-settings'],
     },
-    { id: 'settings', to: '/settings', label: 'Settings', icon: Settings },
   ]
   if (options.founder)
     items.push({
