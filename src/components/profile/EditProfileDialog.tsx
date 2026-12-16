@@ -18,6 +18,7 @@ import {
   AVATAR_PRESETS,
   BANNER_PRESETS,
   GOOGLE_AVATAR,
+  bannerPreset,
 } from '@/lib/profilePresets'
 import { Link } from '@/router/Router'
 import { AvatarGlyph, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
@@ -45,7 +46,7 @@ export function EditProfileDialog({
   const [links, setLinks] = useState<string[]>(
     initial.links.length ? initial.links : [''],
   )
-  const [banner, setBanner] = useState(initial.banner)
+  const [banner, setBanner] = useState(bannerPreset(initial.banner).id)
   const [avatar, setAvatar] = useState(initial.avatar)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

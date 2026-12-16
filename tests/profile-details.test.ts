@@ -48,5 +48,6 @@ test('stored data that is odd reads as defaults', () => {
   assert.equal(d.banner, 'theme')
   assert.equal(d.avatar, 'bolt')
   assert.equal(bannerPreset('gone').id, 'theme')
+  assert.equal(bannerPreset('violet').id, 'theme')
   assert.ok(isAvatarChoice('google'))
 })
