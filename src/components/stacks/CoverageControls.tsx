@@ -1,12 +1,7 @@
-import { Plus, Route } from 'lucide-react'
-import { PinnedItems, type PinsState } from '@/components/stacks/PinnedItems'
-import { StackShareSwitch } from '@/components/stacks/StackShareSwitch'
-import { Dialog, StackTile } from '@/components/stacks/parts'
-import type { LoadedItem } from '@/components/stacks/useStacks'
+import type { PinsState } from '@/components/stacks/PinnedItems'
+import { StackTile } from '@/components/stacks/parts'
 import type { usePublicStacks } from '@/components/stacks/usePublicStacks'
-import { primaryButtonClass, secondaryButtonClass } from '@/components/ui'
-import { MAX_STACKS, placementOf } from '@/lib/stacks'
-import { Link } from '@/router/Router'
+import { placementOf } from '@/lib/stacks'
 import type { ItemKey, StacksDoc } from '@/types/stack'
 
 /** What the Stacks page can do to AI coverage. Wired in StacksPage. */
@@ -68,92 +63,5 @@ export function CoverageChecks({
         })}
       </ul>
     </fieldset>
-  )
-}
-
-/** Your AIs: one card per stack, plus rules, new stack and pinned items. */
-export function YourAisDialog({
-  doc,
-  items,
-  actions,
-  onClose,
-}: {
-  doc: StacksDoc
-  items: readonly LoadedItem[]
-  actions: CoverageActions
-  onClose: () => void
-}) {
-  const count = (id: string) =>
-    items.filter((item) =>
-      placementOf(doc, `${item.kind}:${item.id}`)?.stacks.includes(id),
-    ).length
-  return (
-    <Dialog
-      title="Your AIs"
-      caption="Which AI loads each item. Changing this never changes an item's category."
-      onClose={onClose}
-      size="lg"
-      footer={
-        <>
-          <button
-            type="button"
-            onClick={() => {
-              onClose()
-              actions.rules()
-            }}
-            className={secondaryButtonClass}
-          >
-            <Route className="size-4" aria-hidden="true" />
-            Routing rules
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onClose()
-              actions.newStack()
-            }}
-            disabled={doc.stacks.length >= MAX_STACKS}
-            className={primaryButtonClass}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            New stack
-          </button>
-        </>
-      }
-    >
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {doc.stacks.map((stack) => (
-          <li
-            key={stack.id}
-            className="rounded-2xl border border-border bg-surface p-4"
-          >
-            <div className="flex items-center gap-3">
-              <StackTile stack={stack} />
-              <div className="min-w-0">
-                <p className="font-medium break-words text-fg">{stack.name}</p>
-                <p className="text-sm text-fg-muted">
-                  {count(stack.id)} {count(stack.id) === 1 ? 'item' : 'items'}
-                </p>
-              </div>
-              <Link
-                to={`/stacks/${stack.id}`}
-                className="ml-auto text-sm font-semibold text-fg underline underline-offset-4"
-              >
-                Settings
-              </Link>
-            </div>
-            <StackShareSwitch
-              stack={stack}
-              items={items}
-              sharing={actions.sharing}
-              compact
-            />
-          </li>
-        ))}
-      </ul>
-      <div className="mt-4">
-        <PinnedItems stacks={doc.stacks} pins={actions.pins} />
-      </div>
-    </Dialog>
   )
 }
