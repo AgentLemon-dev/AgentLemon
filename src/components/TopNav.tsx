@@ -23,7 +23,10 @@ export function TopNav() {
 
   return (
     // Relative to this header, the phone search covers the bar.
-    <header className="sticky top-0 z-30 border-b border-line bg-page">
+    <header
+      data-site-header
+      className="sticky top-0 z-30 border-b border-line bg-page"
+    >
       <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:px-6 md:h-16 md:py-0 lg:gap-6 lg:px-10">
         <Link
           to="/"

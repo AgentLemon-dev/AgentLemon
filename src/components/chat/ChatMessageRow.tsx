@@ -175,6 +175,7 @@ export function ChatMessageRow({
           <div
             id={menuId}
             hidden={!open}
+            data-popover
             className={cn(
               'absolute right-0 z-10 w-44 rounded-xl border border-line bg-surface p-1 shadow-lift',
               openUp ? 'bottom-full mb-1' : 'top-full mt-1',

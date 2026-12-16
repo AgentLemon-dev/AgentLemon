@@ -46,7 +46,9 @@ html[data-theme='t1']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   border: 1px solid #d1d1d1 !important;
   background: #fff !important;
@@ -85,7 +87,9 @@ html[data-theme='t2']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   border: 1px solid #1a1a1a !important;
   background: transparent !important;
@@ -126,7 +130,9 @@ html[data-theme='t3']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   border: 1px solid #4b4b4b !important;
   background: #2c2c2c !important;
@@ -160,7 +166,9 @@ html[data-theme='t4']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   border: 2px solid #7c5cff !important;
   background: #f6f3ff !important;
@@ -217,7 +225,9 @@ html[data-theme='t5']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   border: 1px solid rgb(139 140 255 / 0.5) !important;
   background: rgb(139 140 255 / 0.05) !important;
@@ -263,7 +273,9 @@ html[data-theme='t6']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   border: 1px solid #0a0a0a !important;
   box-shadow: none !important;
@@ -318,7 +330,9 @@ html[data-theme='t7a']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   background: rgb(255 255 255 / 0.6) !important;
   backdrop-filter: blur(30px) saturate(180%);
@@ -333,11 +347,28 @@ html[data-theme='t7a'] :is(a, button)[class*='bg-accent'] {
     inset 0 1px 0 rgb(255 255 255 / 0.7),
     0 0 0 1px rgb(160 130 0 / 0.5);
 }
-html[data-theme='t7a'] header,
+html[data-theme='t7a'] header:not([data-site-header]),
 html[data-theme='t7a'] nav {
   background: rgb(255 255 255 / 0.55) !important;
   backdrop-filter: blur(30px) saturate(180%);
   border-bottom: 1px solid rgb(214 176 0 / 0.4) !important;
+}
+/* The header's blur sits on a layer behind it: a blur on the header itself
+   would trap its full-screen pop-ups (the bell and the menu on phones) inside
+   the header's box. */
+html[data-theme='t7a'] header[data-site-header] {
+  background: transparent !important;
+  border-bottom: 1px solid rgb(214 176 0 / 0.4) !important;
+  isolation: isolate;
+}
+html[data-theme='t7a'] header[data-site-header]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(255 255 255 / 0.55);
+  backdrop-filter: blur(30px) saturate(180%);
+  pointer-events: none;
 }
 
 /* ---------- t7b ---------- */
@@ -379,29 +410,61 @@ html[data-theme='t7b']
     [class*='rounded-2xl'],
     [class*='rounded-xl']
   ):not([class*='after:']):not(button):not(a):not([data-own-look]):not(
-    [aria-modal='true']
+    [role='dialog']
+  ):not([role='menu']):not([role='tooltip']):not([role='listbox']):not(
+    [data-popover]
   ):not(dialog) {
   background: rgb(200 190 255 / 0.08) !important;
   backdrop-filter: blur(36px) saturate(170%);
   border: 1px solid rgb(150 130 255 / 0.4) !important;
   box-shadow: 0 8px 32px rgb(0 0 0 / 0.3) !important;
 }
-html[data-theme='t7b'] header,
+html[data-theme='t7b'] header:not([data-site-header]),
 html[data-theme='t7b'] nav {
   background: rgb(200 190 255 / 0.07) !important;
   backdrop-filter: blur(36px) saturate(170%);
   border-bottom: 1px solid rgb(150 130 255 / 0.4) !important;
 }
+/* The header's blur sits on a layer behind it: a blur on the header itself
+   would trap its full-screen pop-ups (the bell and the menu on phones) inside
+   the header's box. */
+html[data-theme='t7b'] header[data-site-header] {
+  background: transparent !important;
+  border-bottom: 1px solid rgb(150 130 255 / 0.4) !important;
+  isolation: isolate;
+}
+html[data-theme='t7b'] header[data-site-header]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(200 190 255 / 0.07);
+  backdrop-filter: blur(36px) saturate(170%);
+  pointer-events: none;
+}
 
-/* ---------- Modal dialogs ---------- */
-/* Every theme's card look skips modal dialogs: in see-through themes (t2, t5,
-   t7a, t7b) it made dialog text unreadable over the page (Aidan, 2026-12-16,
-   README section 4). A modal is always a solid panel in the theme's surface
-   color, and the scrim behind it is darker and softly blurred. */
-html[data-theme] [role='dialog'][aria-modal='true'],
-html[data-theme] dialog {
+/* ---------- Dialogs, menus and popovers ---------- */
+/* Every theme's card look skips dialogs, menus, tooltips and list pop-ups: in
+   see-through themes (t2, t5, t7a, t7b) it made their text unreadable over the
+   page (Aidan, 2026-12-16, README section 4; the bell on phones was the second
+   report). They are always a solid panel in the theme's surface color. A
+   pop-up with its own fixed look (the always-dark map tooltip) opts out with
+   data-own-look; a floating panel without a menu or dialog role opts in with
+   data-popover. */
+html[data-theme]
+  :is(
+    [role='dialog'],
+    [role='menu'],
+    [role='tooltip'],
+    [role='listbox'],
+    [data-popover],
+    dialog
+  ):not([data-own-look]) {
   background-color: var(--lm-surface) !important;
   backdrop-filter: none !important;
+  border-color: var(--lm-border) !important;
+}
+html[data-theme] :is([role='dialog'][aria-modal='true'], dialog) {
   border: 1px solid var(--lm-border) !important;
   box-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.55) !important;
 }

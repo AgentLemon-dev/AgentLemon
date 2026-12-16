@@ -654,6 +654,7 @@ export function LiveChip({
         id={tipId}
         role="tooltip"
         hidden={!open}
+        data-own-look={tone === 'map' ? '' : undefined}
         className={cn(
           'absolute top-full left-0 z-40 mt-2 w-72 rounded-2xl p-3 text-left text-xs leading-5 font-normal tracking-normal normal-case',
           // Solid, not glass: a blur inside the glass header does not blur.
