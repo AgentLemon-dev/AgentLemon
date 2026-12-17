@@ -537,20 +537,29 @@ test('account calls stay within the Firestore budget, overwrite nothing, and pre
     assert.deepEqual(client.calls, ['connector_grants/alice', ...calls])
     return result
   }
-  assert.deepEqual(await invoke('account_status', {}, ['users/alice']), {
-    handle: 'alice',
-    email_confirmed: true,
-    tools: [
-      'account_status',
-      'list_my_items',
-      'get_item',
-      'get_my_stack',
-      'update_bookmark',
-      'save_agent',
-      'save_skill',
-      'save_council',
-    ],
-  })
+  // Plus the three owner-only reads behind update notices (2026-12-17).
+  assert.deepEqual(
+    await invoke('account_status', {}, [
+      'users/alice',
+      'users/alice/private/stack_pins',
+      'profile_saves/alice',
+      'users/alice/private/bell_seen',
+    ]),
+    {
+      handle: 'alice',
+      email_confirmed: true,
+      tools: [
+        'account_status',
+        'list_my_items',
+        'get_item',
+        'get_my_stack',
+        'update_bookmark',
+        'save_agent',
+        'save_skill',
+        'save_council',
+      ],
+    },
+  )
   await invoke('list_my_items', {}, ['query'])
   await invoke('get_item', { kind: 'agent', id: SEED_AGENTS[0].id }, [])
   const manifest = {

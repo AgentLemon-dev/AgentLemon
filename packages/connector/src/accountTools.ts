@@ -61,6 +61,8 @@ import {
   getMyStackArgs,
   logLoad,
   placeSavedItems,
+  NOTICES_INSTRUCTION,
+  readNotices,
   updateBookmark,
   updateBookmarkArgs,
   type OwnItem,
@@ -238,6 +240,11 @@ interface Context {
   now: () => number
   publicAgent: (id: string, version?: string) => Promise<AgentManifest | null>
   publicSkill: (id: string, version?: string) => Promise<SkillManifest | null>
+  /** Newest public version from the cached lists. Cheaper than publicSkill. */
+  latestVersion?: (
+    kind: 'agent' | 'skill',
+    id: string,
+  ) => Promise<string | null>
   publicCouncils: () => Promise<CouncilIndexEntry[]>
   grant?: Grant
   publicOrigins?:
@@ -1104,9 +1111,14 @@ async function listOwnItems({ db, access }: Context): Promise<OwnItem[]> {
 function withLatest(context: Context) {
   return {
     ...context,
-    latestVersion: async (kind: 'agent' | 'skill', id: string) =>
-      (await (kind === 'agent' ? context.publicAgent : context.publicSkill)(id))
-        ?.version ?? null,
+    latestVersion:
+      context.latestVersion ??
+      (async (kind: 'agent' | 'skill', id: string) =>
+        (
+          await (kind === 'agent' ? context.publicAgent : context.publicSkill)(
+            id,
+          )
+        )?.version ?? null),
   }
 }
 
@@ -1122,9 +1134,14 @@ export async function runAccountTool(
       const confirmed = identity(context.access.idToken).verified
       const canSave =
         confirmed && !!person && context.access.scopes.includes(WRITE)
+      const notices = await readNotices(withLatest(context))
       return jsonResult({
         handle: person?.handle ?? null,
         email_confirmed: confirmed,
+        ...(notices.length > 0 && {
+          notices,
+          notices_instruction: NOTICES_INSTRUCTION,
+        }),
         tools: accountTools
           .filter(({ name }) => !writeToolNames.has(name) || canSave)
           .map(({ name }) => name),

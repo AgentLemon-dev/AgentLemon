@@ -120,23 +120,37 @@ export function createConnector(options: ConnectorOptions = {}) {
     return new Response(response.body, { status: response.status, headers })
   }
 
-  async function publicSkill(id: string, version?: string) {
-    async function read(path: string) {
-      const url = new URL(path, CATALOG_URL).href
-      let response: Response
-      try {
-        response = await fetchCatalog(url)
-      } catch {
-        throw new Error(UNREACHABLE_MESSAGE)
-      }
-      return readPublicResponse(response, url)
+  async function readCatalogFile(path: string) {
+    const url = new URL(path, CATALOG_URL).href
+    let response: Response
+    try {
+      response = await fetchCatalog(url)
+    } catch {
+      throw new Error(UNREACHABLE_MESSAGE)
     }
+    return readPublicResponse(response, url)
+  }
+  async function loadSkillIndex() {
     if (!skillIndex || now() - skillIndex.at >= CACHE_MS)
       skillIndex = {
-        value: parsePublicSkillIndex(await read('skills.json')),
+        value: parsePublicSkillIndex(await readCatalogFile('skills.json')),
         at: now(),
       }
-    const entry = skillIndex.value.skills.find((skill) => skill.id === id)
+    return skillIndex.value
+  }
+  /** The newest public skill version from the cached list: one request at most. */
+  async function latestSkillVersion(id: string) {
+    return (
+      (await loadSkillIndex()).skills.find((skill) => skill.id === id)
+        ?.version ?? null
+    )
+  }
+
+  async function publicSkill(id: string, version?: string) {
+    const read = readCatalogFile
+    const entry = (await loadSkillIndex()).skills.find(
+      (skill) => skill.id === id,
+    )
     if (!entry) return null
     const pin = version ?? entry.version
     let raw: unknown
@@ -305,6 +319,11 @@ export function createConnector(options: ConnectorOptions = {}) {
                     ? resolve(version ? `${id}@${version}` : id)
                     : Promise.resolve(null),
                 publicSkill,
+                latestVersion: async (kind, id) =>
+                  kind === 'skill'
+                    ? latestSkillVersion(id)
+                    : (agents.find((agent) => agent.id === id)?.version ??
+                      null),
                 publicCouncils: async () => {
                   const url = new URL('councils.json', CATALOG_URL).href
                   return parsePublicCouncilIndex(
