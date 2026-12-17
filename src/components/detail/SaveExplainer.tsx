@@ -4,8 +4,10 @@ import { secondaryButtonClass } from '@/components/ui'
 
 /**
  * What "Make my version" and "Bookmark" do (README section 4, 2026-12-17).
- * Two short paragraphs each: a hover card on desktop, and on phones, which
- * cannot hover, an info button that opens both in a bottom sheet.
+ * Two short paragraphs each: a hover card where a pointer can hover, and at
+ * every width a circled info button that opens both (a bottom sheet on
+ * phones, a small dialog on wider screens). Tablets with a mouse get the
+ * button too: their hover is unreliable (Aidan, 2026-12-17).
  */
 export type ExplainKind = 'agent' | 'skill' | 'council'
 
@@ -72,8 +74,8 @@ export function HoverExplainer({
   )
 }
 
-/** Phones only: a small info button that opens both explanations. */
-export function PhoneExplainer({ kind }: { kind: ExplainKind }) {
+/** A circled info button, shown at every width, that opens both explanations. */
+export function InfoExplainer({ kind }: { kind: ExplainKind }) {
   const [open, setOpen] = useState(false)
   const text = explainers(kind)
 
@@ -93,12 +95,12 @@ export function PhoneExplainer({ kind }: { kind: ExplainKind }) {
         aria-label="What is the difference between Make my version and Bookmark?"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="inline-flex size-9 shrink-0 items-center justify-center self-center text-fg-muted hover:text-fg sm:hidden"
+        className="inline-flex size-9 shrink-0 items-center justify-center self-center text-fg-muted hover:text-fg"
       >
         <Info className="size-5" aria-hidden="true" />
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 sm:hidden">
+        <div className="fixed inset-0 z-50">
           <button
             type="button"
             aria-label="Close"
@@ -109,11 +111,11 @@ export function PhoneExplainer({ kind }: { kind: ExplainKind }) {
             role="dialog"
             aria-modal="true"
             aria-label="Make my version or Bookmark"
-            className="absolute inset-x-0 bottom-0 border-t border-fg bg-surface px-5 pb-6 pt-4 shadow-lift"
+            className="absolute inset-x-0 bottom-0 border-t border-fg bg-surface px-5 pb-6 pt-4 shadow-lift sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[24rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:border sm:pt-5"
           >
             <span
               aria-hidden="true"
-              className="mx-auto mb-4 block h-1 w-9 rounded-full bg-fg/25"
+              className="mx-auto mb-4 block h-1 w-9 rounded-full bg-fg/25 sm:hidden"
             />
             <Body {...text.mine} />
             <hr className="my-4 border-line" />

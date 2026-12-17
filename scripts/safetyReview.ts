@@ -82,6 +82,27 @@ export interface Summary {
 export const reviewKey = (c: Pick<Candidate, 'kind' | 'id'>) =>
   `${c.kind}_${c.id}`
 
+/**
+ * Actions logs of this repository are public, so a refusal is logged only when
+ * it is one of the review code's own fixed messages, which quote nothing from
+ * the item. Anything else stays out of the log.
+ */
+const SAFE_REASONS = [
+  'Review and remove personal information in the publishing step before sharing.',
+  'Skill does not exist',
+  'Agent does not exist',
+  'Council does not exist',
+  'Skill id mismatch',
+  'Agent id mismatch',
+  'Missing or insufficient permissions.',
+  'This item changed. Reload it before sharing.',
+]
+export function safeReason(message: string): string {
+  const text = message.replace(/^A person needs to look at this: /, '')
+  const hit = SAFE_REASONS.find((reason) => text.includes(reason))
+  return hit ?? 'reason not logged; see the item card'
+}
+
 export async function runReview(deps: Deps): Promise<Summary> {
   const summary: Summary = {
     published: 0,
@@ -146,12 +167,14 @@ export async function runReview(deps: Deps): Promise<Summary> {
       // not count (a count here would rebuild the catalog on every run).
       const seen = await deps.getReview(key)
       if (seen?.state === 'unsure' && seen.content_hash === hash) {
-        deps.log(`${key}: still waits for a person`)
+        deps.log(
+          `${key}: still waits for a person (${safeReason(seen.reasons?.[0]?.why ?? '')})`,
+        )
         continue
       }
-      // Only the key: the message can quote the private text it found, and
-      // Actions logs of this repository are public.
-      deps.log(`${key}: needs a person`)
+      deps.log(
+        `${key}: needs a person (${safeReason((error as Error).message)})`,
+      )
       await save(
         c,
         hash,

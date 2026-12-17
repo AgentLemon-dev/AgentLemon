@@ -1,7 +1,7 @@
 import { BookmarkButton } from '@/components/profile/BookmarkButton'
 import {
   HoverExplainer,
-  PhoneExplainer,
+  InfoExplainer,
   explainers,
 } from '@/components/detail/SaveExplainer'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
@@ -286,7 +286,7 @@ export default function CouncilPage() {
             {view.public && (
               <BookmarkButton kind="council" id={council.id} explain />
             )}
-            {view.public && <PhoneExplainer kind="council" />}
+            {view.public && <InfoExplainer kind="council" />}
             {view.public && uid && uid !== council.author.uid && (
               <button
                 type="button"
