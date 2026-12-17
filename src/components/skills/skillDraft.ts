@@ -414,6 +414,10 @@ function belongsTo(path: string, key: string): boolean {
   )
 }
 
+/** Editing a skill whose id a sample owns: it can only be shared after a move. */
+export const SAMPLE_ADDRESS_EDIT =
+  'An AgentLemon sample already uses this web address, so this skill can only be shared after you move it to its own address.'
+
 export interface CheckContext {
   /** Ids in the public skills file, checked on create only. */
   takenIds?: ReadonlySet<string> | null
@@ -470,6 +474,12 @@ export function checkDraft(
     )
   else if (!context.live && context.takenIds?.has(manifest.id))
     add('id', 'A public skill already uses this id. Choose another one.')
+  else if (
+    context.live &&
+    manifest.visibility !== 'private' &&
+    isReservedId('skill', manifest.id)
+  )
+    add('id', SAMPLE_ADDRESS_EDIT)
 
   const live = context.live
   if (

@@ -16,6 +16,7 @@ import {
   effectiveId,
   freeSkillId,
   idStatus,
+  SAMPLE_ADDRESS_EDIT,
   emptySkillDraft,
   foldDiff,
   loadPrompt,
@@ -958,4 +959,20 @@ test('the web address is suggested from the name and steers around taken ids', (
     idStatus(draftWith(files, { id: 'pdf-forms', idTouched: true }), avoid),
     { state: 'taken', id: 'pdf-forms', sample: false },
   )
+})
+
+test('an edited skill on a sample address cannot be shared until it moves', () => {
+  const sample = RESERVED_SKILL_IDS[0]
+  const files: SkillFile[] = [
+    { path: 'SKILL.md', kind: 'instructions', content: SKILL_MD },
+  ]
+  const priv = checkDraft(draftWith(files), me).manifest
+  const live = { ...priv, id: sample, visibility: 'private' } as never
+  const draft = draftWith(files, { id: sample, idTouched: true })
+  const keepPrivate = checkDraft({ ...draft, visibility: 'private' }, me, {
+    live,
+  })
+  assert.ok(!keepPrivate.problems.some((p) => p.field === 'id'))
+  const share = checkDraft({ ...draft, visibility: 'public' }, me, { live })
+  assert.ok(share.problems.some((p) => p.message === SAMPLE_ADDRESS_EDIT))
 })

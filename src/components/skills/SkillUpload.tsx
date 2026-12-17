@@ -48,6 +48,7 @@ import {
 import { getProfile, type UserProfile } from '@/services/profiles'
 import { UsernamePrompt } from './UsernamePrompt'
 import * as skillsApi from '@/services/skills'
+import { isReservedId } from '@/lib/reservedIds'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
 import { entriesFromDrop, entriesFromFileList } from './filePickers'
 import {
@@ -64,6 +65,7 @@ import {
   draftFiles,
   effectiveId,
   emptySkillDraft,
+  freeSkillId,
   idStatus,
   frontmatterOf,
   readUpload,
@@ -82,6 +84,8 @@ import type { ItemRef } from '@/types/skill'
 
 /** A message carried across the remount that follows a first save. */
 let flash: string | null = null
+/** A skill being moved to a new web address: its draft and old id. */
+let moving: { draft: SkillDraft; from: string } | null = null
 
 type Load =
   | { state: 'loading' }
@@ -107,12 +111,23 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   )
   const [live, setLive] = useState<SkillRecord | null>(null)
   const [pendingEdit, setPendingEdit] = useState<SkillRecord | null>(null)
-  const [draft, setDraft] = useState<SkillDraft>(() => ({
-    ...emptySkillDraft(),
-    source: 'text',
-    text: '',
-  }))
-  const [guided, setGuided] = useState(!editing)
+  const [movingFrom] = useState<string | null>(() => {
+    if (editing || !moving) return null
+    return moving.from
+  })
+  const [draft, setDraft] = useState<SkillDraft>(() => {
+    if (!editing && moving) {
+      const next = moving.draft
+      moving = null
+      return next
+    }
+    return {
+      ...emptySkillDraft(),
+      source: 'text',
+      text: '',
+    }
+  })
+  const [guided, setGuided] = useState(!editing && movingFrom === null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -391,6 +406,14 @@ export function SkillUpload({ editId }: { editId: string | null }) {
       const result = await saveSkill(skillsApi, manifest, live)
       if (result.kind === 'created') {
         flash = result.message
+        if (movingFrom && movingFrom !== result.id) {
+          try {
+            await skillsApi.deleteSkill(movingFrom)
+            flash += ` It moved from ${movingFrom}, which is deleted.`
+          } catch {
+            flash += ` Delete the old copy (${movingFrom}) in My items.`
+          }
+        }
         go(`/skills/new?edit=${encodeURIComponent(result.id)}`, {
           replace: true,
         })
@@ -741,6 +764,17 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           </dl>
         )}
         <OtherFindings check={check} field="name" />
+        {!guided && !editing && (
+          <WebAddressLine
+            status={idStatus(draft, avoid)}
+            onChange={() => {
+              setIdOpen(true)
+              requestAnimationFrame(() =>
+                document.getElementById(`${ids}-id`)?.focus(),
+              )
+            }}
+          />
+        )}
         {!guided && (
           <TextField
             id={`${ids}-title`}
@@ -901,6 +935,34 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           <p className="text-xs text-fg-muted">
             Pick a username at the top of this page to save.
           </p>
+        )}
+        {editing && live && isReservedId('skill', draft.id) && (
+          <Notice tone="warn" title="This skill needs its own web address">
+            <p>
+              <code className="font-mono">{draft.id}</code> belongs to an
+              AgentLemon sample, so it can't be shared under that address. Move
+              it to{' '}
+              <code className="font-mono">
+                {freeSkillId(draft.id, { handle: profile?.handle })}
+              </code>{' '}
+              (you can change that on the next page). The name, files and
+              version stay the same, and the old address is deleted once the new
+              one is saved.
+            </p>
+            <button
+              type="button"
+              className={primaryButton + ' mt-3'}
+              onClick={() => {
+                moving = {
+                  draft: { ...draft, id: '', idTouched: false },
+                  from: draft.id,
+                }
+                go('/skills/new')
+              }}
+            >
+              Move to a new address
+            </button>
+          </Notice>
         )}
         {showAll && check.problemCount > 0 && (
           <Notice
