@@ -1,6 +1,10 @@
 import { Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRoute } from '@/router/Router'
+import type { RouteName } from '@/router/routes'
+import { cn } from '../ui'
+
+const INLINE_ROUTES: readonly RouteName[] = ['home', 'skills', 'agents']
 
 /**
  * The site-wide search field. Enter opens `/search?q=...`, which reads the
@@ -16,6 +20,9 @@ export function NavSearch() {
     : ''
   const [value, setValue] = useState(urlQuery)
   const [expanded, setExpanded] = useState(false)
+  // On Home, Skills and Agents a phone shows the search box itself, on its own
+  // row under the logo, instead of an icon (README section 4, 2026-12-17).
+  const inlineOnPhone = INLINE_ROUTES.includes(route.name)
   const inputRef = useRef<HTMLInputElement>(null)
   const iconRef = useRef<HTMLButtonElement>(null)
 
@@ -54,7 +61,10 @@ export function NavSearch() {
         aria-label="Search AgentLemon"
         aria-expanded={expanded}
         onClick={() => setExpanded(true)}
-        className="ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-fg transition hover:bg-surface-2 md:hidden"
+        className={cn(
+          'ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-fg transition hover:bg-surface-2 md:hidden',
+          inlineOnPhone && 'max-md:hidden',
+        )}
       >
         <Search className="size-5" aria-hidden="true" />
       </button>
@@ -63,9 +73,14 @@ export function NavSearch() {
         role="search"
         onSubmit={onSubmit}
         className={
-          expanded
+          expanded && !inlineOnPhone
             ? 'absolute inset-0 z-10 flex items-center gap-2 bg-page px-4 sm:px-6 md:static md:z-auto md:ml-auto md:min-w-24 md:flex-[0_1_18rem] md:bg-transparent md:p-0'
-            : 'hidden md:ml-auto md:block md:min-w-24 md:flex-[0_1_18rem]'
+            : cn(
+                'md:ml-auto md:block md:min-w-24 md:flex-[0_1_18rem]',
+                inlineOnPhone
+                  ? 'order-last w-full basis-full md:order-none md:w-auto md:basis-auto'
+                  : 'hidden',
+              )
         }
       >
         <label className="relative block min-w-0 flex-1">
@@ -93,7 +108,7 @@ export function NavSearch() {
             className="h-10 w-full rounded-full border border-transparent bg-surface-2 pl-10 pr-4 text-sm text-fg placeholder:text-fg-muted focus:border-accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
           />
         </label>
-        {expanded && (
+        {expanded && !inlineOnPhone && (
           <button
             type="button"
             aria-label="Close search"
