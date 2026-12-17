@@ -1,7 +1,6 @@
 import { Plus, Route, Settings, X } from 'lucide-react'
 import { useState, type DragEvent } from 'react'
 import type { CoverageActions } from '@/components/stacks/CoverageControls'
-import { PinnedItems } from '@/components/stacks/PinnedItems'
 import { StackShareSwitch } from '@/components/stacks/StackShareSwitch'
 import {
   KIND_COLOR,
@@ -216,6 +215,7 @@ export function AiBoard({
                           <span className="flex items-center gap-1.5 text-sm text-fg-muted">
                             <span className="min-w-0 truncate">
                               <span className="capitalize">{item.kind}</span>
+                              {item.bookmark && ' · Bookmark'}
                               {' · '}
                               {categoryOf(key)}
                             </span>
@@ -278,7 +278,6 @@ export function AiBoard({
           )
         })}
       </div>
-      <PinnedItems stacks={doc.stacks} pins={actions.pins} />
     </div>
   )
 }

@@ -86,7 +86,6 @@ export function readStackPins(value: unknown): StackPinsDoc | null {
       !isText(pin.author, 100) ||
       !isText(pin.pinned_at, 40) ||
       !Array.isArray(pin.stacks) ||
-      pin.stacks.length < 1 ||
       pin.stacks.length > 12 ||
       !pin.stacks.every((id) => isText(id, 60)) ||
       (pin.dismissed_version !== undefined &&
@@ -142,12 +141,16 @@ export function addPin(
   }
 }
 
-/** Take a pin off one stack; with no stack left the pin is deleted. */
+/**
+ * Take a pin off one stack; with no stack left the pin is deleted. With
+ * `keep`, it stays in the list with no AI (a bookmark in "Not in an AI yet").
+ */
 export function removePin(
   doc: StackPinsDoc,
   key: PinKey,
   stackId: string,
   now: Date,
+  keep = false,
 ): StackPinsDoc {
   const current = doc.pins[key]
   if (!current) return doc
@@ -157,7 +160,7 @@ export function removePin(
   return {
     ...doc,
     updated_at: now.toISOString(),
-    pins: (stacks.length
+    pins: (stacks.length || keep
       ? { ...others, [key]: { ...current, stacks } }
       : others) as Record<PinKey, Pin>,
   }

@@ -28,7 +28,7 @@ test('a pin round-trips through the strict reader', () => {
   assert.deepEqual(readStackPins(JSON.parse(JSON.stringify(doc))), doc)
 })
 
-test('the reader refuses unknown keys, bad keys and empty stack lists', () => {
+test('the reader refuses unknown keys and bad keys, and accepts a bookmark no AI uses', () => {
   const doc = pinned()
   assert.equal(readStackPins({ ...doc, extra: 1 }), null)
   assert.equal(
@@ -39,8 +39,14 @@ test('the reader refuses unknown keys, bad keys and empty stack lists', () => {
     null,
   )
   const bad = structuredClone(doc)
-  bad.pins['skill:options-pricing'].stacks = []
+  bad.pins['skill:options-pricing'].stacks = Array(13).fill('s')
   assert.equal(readStackPins(bad), null)
+  // Moved to "Not in an AI yet" (2026-12-17): kept in the list with no AI.
+  const key = pinKey('skill', 'options-pricing')
+  const kept = removePin(pinned(), key, 'claude', now, true)
+  assert.deepEqual(kept.pins[key].stacks, [])
+  assert.notEqual(readStackPins(JSON.parse(JSON.stringify(kept))), null)
+  assert.equal(removePin(pinned(), key, 'claude', now).pins[key], undefined)
 })
 
 test('a newer public version is reported once, an equal or older one is not', () => {
