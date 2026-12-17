@@ -4,6 +4,7 @@ import {
   formatCouncilRef as formatCouncilItem,
   validateCouncilRecord,
 } from '../../../src/lib/councilSchema'
+import { isReservedId, reservedIdMessage } from '../../../src/lib/reservedIds'
 import { lintCouncil } from '../../../src/services/councilSafety'
 import { formatItemRef } from '../../../src/lib/skillSchema'
 import type { ItemRef } from '../../../src/types/skill'
@@ -686,6 +687,8 @@ async function saveItem(
     ...readiness
   } = prepareChatSave(kind, input, access.uid, person, context.now(), originApp)
   const path = itemCollection(kind) + '/' + record.id
+  if (!asNewVersion && isReservedId(kind, record.id))
+    throw new Error(reservedIdMessage(kind, record.id))
   const needsFixes = warnings.length > 0 && saveAnyway !== true
   let pins: Awaited<ReturnType<typeof councilsPinning>> | undefined
   if (asNewVersion) {
@@ -803,6 +806,8 @@ async function saveCouncil(input: unknown, context: Context) {
   const time = context.now()
   const origin = clientOriginApp(context.grant?.app)
   const path = 'councils/' + manifest.id
+  if (!asNewVersion && isReservedId('council', manifest.id))
+    throw new Error(reservedIdMessage('council', manifest.id))
   const existing = await ownedItem(context, path, asNewVersion)
   const current = asNewVersion ? requirePrivateUpdate(existing) : null
   const updatedAt = new Date(time).toISOString()

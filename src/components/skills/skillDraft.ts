@@ -4,6 +4,7 @@
  * and lintSkill; this file only arranges their results for the screens.
  * docs/SKILLS.md section 10.
  */
+import { isReservedId, reservedIdMessage } from '@/lib/reservedIds'
 import { lintSkill, type LintFinding } from '@/lib/safetyLinter'
 import {
   checkSkillFiles,
@@ -378,6 +379,8 @@ export function checkDraft(
     }
   if (manifest.id === 'new')
     add('id', '"new" is the address of this page. Choose another id.')
+  else if (!context.live && isReservedId('skill', manifest.id))
+    add('id', reservedIdMessage('skill', manifest.id))
   else if (!context.live && context.takenIds?.has(manifest.id))
     add('id', 'A public skill already uses this id. Choose another one.')
 

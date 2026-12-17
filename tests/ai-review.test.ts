@@ -483,3 +483,12 @@ test('a skill is reviewed with every file, not only SKILL.md', () => {
   const text = reviewText('skill', withExtra as never)
   assert.ok(text.includes('REFERENCE-MARKER') && text.includes('SCRIPT-MARKER'))
 })
+
+test("an item using a sample's address is held back with a reason (2026-12-17)", async () => {
+  const { d, store, calls } = deps([agent('campaign-brief-crew')], [PASS])
+  const summary = await runReview(d)
+  assert.equal(summary.published, 0)
+  assert.equal(summary.rejected, 1)
+  assert.deepEqual(calls.rejected, ['campaign-brief-crew'])
+  assert.equal(store.get('agent_campaign-brief-crew')?.state, 'rejected')
+})

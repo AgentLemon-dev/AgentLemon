@@ -35,7 +35,8 @@ const skill = {
   ],
 }
 function sizedAgent(bytes, fill = 'a') {
-  const agent = { ...manifest, description: '' }
+  // Not a sample's id: those are reserved (README section 4, 2026-12-17).
+  const agent = { ...manifest, id: 'cpu-benchmark-agent', description: '' }
   agent.description = fill.repeat(
     bytes - Buffer.byteLength(JSON.stringify(agent)),
   )
