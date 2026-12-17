@@ -106,7 +106,7 @@ export function BottomTabs() {
     <nav
       aria-label="Main"
       data-bottom-tabs
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
     >
       <ul className="mx-auto flex max-w-xl">
         {tabs.map(({ id, label, icon: Icon, to, onPress, routes }) => {

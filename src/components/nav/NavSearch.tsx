@@ -77,9 +77,7 @@ export function NavSearch() {
             ? 'absolute inset-0 z-10 flex items-center gap-2 bg-page px-4 sm:px-6 md:static md:z-auto md:ml-auto md:min-w-24 md:flex-[0_1_18rem] md:bg-transparent md:p-0'
             : cn(
                 'md:ml-auto md:block md:min-w-24 md:flex-[0_1_18rem]',
-                inlineOnPhone
-                  ? 'order-last w-full basis-full md:order-none md:w-auto md:basis-auto'
-                  : 'hidden',
+                inlineOnPhone ? 'min-w-0 flex-1 md:flex-[0_1_18rem]' : 'hidden',
               )
         }
       >

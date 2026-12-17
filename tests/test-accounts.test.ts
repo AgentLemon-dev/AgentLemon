@@ -39,6 +39,8 @@ test('clearing forgets this user and Academy, and nobody else', () => {
   store.set('agentlemon.profile.u1', '{"handle":"x","welcomed":true}')
   store.set('agentlemon.bell.reviews.u1', '[]')
   store.set('agentlemon.academy.done', '["a"]')
+  store.set('agentlemon.firstVisit.seen', '1')
+  store.set('agentlemon.connectorSteps.seen', '1')
   store.set('agentlemon.profile.u2', '{"handle":"y","welcomed":true}')
   store.set('agentlemon.theme', 't6')
   isNewSignIn('u1', 'time')

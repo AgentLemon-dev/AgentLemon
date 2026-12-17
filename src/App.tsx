@@ -63,7 +63,7 @@ export default function App() {
 
   return (
     // A column so the footer sits at the bottom of short pages.
-    <div className="flex min-h-dvh flex-col max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+    <div className="flex min-h-dvh flex-col max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <TopNav />
       <FirstVisitPrompt />
 
