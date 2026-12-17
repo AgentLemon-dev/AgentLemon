@@ -22,7 +22,7 @@ import {
   workItemKey,
   type WorkCategoriesDoc,
 } from '@/lib/workCategories'
-import { HoverExplainer, PhoneExplainer, explainers } from './SaveExplainer'
+import { HoverExplainer, InfoExplainer, explainers } from './SaveExplainer'
 import { cn, primaryButtonClass } from '../ui'
 
 type Manifest = AgentManifest | SkillManifest
@@ -485,7 +485,7 @@ export function ItemSaveActions({
           )}
         </div>
         {id && <BookmarkButton kind={kind} id={id} compact={compact} explain />}
-        {id && <PhoneExplainer kind={kind} />}
+        {id && <InfoExplainer kind={kind} />}
       </div>
       {scripts && <ScriptNotice compact={compact} />}
       {copy && (

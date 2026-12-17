@@ -15,6 +15,7 @@ import { callGroq } from '../scripts/groqClient'
 import {
   reviewKey,
   runReview,
+  safeReason,
   type Candidate,
   type Deps,
 } from '../scripts/safetyReview'
@@ -345,9 +346,24 @@ test('if approving is refused, a person is asked instead of forcing it', async (
   assert.equal(again.unsure, 0)
   assert.deepEqual(
     logs.filter((l) => l.startsWith('agent_a')),
-    ['agent_a: still waits for a person'],
+    [
+      'agent_a: still waits for a person (reason not logged; see the item card)',
+    ],
   )
   assert.ok(!logs.some((l) => l.includes('personal location')))
+})
+
+test('a fixed refusal message from the review code is safe to log', () => {
+  assert.equal(
+    safeReason(
+      'A person needs to look at this: Review and remove personal information in the publishing step before sharing.',
+    ),
+    'Review and remove personal information in the publishing step before sharing.',
+  )
+  assert.equal(
+    safeReason('Found /Users/aidan/notes.md in SKILL.md'),
+    'reason not logged; see the item card',
+  )
 })
 
 const longAgent = (id: string, chars: number) =>
