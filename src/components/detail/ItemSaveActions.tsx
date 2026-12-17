@@ -52,7 +52,7 @@ const base =
   'inline-flex items-center justify-center gap-2 rounded-full bg-surface-2 font-semibold text-fg transition duration-200 hover:-translate-y-0.5 hover:shadow-lift disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Saving before choosing a username makes one up (README section 4, 2026-12-16). */
-async function withProfile<T>(
+export async function withProfile<T>(
   user: { email: string; displayName: string; avatarUrl: string | null },
   work: () => Promise<T>,
 ): Promise<{ result: T; madeHandle: string | null }> {

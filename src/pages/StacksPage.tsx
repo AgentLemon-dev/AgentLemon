@@ -23,7 +23,10 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui'
-import { addPin } from '@/lib/stackPins'
+import { copyItem } from '@/lib/stacks'
+import type { AgentManifest } from '@/types/agent'
+import type { SkillManifest } from '@/types/skill'
+import type { ItemKey } from '@/types/stack'
 import { loadCatalog } from '@/lib/publicCatalog'
 import { resolveStarter, type StarterRow } from '@/lib/starterStack'
 import { Link } from '@/router/Router'
@@ -50,8 +53,8 @@ type StarterAi = 'claude' | 'chatgpt' | 'both'
 
 /**
  * For a brand-new account with nothing saved: pick the AI you use and three
- * popular public items, and add them in one press. Items are pinned links to
- * the public originals, so each can be removed again.
+ * popular public items, and add them in one press. Each becomes your own
+ * private copy (Make my version), placed in the AI you picked.
  */
 function StarterPicker({
   state,
@@ -64,6 +67,7 @@ function StarterPicker({
     () => new Set(rows.map((row) => `${row.kind}:${row.id}`)),
   )
   const [ai, setAi] = useState<StarterAi>('claude')
+  const { user } = useAuth()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
 
@@ -72,28 +76,56 @@ function StarterPicker({
     setFailed('')
     const chosen = rows.filter((row) => picked.has(`${row.kind}:${row.id}`))
     const doc = await state.setup()
-    if (doc && chosen.length > 0) {
+    if (doc && chosen.length > 0 && user) {
       const ids = doc.stacks
         .filter((stack) => ai === 'both' || stack.app === ai)
         .map((stack) => stack.id)
       try {
-        const { stackPinStore } = await import('@/services/stackStore')
+        const { loadPublicManifest, copyId, withProfile } =
+          await import('@/components/detail/ItemSaveActions')
+        const made: ItemKey[] = []
+        for (const row of chosen) {
+          const manifest = await loadPublicManifest(row.kind, row.id)
+          const newId = copyId(manifest.id)
+          await withProfile(user, async () => {
+            if (row.kind === 'agent') {
+              const { createAgent } = await import('@/services/agents')
+              await createAgent({
+                ...(manifest as AgentManifest),
+                id: newId,
+                visibility: 'private',
+              })
+            } else {
+              const { createSkill } = await import('@/services/skills')
+              await createSkill({
+                ...(manifest as SkillManifest),
+                id: newId,
+                visibility: 'private',
+              })
+            }
+          })
+          made.push(`${row.kind}:${newId}` as ItemKey)
+        }
+        const { stackStore } = await import('@/services/stackStore')
         await (
-          await stackPinStore()
-        ).change((pins) =>
-          chosen.reduce(
-            (acc, row) =>
+          await stackStore()
+        ).change((current) =>
+          made.reduce(
+            (acc, key) =>
               ids.reduce(
-                (inner, id) => addPin(inner, row, id, new Date()),
+                (inner, id) => copyItem(inner, key, id, new Date()),
                 acc,
               ),
-            pins,
+            current,
           ),
         )
-      } catch {
+        await state.reload()
+      } catch (caught) {
+        const reason = caught instanceof Error ? caught.message : ''
         setFailed(
-          'Your stacks are ready, but the starter items could not be added. You can add items from any skill or agent page.',
+          `Your stacks are ready, but the starter items could not be added. ${reason}`.trim(),
         )
+        await state.reload()
       }
     }
     setBusy(false)

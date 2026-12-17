@@ -2,6 +2,8 @@ import { lazy, Suspense, useLayoutEffect, type ComponentType } from 'react'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
+import { BottomTabs } from './components/nav/BottomTabs'
+import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
 import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink'
 import { HomePage } from './pages/HomePage'
@@ -61,8 +63,9 @@ export default function App() {
 
   return (
     // A column so the footer sits at the bottom of short pages.
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
       <TopNav />
+      <FirstVisitPrompt />
 
       {redirect ? (
         <PageHold />
@@ -99,6 +102,7 @@ export default function App() {
           An Aidan Armenia and Thomas Certo Production.
         </p>
       </footer>
+      <BottomTabs />
     </div>
   )
 }

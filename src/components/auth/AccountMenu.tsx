@@ -1,28 +1,15 @@
 import { LogOut, MailWarning, Menu } from 'lucide-react'
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { describeAuthError } from '@/auth/authErrors'
 import type { AuthUser } from '@/lib/auth'
 import { isDemoFounder } from '@/lib/demoRequest'
 import { isNewSignIn } from '@/lib/testAccounts'
-import { useRoute } from '@/router/Router'
+import { OPEN_MENU_EVENT } from '../nav/BottomTabs'
 import { Sidebar } from '../nav/Sidebar'
 import { SidebarList } from '../nav/SidebarList'
 import { accountItems, siteItems, visitorItems } from '../nav/sidebarItems'
-import { needsWelcomeCheck } from '../profile/profileMemory'
 import { cn, primaryButtonClass } from '../ui'
-
-// Its own chunk, and it reaches Firestore only for a user this browser has
-// not yet seen with a profile or a welcome (P2-14).
-const WelcomeGate = lazy(() => import('../welcome/WelcomeGate'))
 
 /**
  * Admin status per uid, asked once per session the first time the menu
@@ -65,9 +52,6 @@ function checkAdmin(uid: string): Promise<boolean> {
   return pending
 }
 
-const buttonClass =
-  'h-10 items-center justify-center rounded-full text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg'
-
 /**
  * The far-right slot of the top bar. Signed out: a "Sign in" button (and, on a
  * phone, a menu icon that opens the sidebar). Signed in: the profile picture
@@ -89,16 +73,23 @@ export function AccountMenu() {
   return <SignedInControl key={auth.user.uid} />
 }
 
+/** The phone's More tab asks for the sidebar by event. */
+function useOpenMenuEvent(open: () => void) {
+  useEffect(() => {
+    window.addEventListener(OPEN_MENU_EVENT, open)
+    return () => window.removeEventListener(OPEN_MENU_EVENT, open)
+  }, [open])
+}
+
 /** Signed out. md and up: "Sign in". Below md: a menu icon and its sidebar. */
 function VisitorControl() {
   const { openSignIn } = useAuth()
   const [open, setOpen] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
   const dismiss = useCallback(() => {
     setOpen(false)
-    buttonRef.current?.focus()
   }, [])
+  useOpenMenuEvent(() => setOpen(true))
 
   return (
     <>
@@ -109,21 +100,6 @@ function VisitorControl() {
         className={cn(primaryButtonClass, 'max-md:hidden')}
       >
         Sign in
-      </button>
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label="Menu"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen(true)}
-        className={cn(
-          buttonClass,
-          'inline-flex size-10 bg-surface text-fg hover:bg-surface-2 md:hidden',
-        )}
-      >
-        <Menu className="size-5" aria-hidden="true" />
       </button>
       <Sidebar id={panelId} open={open} onDismiss={dismiss} title="Menu">
         <SidebarList
@@ -153,9 +129,7 @@ function SignedInControl() {
     refreshUser,
     sendVerificationEmail,
     signOut,
-    dialog,
   } = useAuth()
-  const { route } = useRoute()
   const [open, setOpen] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   const founder = isDemoFounder(user)
@@ -207,7 +181,6 @@ function SignedInControl() {
   const [resend, setResend] = useState<'idle' | 'sending' | 'sent' | 'failed'>(
     'idle',
   )
-  const [welcomeFor, setWelcomeFor] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState<'idle' | 'checking' | 'not-yet'>(
     'idle',
@@ -221,6 +194,8 @@ function SignedInControl() {
     buttonRef.current?.focus()
   }, [])
 
+  useOpenMenuEvent(() => setOpen(true))
+
   const uid = user?.uid ?? null
   useEffect(() => {
     if (!open || !uid) return
@@ -231,28 +206,12 @@ function SignedInControl() {
     }
   }, [open, uid])
 
-  // The welcome step: once per user, never over the sign-in dialog, and not on
-  // Settings, which already has everything it offers. Latched, so it stays
-  // mounted after it records itself as shown.
-  const signInOpen = dialog !== null
-  // A listed test account wipes itself at sign-in, before the welcome check
-  // looks for a profile. Everyone else settles at once and loads nothing.
-  const [resetDone, setResetDone] = useState<string | null>(null)
+  // A listed test account wipes itself at sign-in (README section 4, test
+  // accounts). Nobody else loads anything here. There is no welcome pop-up:
+  // each thing is taught when it is first needed (README section 4, 2026-12-17).
   useEffect(() => {
-    if (!user) return
-    let active = true
-    void testAccountReset(user).then(() => {
-      if (active) setResetDone(user.uid)
-    })
-    return () => {
-      active = false
-    }
+    if (user) void testAccountReset(user)
   }, [user])
-  useEffect(() => {
-    if (!uid || welcomeFor === uid || resetDone !== uid) return
-    if (signInOpen || route.name === 'settings') return
-    if (needsWelcomeCheck(uid)) setWelcomeFor(uid)
-  }, [uid, welcomeFor, signInOpen, route.name, resetDone])
 
   if (!user) return null
   const label = user.displayName || user.email
@@ -316,7 +275,7 @@ function SignedInControl() {
         aria-label={`Account: ${label}${needsEmailVerification ? ', email not verified' : ''}`}
         onClick={() => setOpen(true)}
         data-avatar
-        className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg max-md:grid max-md:place-items-center max-md:bg-surface max-md:text-fg max-md:hover:bg-surface-2"
+        className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg max-md:hidden"
       >
         {/* A phone shows the menu icon; the picture moves into the sidebar. */}
         <span className="max-md:hidden">
@@ -420,15 +379,6 @@ function SignedInControl() {
           </button>
         </div>
       </Sidebar>
-      {welcomeFor === user.uid && (
-        <Suspense fallback={null}>
-          <WelcomeGate
-            uid={user.uid}
-            suggestedName={user.displayName}
-            avatarUrl={user.avatarUrl}
-          />
-        </Suspense>
-      )}
     </>
   )
 }

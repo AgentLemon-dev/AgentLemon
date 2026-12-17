@@ -1,8 +1,7 @@
 /**
  * The starter stack a brand-new account can add with one press: three public
- * items, pinned to the stacks the person picks (README section 4, 2026-12-17).
- * Pins are links to the public originals, credited to their authors, so
- * nothing is copied and nothing new is stored. A starter item that is no
+ * items, made into the person's own private copies (Make my version) and placed in
+ * the stacks they pick (README section 4, 2026-12-17). A starter item that is no
  * longer public is skipped.
  */
 import type { CatalogEntry } from './copyStack'
