@@ -1,4 +1,9 @@
 import { BookmarkButton } from '@/components/profile/BookmarkButton'
+import {
+  HoverExplainer,
+  PhoneExplainer,
+  explainers,
+} from '@/components/detail/SaveExplainer'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
@@ -211,13 +216,15 @@ export default function CouncilPage() {
 
   function saveCopy() {
     if (!uid) {
-      openSignIn({ reason: 'Sign in to save a private copy of the council.' })
+      openSignIn({
+        reason: 'Sign in to make your own version of this council.',
+      })
       return
     }
     if (!user?.emailVerified) {
       setNotice('')
       setError(
-        'Confirm your email address before saving a council. Settings can send the link again.',
+        'Confirm your email address before making your own version of a council. Settings can send the link again.',
       )
       return
     }
@@ -225,7 +232,7 @@ export default function CouncilPage() {
       await (
         await store()
       ).create({ ...council, id: copyId(council.id), visibility: 'private' })
-      return 'Private copy saved to My items.'
+      return 'Your version is in My items. Edit it any time; the author’s updates won’t change it.'
     })
   }
   return (
@@ -265,16 +272,21 @@ export default function CouncilPage() {
               limitation="Includes council members and instructions for working together. AI apps without separate agents may simulate their roles; external tools require integrations."
             />
             {view.public && (
-              <button
-                type="button"
-                className={secondaryButton}
-                disabled={busy}
-                onClick={saveCopy}
-              >
-                Save council
-              </button>
+              <HoverExplainer {...explainers('council').mine}>
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  disabled={busy}
+                  onClick={saveCopy}
+                >
+                  Make my version
+                </button>
+              </HoverExplainer>
             )}
-            {view.public && <BookmarkButton kind="council" id={council.id} />}
+            {view.public && (
+              <BookmarkButton kind="council" id={council.id} explain />
+            )}
+            {view.public && <PhoneExplainer kind="council" />}
             {view.public && uid && uid !== council.author.uid && (
               <button
                 type="button"

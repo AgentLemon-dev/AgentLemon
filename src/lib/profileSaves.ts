@@ -1,7 +1,7 @@
 /**
  * Bookmarks of public items, shown on a profile's Saved tab. A bookmark is
  * only a pointer to an item that is public: `agent:<id>`, `skill:<id>` or
- * `council:<id>`. It is separate from "Save", which makes a private copy, so
+ * `council:<id>`. It is separate from "Make my version", which makes a private copy, so
  * showing bookmarks never exposes anything private.
  */
 export type SavedKind = 'agent' | 'skill' | 'council'

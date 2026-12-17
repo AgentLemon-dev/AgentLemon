@@ -83,10 +83,14 @@ export default function CouncilMemberPage() {
         const { createSkill } = await import('@/services/skills')
         await createSkill({ ...member.item, id, visibility: 'private' })
       }
-      setMessage('Private copy saved to My items.')
+      setMessage(
+        'Your version is in My items. Edit it any time; the author’s updates won’t change it.',
+      )
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : 'Could not save this member.',
+        error instanceof Error
+          ? error.message
+          : 'Could not make your version of this member.',
       )
     } finally {
       setBusy(false)
@@ -122,7 +126,7 @@ export default function CouncilMemberPage() {
               disabled={busy}
               onClick={() => void save()}
             >
-              Save to My items
+              Make my version
             </button>
             <Link
               className={textLink}

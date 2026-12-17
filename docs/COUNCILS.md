@@ -283,7 +283,7 @@ Visitors and AIs can adopt an entire council or pick individual members:
 
 ### On the website (`/councils/<id>`):
 
-- **Take whole council**: A "Save Council" action saves a copy of the council to the user's account. Any public member remains referenced by its pinned `ItemRef`. If the council contains members the user does not own, the system links to them.
+- **Take whole council**: A "Make my version" action saves a copy of the council to the user's account. Any public member remains referenced by its pinned `ItemRef`. If the council contains members the user does not own, the system links to them.
 - **Take single member**: In the council roster view, each member card displays the member's name, role, order, and author badge, with direct action buttons:
   - "View" links to `/agents/<id>` or `/skills/<id>`.
   - "Save to My Items" copies that specific agent or skill to the user's private library with one click.

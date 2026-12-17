@@ -133,7 +133,7 @@ export const ACADEMY_STEPS: readonly AcademyStep[] = [
     title: 'Keep going',
     minutes: 1,
     body: [
-      'From any AI app connected to your AgentLemon account, ask for one of your saved items by name.',
+      'From any AI app connected to your AgentLemon account, ask for one of your own items by name.',
       'Open My items to share with friends or ask to make something public. AgentLemon reviews it before it appears in the public library.',
       'Want to try another helper? See the agents and skills picked for you.',
     ],
