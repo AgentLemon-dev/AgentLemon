@@ -8,7 +8,7 @@ Applies to skills, agents, councils and public stacks. Everything is free: Fireb
 
 1. The author makes an item public. The privacy check runs as today.
 2. The browser linter (`docs/SAFETY_LINTER.md`) runs. A real key stops the submission and shows where. Possible private data shows a warning the publisher confirms.
-3. A scheduled job (about every 5 minutes) publishes it: the item goes public as **Pending verification**. Admins' own items go public the same way and skip the AI.
+3. A scheduled job (about every minute) publishes it: the item goes public as **Pending verification**. Admins' own items go public the same way and skip the AI.
 4. The same job then re-lints the live item, sends the text to a free model API as quoted data, and gets a fixed JSON verdict: pass, unsure or reject, with reasons and a `harmful` flag.
 5. Pass: **Verified**. Reject or unsure: **Unverified**, and the item stays live. A reject with `harmful` (malware, stealing keys or files, destructive commands) takes the item down at once and the author sees why. The author can edit it, or ask for another review of an Unverified item.
 6. If the model is out of quota or down, the item simply stays Pending verification. A failure never marks anything Verified.
@@ -20,7 +20,7 @@ Copy for people says AgentLemon reviews items, never that an AI does.
 ## Reports and hiding (step 1, built)
 
 - Councils, agents and skills have a Report button. One report per account per item, a confirmed email is required, and nobody reports their own item.
-- `scripts/moderationWatch.ts` runs every 15 minutes (`.github/workflows/safety-watch.yml`). It reads only reports changed since its cursor (`moderation_state/reports_watch`), counts reports per item, and when a live public item has 3 or more it:
+- `scripts/moderationWatch.ts` runs every 5 minutes, started by the connector Worker's cron (`.github/workflows/safety-watch.yml`; GitHub's own 15 minute schedule is a backup). It reads only reports changed since its cursor (`moderation_state/reports_watch`), counts reports per item, and when a live public item has 3 or more it:
   - sets `review_status` back to `pending`, which the exporter already treats as unpublished,
   - writes the export marker (`export_sources/<source>/changes/<id>`) so the next catalog build notices,
   - records `moderation_holds/<kind>_<id>` with the count, the reasons and the owner.
@@ -31,7 +31,7 @@ Copy for people says AgentLemon reviews items, never that an AI does.
 
 ## The automatic reviewer (steps 2 and 3, built)
 
-- `scripts/safetyReview.ts` runs every 5 minutes, started by the connector Worker's cron (`.github/workflows/safety-review.yml`; GitHub's own 15 minute schedule is a backup). It signs in as the bot admin `safety-bot`, so the security rules and the Review page's own approve and reject code apply.
+- `scripts/safetyReview.ts` runs every minute, started by the connector Worker's cron (`.github/workflows/safety-review.yml`; GitHub's own 15 minute schedule is a backup). It signs in as the bot admin `safety-bot`, so the security rules and the Review page's own approve and reject code apply.
 - Two steps per run. Step 1 publishes: every pending item and edit that clears the key check goes live and gets a `queued` verdict record. An item with a real key is never published (rejected with the key's location). Step 2 verifies: it reads the live items whose record is `queued` (a small query, so the free Firestore read quota is safe) and items whose author asked again, first come first served, at most 15 a run.
 - A one-time backfill (`moderation_state/review_backfill`) queues items that were already live before this flow.
 - The reviewer follows `docs/review-policy.md`. Owners edit that file by pull request.
@@ -41,7 +41,7 @@ Copy for people says AgentLemon reviews items, never that an AI does.
 - Verified needs a pass from the model. A reject must quote the author's own words, or it counts as unsure (Unverified).
 - Verdicts: `safety_reviews/{kind}_{id}` with a hash of the exact text. `queued` or no record is Pending verification, `approved` is Verified, `rejected` and `unsure` are Unverified. Authors read their own record; the public badge comes from the catalog build.
 - An author asks for another review with `review_requests/{kind}_{id}`; the bot deletes it once the item has a new verdict.
-- How long until live: up to about 5 minutes for the job, plus the catalog build the workflow starts when anything changed (the same CI run that deploys, about 10 minutes). The hourly build is only a backup.
+- How long until live: a minute or two for the job, plus the catalog build the workflow starts when anything changed (the same CI run that deploys, about 10 minutes). The hourly build is only a backup.
 - Run the workflow with `probe=true` to list the models the key can use and the free limits.
 
 ## The stacks gate (step 4, built)

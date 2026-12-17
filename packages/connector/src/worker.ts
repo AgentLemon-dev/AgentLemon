@@ -9,7 +9,7 @@ import type { ExportTriggerEnv } from './exportTrigger'
 import type { OAuthEnv } from './oauth'
 
 // Must match the review cron in wrangler.toml.
-const REVIEW_CRON = '*/5 * * * *'
+const REVIEW_CRON = '* * * * *'
 
 const handle = createConnector()
 
@@ -21,10 +21,12 @@ export default {
     env: ExportTriggerEnv,
     ctx: ExecutionContext,
   ) => {
-    // Two crons in wrangler.toml: hourly export, and the 5 minute reviews.
+    // Two crons in wrangler.toml: hourly export, and the reviews every
+    // minute. The reports watch only needs every fifth minute.
+    const watch = new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0
     ctx.waitUntil(
       controller.cron === REVIEW_CRON
-        ? triggerReviews(env)
+        ? triggerReviews(env, fetch, watch)
         : triggerExport(env),
     )
   },
