@@ -261,23 +261,95 @@ export function frontmatterOf(
   return parsed.ok ? parsed.value : null
 }
 
-/** The id the form uses: what the author typed, or the SKILL.md name. */
-export function effectiveId(draft: SkillDraft): string {
+/** Ids the suggestion steers around, and the author's handle to add. */
+export interface IdAvoid {
+  taken?: ReadonlySet<string> | null
+  handle?: string
+  /** The name to start from while SKILL.md cannot be read yet. */
+  base?: string
+}
+
+const ID_MAX = 64
+
+function trimId(id: string): string {
+  return id.slice(0, ID_MAX).replace(/-+$/, '')
+}
+
+function idInUse(id: string, taken?: ReadonlySet<string> | null): boolean {
+  return id === 'new' || isReservedId('skill', id) || !!taken?.has(id)
+}
+
+/**
+ * The first free web address for a skill name: the name itself, then the
+ * name plus the author's handle, then the name plus 2, 3, and so on. Free
+ * means no sample and no public skill uses it.
+ */
+export function freeSkillId(base: string, avoid: IdAvoid = {}): string {
+  const start = trimId(base)
+  if (!start || !idInUse(start, avoid.taken)) return start
+  const handle = (avoid.handle ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  if (handle) {
+    const withHandle = trimId(
+      start.slice(0, ID_MAX - handle.length - 1) + '-' + handle,
+    )
+    if (!idInUse(withHandle, avoid.taken)) return withHandle
+  }
+  for (let n = 2; n < 1000; n++) {
+    const suffix = '-' + n
+    const next = trimId(start.slice(0, ID_MAX - suffix.length)) + suffix
+    if (!idInUse(next, avoid.taken)) return next
+  }
+  return start
+}
+
+function wantedId(draft: SkillDraft, avoid: IdAvoid): string {
+  return frontmatterOf(draftFiles(draft))?.name ?? avoid.base ?? ''
+}
+
+/**
+ * The id the form uses: what the author typed, or a free id made from the
+ * SKILL.md name (that name when nothing uses it).
+ */
+export function effectiveId(draft: SkillDraft, avoid: IdAvoid = {}): string {
   if (draft.idTouched) return draft.id.trim()
-  return frontmatterOf(draftFiles(draft))?.name ?? ''
+  return freeSkillId(wantedId(draft, avoid), avoid)
+}
+
+/** What the form says about the web address, for the line under the name. */
+export type IdStatus =
+  | { state: 'empty' }
+  | { state: 'free'; id: string }
+  | { state: 'moved'; id: string; wanted: string; sample: boolean }
+  | { state: 'taken'; id: string; sample: boolean }
+
+export function idStatus(draft: SkillDraft, avoid: IdAvoid = {}): IdStatus {
+  const id = effectiveId(draft, avoid)
+  if (!id) return { state: 'empty' }
+  if (draft.idTouched)
+    return idInUse(id, avoid.taken)
+      ? { state: 'taken', id, sample: isReservedId('skill', id) }
+      : { state: 'free', id }
+  const wanted = trimId(wantedId(draft, avoid))
+  return wanted && wanted !== id
+    ? { state: 'moved', id, wanted, sample: isReservedId('skill', wanted) }
+    : { state: 'free', id }
 }
 
 export function draftToManifest(
   draft: SkillDraft,
   identity: Identity,
   now = new Date(),
+  avoid: IdAvoid = {},
 ): SkillManifest {
   const files = draftFiles(draft)
   const front = frontmatterOf(files)
   return {
     skill_schema_version: SKILL_SCHEMA_VERSION,
     visibility: draft.visibility,
-    id: effectiveId(draft),
+    id: effectiveId(draft, avoid),
     version: draft.version.trim(),
     name: front?.name ?? '',
     description: front?.description ?? '',
@@ -354,7 +426,12 @@ export function checkDraft(
   identity: Identity,
   context: CheckContext = {},
 ): DraftCheck {
-  const manifest = draftToManifest(draft, identity)
+  const manifest = draftToManifest(
+    draft,
+    identity,
+    undefined,
+    context.live ? {} : { taken: context.takenIds, handle: identity.handle },
+  )
   const problems: Problem[] = []
   const byFile = new Map<string, FileNotes>()
   for (const file of manifest.files)
@@ -380,7 +457,17 @@ export function checkDraft(
   if (manifest.id === 'new')
     add('id', '"new" is the address of this page. Choose another id.')
   else if (!context.live && isReservedId('skill', manifest.id))
-    add('id', reservedIdMessage('skill', manifest.id))
+    add(
+      'id',
+      reservedIdMessage(
+        'skill',
+        manifest.id,
+        freeSkillId(manifest.id, {
+          taken: context.takenIds,
+          handle: identity.handle,
+        }),
+      ),
+    )
   else if (!context.live && context.takenIds?.has(manifest.id))
     add('id', 'A public skill already uses this id. Choose another one.')
 
