@@ -44,6 +44,7 @@ import {
   updateAgent,
 } from '@/services/agents'
 import { getProfile, type UserProfile } from '@/services/profiles'
+import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 import type { AgentRecord } from '@/types/agent'
 import type { StepProps } from './context'
 import {
@@ -714,17 +715,17 @@ export function Studio({ editId }: { editId: string | null }) {
           </Notice>
         )}
 
-        {profile === null && (
-          <Notice tone="warn" title="Choose your username first">
-            <p>
-              {profileError ||
-                'Agents are published under your username, and you have not picked one yet.'}{' '}
-              <Link to="/settings" className={textLink}>
-                Choose your username in Settings
-              </Link>
-              .
-            </p>
-          </Notice>
+        {profile === null && user && (
+          <UsernamePrompt
+            email={user.email}
+            displayName={user.displayName}
+            avatarUrl={user.avatarUrl}
+            loadError={profileError}
+            onDone={(p) => {
+              setProfileError('')
+              setProfile(p)
+            }}
+          />
         )}
 
         {showAll && problems.length > 0 && (

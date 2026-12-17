@@ -1,6 +1,26 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { ACCOUNT_RESOURCE } from '@/services/connectorConfig'
+import { ConnectorCard } from '../ConnectorCard'
 import { CopyButton, primaryButtonClass } from '../ui'
+
+const SEEN_KEY = 'agentlemon.connectorSteps.seen'
+
+/** True once this browser has shown the connector steps (not a stored record). */
+function connectorStepsSeen(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(SEEN_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+function markConnectorStepsSeen() {
+  try {
+    globalThis.localStorage?.setItem(SEEN_KEY, '1')
+  } catch {
+    /* Storage can be disabled. The steps then show once per page load. */
+  }
+}
 
 type Kind = 'Agent' | 'Skill' | 'Council'
 type Platform = 'ChatGPT' | 'Claude' | 'Codex' | 'Cursor'
@@ -47,6 +67,9 @@ export function InstallDialog({
     : ['ChatGPT', 'Claude', 'Codex', 'Cursor']
 
   const [copySession, setCopySession] = useState(0)
+  // The first Install press in this browser shows the three connector steps
+  // up top (README section 4, 2026-12-17). Later presses skip them.
+  const [firstTime, setFirstTime] = useState(false)
 
   return (
     <>
@@ -56,6 +79,8 @@ export function InstallDialog({
         onClick={() => {
           setCopySession((current) => current + 1)
           setManual('')
+          setFirstTime(!connectorStepsSeen())
+          markConnectorStepsSeen()
           dialog.current?.showModal()
         }}
       >
@@ -89,6 +114,14 @@ export function InstallDialog({
           <p className="mb-3 rounded-xl bg-surface-2 p-3 text-sm">
             This content is restricted. Use only an authorized AI workspace.
           </p>
+        )}
+        {firstTime && (
+          <div className="mb-4">
+            <p className="mb-2 text-sm font-semibold">
+              First time here? Connect AgentLemon to your AI once.
+            </p>
+            <ConnectorCard variant="welcome" />
+          </div>
         )}
         <div className="grid gap-4 md:grid-cols-2">
           <section className="space-y-3 rounded-2xl border border-line p-4">

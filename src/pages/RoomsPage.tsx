@@ -407,6 +407,7 @@ function RoomThread({ room, uid }: { room: ChatRoom; uid: string }) {
               room={room}
               uid={uid}
               handle={handle}
+              onHandle={setHandle}
               catalog={catalog}
             />
           )}
