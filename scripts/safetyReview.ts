@@ -64,6 +64,12 @@ export interface Deps {
   finish(c: Candidate): Promise<void>
   isAdmin(uid: string): Promise<boolean>
   getReview(key: string): Promise<StoredReview | null>
+  /**
+   * When the item's version number already has a frozen public snapshot (it
+   * was public before and changed since), move it to the next free patch
+   * version and return that version. Null when nothing needed moving.
+   */
+  freeVersion?(c: Candidate): Promise<string | null>
   setReview(key: string, data: Record<string, unknown>): Promise<void>
   approve(c: Candidate): Promise<void>
   reject(c: Candidate): Promise<void>
@@ -159,7 +165,20 @@ export async function runReview(deps: Deps): Promise<Summary> {
       continue
     }
     try {
-      await deps.approve(c)
+      try {
+        await deps.approve(c)
+      } catch (first) {
+        // A version number can be published only once. An item that was
+        // public before and changed since is refused; give it the next free
+        // patch version and try once more (Aidan, 2026-12-17).
+        const before = String(c.record.version ?? '')
+        const moved = deps.freeVersion ? await deps.freeVersion(c) : null
+        if (!moved) throw first
+        deps.log(
+          `${key}: version ${before} was already published, now ${moved}`,
+        )
+        await deps.approve(c)
+      }
     } catch (error) {
       // The review code refuses what a person must look at (for example a
       // personal location the privacy check found). Never force it through.
@@ -468,6 +487,25 @@ async function main() {
     async setReview(key, data) {
       await setDoc(doc(db, 'safety_reviews', key), data)
       await recordVerdict(adminDb, key, String(data.state))
+    },
+    async freeVersion(c) {
+      if (c.edit) return null
+      const current = String(c.record.version ?? '')
+      const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(current)
+      if (!parts) return null
+      const taken = async (version: string) =>
+        (await adminDb.doc(`${c.kind}_versions/${c.id}@${version}`).get())
+          .exists
+      if (!(await taken(current))) return null
+      for (let patch = Number(parts[3]) + 1, n = 0; n < 50; patch++, n++) {
+        const next = `${parts[1]}.${parts[2]}.${patch}`
+        if (await taken(next)) continue
+        // Only the version number changes; the item is still pending.
+        await adminDb.doc(`${c.kind}s/${c.id}`).update({ version: next })
+        c.record = { ...c.record, version: next }
+        return next
+      }
+      return null
     },
     approve: (c) => decideOnItem(stores, c, 'approved'),
     reject: (c) => decideOnItem(stores, c, 'rejected'),
