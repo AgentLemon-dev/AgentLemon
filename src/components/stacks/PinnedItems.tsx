@@ -58,7 +58,7 @@ export function usePinsDoc(): PinsState {
         ).change((current) => removePin(current, key, from, new Date())),
       )
     } catch {
-      setError('Could not remove that pin. Try again.')
+      setError('Could not remove that bookmark from the AI. Try again.')
     }
   }
   /**
@@ -147,11 +147,12 @@ export function PinnedItems({
         className="flex items-center gap-2 text-base font-semibold text-fg"
       >
         <Pin className="size-4" aria-hidden="true" />
-        Pinned from others
+        Bookmarks your AIs use
       </h2>
       <p className="mt-1 text-sm text-fg-muted">
-        Public items you added by link, each at the version you chose. They
-        never change unless you update them, and the author is credited.
+        Public items you bookmarked and let an AI use, each at the version you
+        chose. They stay links to the original, credited to the author. To add
+        one, press Bookmark on its page.
       </p>
       <ul className="mt-3 divide-y divide-line">
         {rows.map(({ key, pin }) => {
@@ -197,9 +198,9 @@ export function PinnedItems({
                     type="button"
                     className={smallButton}
                     onClick={() => void remove(key, from)}
-                    aria-label={`Remove ${pin.name} from ${nameOf(from)}`}
+                    aria-label={`Stop using ${pin.name} in ${nameOf(from)}`}
                   >
-                    {stackId ? 'Remove' : `Remove from ${nameOf(from)}`}
+                    {stackId ? 'Remove' : `Stop using in ${nameOf(from)}`}
                   </button>
                 ))}
               </span>

@@ -4,10 +4,13 @@ import { useAuth } from '@/auth/AuthProvider'
 import { loadCatalog } from '@/lib/publicCatalog'
 import { planStackCopy } from '@/lib/copyStack'
 import type { PublicStack } from '@/lib/profileStacks'
-import { addPin } from '@/lib/stackPins'
+import { makeCopiesInStacks } from '@/components/stacks/makeCopies'
 import { addStack, APP_DEFAULTS } from '@/lib/stacks'
 import { Link } from '@/router/Router'
 import { secondaryButton, textLink } from '../studio/parts'
+
+/** Most copies one Copy to my stacks makes. */
+const COPY_MAX = 100
 
 /**
  * "Copy to my stacks" for someone else's public stack. Makes a new stack of
@@ -31,8 +34,7 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
     setNeedsSetup(false)
     try {
       const plan = planStackCopy(stack, await loadCatalog())
-      const { stackStore, stackPinStore } =
-        await import('@/services/stackStore')
+      const { stackStore } = await import('@/services/stackStore')
       let createdId = ''
       await (
         await stackStore()
@@ -52,18 +54,14 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
         createdId = result.stack.id
         return result.doc
       })
-      if (plan.items.length > 0)
-        await (
-          await stackPinStore()
-        ).change((pins) =>
-          plan.items.reduce(
-            (acc, item) => addPin(acc, item, createdId, new Date()),
-            pins,
-          ),
-        )
-      const skipped = plan.skippedCouncils + plan.unavailable
+      const wanted = plan.items.slice(0, COPY_MAX)
+      const made = await makeCopiesInStacks(user, wanted, [createdId])
+      const skipped =
+        plan.skippedCouncils +
+        plan.unavailable +
+        (plan.items.length - made.length)
       setDone(
-        `Copied as "${plan.name}" with ${plan.items.length} pinned ${plan.items.length === 1 ? 'item' : 'items'}.` +
+        `Copied as "${plan.name}" with ${made.length} of your own ${made.length === 1 ? 'copy' : 'copies'}.` +
           (skipped > 0
             ? ` ${skipped} could not be copied (councils or items that are no longer public).`
             : ''),

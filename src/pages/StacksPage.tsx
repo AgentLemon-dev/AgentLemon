@@ -23,10 +23,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui'
-import { copyItem } from '@/lib/stacks'
-import type { AgentManifest } from '@/types/agent'
-import type { SkillManifest } from '@/types/skill'
-import type { ItemKey } from '@/types/stack'
+import { makeCopiesInStacks } from '@/components/stacks/makeCopies'
 import { loadCatalog } from '@/lib/publicCatalog'
 import { resolveStarter, type StarterRow } from '@/lib/starterStack'
 import { Link } from '@/router/Router'
@@ -81,44 +78,7 @@ function StarterPicker({
         .filter((stack) => ai === 'both' || stack.app === ai)
         .map((stack) => stack.id)
       try {
-        const { loadPublicManifest, copyId, withProfile } =
-          await import('@/components/detail/ItemSaveActions')
-        const made: ItemKey[] = []
-        for (const row of chosen) {
-          const manifest = await loadPublicManifest(row.kind, row.id)
-          const newId = copyId(manifest.id)
-          await withProfile(user, async () => {
-            if (row.kind === 'agent') {
-              const { createAgent } = await import('@/services/agents')
-              await createAgent({
-                ...(manifest as AgentManifest),
-                id: newId,
-                visibility: 'private',
-              })
-            } else {
-              const { createSkill } = await import('@/services/skills')
-              await createSkill({
-                ...(manifest as SkillManifest),
-                id: newId,
-                visibility: 'private',
-              })
-            }
-          })
-          made.push(`${row.kind}:${newId}` as ItemKey)
-        }
-        const { stackStore } = await import('@/services/stackStore')
-        await (
-          await stackStore()
-        ).change((current) =>
-          made.reduce(
-            (acc, key) =>
-              ids.reduce(
-                (inner, id) => copyItem(inner, key, id, new Date()),
-                acc,
-              ),
-            current,
-          ),
-        )
+        await makeCopiesInStacks(user, chosen, ids)
         await state.reload()
       } catch (caught) {
         const reason = caught instanceof Error ? caught.message : ''
