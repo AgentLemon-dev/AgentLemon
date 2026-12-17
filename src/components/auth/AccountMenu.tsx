@@ -5,6 +5,7 @@ import { describeAuthError } from '@/auth/authErrors'
 import type { AuthUser } from '@/lib/auth'
 import { isDemoFounder } from '@/lib/demoRequest'
 import { isNewSignIn } from '@/lib/testAccounts'
+import { OPEN_MENU_EVENT } from '../nav/BottomTabs'
 import { Sidebar } from '../nav/Sidebar'
 import { SidebarList } from '../nav/SidebarList'
 import { accountItems, siteItems, visitorItems } from '../nav/sidebarItems'
@@ -51,9 +52,6 @@ function checkAdmin(uid: string): Promise<boolean> {
   return pending
 }
 
-const buttonClass =
-  'h-10 items-center justify-center rounded-full text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg'
-
 /**
  * The far-right slot of the top bar. Signed out: a "Sign in" button (and, on a
  * phone, a menu icon that opens the sidebar). Signed in: the profile picture
@@ -75,16 +73,23 @@ export function AccountMenu() {
   return <SignedInControl key={auth.user.uid} />
 }
 
+/** The phone's More tab asks for the sidebar by event. */
+function useOpenMenuEvent(open: () => void) {
+  useEffect(() => {
+    window.addEventListener(OPEN_MENU_EVENT, open)
+    return () => window.removeEventListener(OPEN_MENU_EVENT, open)
+  }, [open])
+}
+
 /** Signed out. md and up: "Sign in". Below md: a menu icon and its sidebar. */
 function VisitorControl() {
   const { openSignIn } = useAuth()
   const [open, setOpen] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
   const dismiss = useCallback(() => {
     setOpen(false)
-    buttonRef.current?.focus()
   }, [])
+  useOpenMenuEvent(() => setOpen(true))
 
   return (
     <>
@@ -95,21 +100,6 @@ function VisitorControl() {
         className={cn(primaryButtonClass, 'max-md:hidden')}
       >
         Sign in
-      </button>
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label="Menu"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen(true)}
-        className={cn(
-          buttonClass,
-          'inline-flex size-10 bg-surface text-fg hover:bg-surface-2 md:hidden',
-        )}
-      >
-        <Menu className="size-5" aria-hidden="true" />
       </button>
       <Sidebar id={panelId} open={open} onDismiss={dismiss} title="Menu">
         <SidebarList
@@ -204,6 +194,8 @@ function SignedInControl() {
     buttonRef.current?.focus()
   }, [])
 
+  useOpenMenuEvent(() => setOpen(true))
+
   const uid = user?.uid ?? null
   useEffect(() => {
     if (!open || !uid) return
@@ -283,7 +275,7 @@ function SignedInControl() {
         aria-label={`Account: ${label}${needsEmailVerification ? ', email not verified' : ''}`}
         onClick={() => setOpen(true)}
         data-avatar
-        className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg max-md:grid max-md:place-items-center max-md:bg-surface max-md:text-fg max-md:hover:bg-surface-2"
+        className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg max-md:hidden"
       >
         {/* A phone shows the menu icon; the picture moves into the sidebar. */}
         <span className="max-md:hidden">
