@@ -35,6 +35,19 @@ export function isNewSignIn(uid: string, signedInAt: string | undefined) {
   }
 }
 
+/**
+ * Undo isNewSignIn for this user, so the next page load asks again. Used when
+ * the reset check could not run (the read failed), so a hiccup right after
+ * sign-in does not skip the reset until the next sign-in.
+ */
+export function forgetSignIn(uid: string): void {
+  try {
+    globalThis.localStorage.removeItem(SEEN_PREFIX + uid)
+  } catch {
+    /* Storage can be disabled. */
+  }
+}
+
 /** Forget what this browser remembers about the user, so setup runs again. */
 export function clearBrowserMemory(uid: string): void {
   try {
