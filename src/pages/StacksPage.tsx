@@ -408,7 +408,7 @@ function StacksScreen() {
           setCovered: (key, stackId, on) => {
             if (pins.doc?.pins[key as PinKey]) {
               if (on) void pins.addTo(key as PinKey, stackId)
-              else void pins.remove(key as PinKey, stackId)
+              else void pins.remove(key as PinKey, stackId, true)
               return
             }
             const placed = doc.placements[key]?.stacks ?? []
