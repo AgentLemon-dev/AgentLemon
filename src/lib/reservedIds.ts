@@ -143,3 +143,21 @@ export function idWithHandle(id: string, handle: string | undefined): string {
   const clean = tail.replace(/^-+|-+$/g, '')
   return clean ? `${id}-${clean}` : `${id}-2`
 }
+
+/** A random suffix for a hidden private address: 4 lowercase letters/digits. */
+export function hiddenSuffix(random: () => number = Math.random): string {
+  const chars = 'abcdefghijkmnpqrstuvwxyz23456789'
+  let out = ''
+  for (let i = 0; i < 4; i++) out += chars[Math.floor(random() * chars.length)]
+  return out
+}
+
+/**
+ * A private item's hidden address: the id plus 4 random characters, at most
+ * 64 long. Private items claim a real address only when shared (Aidan,
+ * 2026-12-17), so a taken id never blocks a private save.
+ */
+export function hiddenId(id: string, random: () => number = Math.random) {
+  const base = id.slice(0, 59).replace(/-+$/, '')
+  return `${base}-${hiddenSuffix(random)}`
+}

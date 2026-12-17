@@ -5,6 +5,7 @@ import {
   validateCouncilRecord,
 } from '../../../src/lib/councilSchema'
 import {
+  hiddenId,
   idWithHandle,
   isReservedId,
   reservedIdMessage,
@@ -695,15 +696,18 @@ async function saveItem(
     saveAnyway,
     ...readiness
   } = prepareChatSave(kind, input, access.uid, person, context.now(), originApp)
-  const path = itemCollection(kind) + '/' + record.id
-  if (!asNewVersion && isReservedId(kind, record.id))
-    throw new Error(
-      reservedIdMessage(
-        kind,
-        record.id,
-        idWithHandle(record.id, person.handle),
-      ),
-    )
+  let path = itemCollection(kind) + '/' + record.id
+  let idNote: string | undefined
+  // A private item never needs a free address: when the asked id is a
+  // sample's or someone else's, it is saved at a hidden one and claims its
+  // public address when shared on the site (Aidan, 2026-12-17).
+  const rehome = () => {
+    const asked = record.id
+    Object.assign(record, { id: hiddenId(asked) })
+    path = itemCollection(kind) + '/' + record.id
+    idNote = `The ID ${asked} is taken, so this private ${kind} was saved as ${record.id}. Tell the user; it gets its public web address when they share it on AgentLemon.`
+  }
+  if (!asNewVersion && isReservedId(kind, record.id)) rehome()
   const needsFixes = warnings.length > 0 && saveAnyway !== true
   let pins: Awaited<ReturnType<typeof councilsPinning>> | undefined
   if (asNewVersion) {
@@ -752,12 +756,18 @@ async function saveItem(
     try {
       await db.put(path, record)
     } catch (error) {
-      if (error instanceof FirestoreError && error.conflict) {
-        const duplicate = await ownedItem(context, path)
-        if (duplicate) return collision(duplicate.fields)
-        throw unavailableSave(record.id, person.handle)
+      if (!(error instanceof FirestoreError && error.conflict)) throw error
+      const duplicate = await ownedItem(context, path)
+      if (duplicate) return collision(duplicate.fields)
+      if (idNote) throw unavailableSave(record.id, person.handle)
+      rehome()
+      try {
+        await db.put(path, record)
+      } catch (again) {
+        if (again instanceof FirestoreError && again.conflict)
+          throw unavailableSave(record.id, person.handle)
+        throw again
       }
-      throw error
     }
   }
   const placed = asNewVersion
@@ -772,6 +782,7 @@ async function saveItem(
       ])
   return jsonResult({
     id: record.id,
+    ...(idNote && { id_note: idNote }),
     kind,
     visibility: record.visibility,
     ...(asNewVersion && { version: record.version, ...pins }),

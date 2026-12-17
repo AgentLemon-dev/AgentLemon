@@ -4,7 +4,13 @@
  * and lintSkill; this file only arranges their results for the screens.
  * docs/SKILLS.md section 10.
  */
-import { isReservedId, reservedIdMessage } from '@/lib/reservedIds'
+import {
+  hiddenSuffix,
+  isReservedId,
+  reservedIdMessage,
+} from '@/lib/reservedIds'
+
+export { hiddenSuffix }
 import { lintSkill, type LintFinding } from '@/lib/safetyLinter'
 import {
   checkSkillFiles,
@@ -267,6 +273,11 @@ export interface IdAvoid {
   handle?: string
   /** The name to start from while SKILL.md cannot be read yet. */
   base?: string
+  /**
+   * Random letters for a new private skill's hidden address. Private skills
+   * claim a real web address only when they are shared (Aidan, 2026-12-17).
+   */
+  hidden?: string
 }
 
 const ID_MAX = 64
@@ -315,7 +326,15 @@ function wantedId(draft: SkillDraft, avoid: IdAvoid): string {
  */
 export function effectiveId(draft: SkillDraft, avoid: IdAvoid = {}): string {
   if (draft.idTouched) return draft.id.trim()
-  return freeSkillId(wantedId(draft, avoid), avoid)
+  const wanted = wantedId(draft, avoid)
+  if (draft.visibility === 'private' && avoid.hidden && wanted)
+    return trimId(wanted.slice(0, ID_MAX - 5)) + '-' + avoid.hidden
+  return freeSkillId(wanted, avoid)
+}
+
+/** A new private skill whose address the form picks and does not show. */
+export function usesHiddenId(draft: SkillDraft, avoid: IdAvoid): boolean {
+  return !draft.idTouched && draft.visibility === 'private' && !!avoid.hidden
 }
 
 /** What the form says about the web address, for the line under the name. */
@@ -423,6 +442,8 @@ export interface CheckContext {
   takenIds?: ReadonlySet<string> | null
   /** The live record when editing. */
   live?: SkillRecord | null
+  /** See IdAvoid.hidden. */
+  hidden?: string
 }
 
 export function checkDraft(
@@ -434,7 +455,13 @@ export function checkDraft(
     draft,
     identity,
     undefined,
-    context.live ? {} : { taken: context.takenIds, handle: identity.handle },
+    context.live
+      ? {}
+      : {
+          taken: context.takenIds,
+          handle: identity.handle,
+          hidden: context.hidden,
+        },
   )
   const problems: Problem[] = []
   const byFile = new Map<string, FileNotes>()

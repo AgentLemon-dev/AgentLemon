@@ -502,7 +502,11 @@ export async function exportCatalog() {
     resolve(publicDir, 'verification.json'),
     JSON.stringify({
       v: [...new Set([...seedKeys, ...(reviewed?.verified ?? [])])].sort(),
-      u: [...new Set(reviewed?.unverified ?? [])].sort(),
+      // A sample is never marked as failing because a user item that reused
+      // its id was rejected (the sample keeps its own review).
+      u: [...new Set(reviewed?.unverified ?? [])]
+        .filter((key) => !seedKeys.includes(key))
+        .sort(),
     }) + '\n',
   )
   const catalogPath = resolve(publicDir, 'catalog.json')
