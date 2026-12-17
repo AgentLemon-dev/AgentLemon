@@ -2,11 +2,8 @@ import { lazy, Suspense, useLayoutEffect, type ComponentType } from 'react'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
-<<<<<<< HEAD
 import { BottomTabs } from './components/nav/BottomTabs'
-=======
 import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
->>>>>>> origin/main
 import { cn, GitHubIcon } from './components/ui'
 import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink'
 import { HomePage } from './pages/HomePage'
