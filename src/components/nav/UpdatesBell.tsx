@@ -225,12 +225,13 @@ function BellPanel({ uid }: { uid: string }) {
               <p className="px-4 py-6 text-sm text-fg-muted">
                 {phase === 'error'
                   ? 'Updates could not be checked right now. Try again later.'
-                  : 'Checking your pinned items…'}
+                  : 'Checking your bookmarks…'}
               </p>
             ) : count === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
-                Nothing new. New versions of items you pinned or saved, review
-                results for your own items, and follow requests show up here.
+                Nothing new. New versions of items you bookmarked or saved,
+                review results for your own items, and follow requests show up
+                here.
               </p>
             ) : (
               <ul className="max-md:space-y-2.5 max-md:p-3">

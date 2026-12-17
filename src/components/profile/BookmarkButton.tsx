@@ -2,6 +2,7 @@ import { HoverExplainer, explainers } from '@/components/detail/SaveExplainer'
 import { Bookmark, BookmarkCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
+import { BookmarkAis } from '@/components/profile/BookmarkAis'
 import { cn } from '@/components/ui'
 import {
   addSaved,
@@ -17,6 +18,27 @@ async function load(uid: string): Promise<ProfileSaves> {
   const api = await import('@/services/profileSaves')
   return (await api.getProfileSaves(uid)) as ProfileSaves
 }
+/** Removing a bookmark also stops your AIs using it. */
+async function dropAis(kind: 'agent' | 'skill', id: string) {
+  try {
+    const [{ stackPinStore }, { pinKey, removePin }] = await Promise.all([
+      import('@/services/stackStore'),
+      import('@/lib/stackPins'),
+    ])
+    const key = pinKey(kind, id)
+    await (
+      await stackPinStore()
+    ).change((current) =>
+      (current.pins[key]?.stacks ?? []).reduce(
+        (next, from) => removePin(next, key, from, new Date()),
+        current,
+      ),
+    )
+  } catch {
+    // Nothing to remove, or signed out: the bookmark itself is already gone.
+  }
+}
+
 export function forgetMySaves(uid: string) {
   mine.delete(uid)
 }
@@ -46,6 +68,7 @@ export function BookmarkButton({
   const [saved, setSaved] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [choosing, setChoosing] = useState(false)
 
   useEffect(() => {
     if (!uid) {
@@ -84,6 +107,12 @@ export function BookmarkButton({
       const stored = await api.saveProfileSaves(next)
       mine.set(user.uid, Promise.resolve(stored))
       setSaved(stored.items.includes(key))
+      if (saved) {
+        setChoosing(false)
+        if (kind !== 'council') void dropAis(kind, id)
+      } else {
+        setChoosing(kind !== 'council')
+      }
     } catch (reason) {
       mine.delete(user.uid)
       setError(
@@ -120,11 +149,14 @@ export function BookmarkButton({
     </button>
   )
   return (
-    <span className="inline-flex flex-col gap-1">
+    <span className="relative inline-flex flex-col gap-1">
       {explain ? (
         <HoverExplainer {...explainers(kind).bookmark}>{button}</HoverExplainer>
       ) : (
         button
+      )}
+      {choosing && kind !== 'council' && (
+        <BookmarkAis kind={kind} id={id} onClose={() => setChoosing(false)} />
       )}
       {error && (
         <span role="alert" className="text-xs text-danger-text">

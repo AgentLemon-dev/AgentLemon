@@ -1,9 +1,9 @@
 /**
  * Copy a public stack into your own stacks (README section 4, 2026-12-12). The
  * copy is a new stack of your own: you can rename, recolor, move and delete it
- * like any other. Its items are pinned links to the public originals at their
- * current version, credited to their authors, so nothing is duplicated and
- * nothing private is involved. Councils cannot be pinned yet and are skipped.
+ * like any other. Its items are your own private
+ * copies (Make my version, README section 4, 2026-12-17), up to 100, placed in
+ * the new stack. Councils cannot be copied yet and are skipped.
  */
 import type { PublicStack } from './profileStacks'
 import { STACK_NAME_MAX } from './stacks'
