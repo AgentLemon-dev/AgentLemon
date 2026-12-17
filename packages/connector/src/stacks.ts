@@ -22,6 +22,7 @@ import {
   type StackCouncilMember,
   type StackItem,
 } from '../../../src/lib/stacks'
+import { compareVersions } from '../../../src/lib/semver'
 import { SITE_ORIGIN } from '../../../src/services/connectorConfig'
 import { STACKS_SCHEMA_VERSION } from '../../../src/types/stack'
 import type {
@@ -40,6 +41,11 @@ export interface StacksContext {
   access: { uid: string }
   now: () => number
   grant?: { app: string }
+  /** The newest public version of an item, or null. Left out: no update notices. */
+  latestVersion?: (
+    kind: 'agent' | 'skill',
+    id: string,
+  ) => Promise<string | null>
 }
 
 interface Loaded {
@@ -309,12 +315,16 @@ export interface PinnedItem {
   version: string
   name: string
   author: string
+  /** The version the user answered "stay" to, if any. */
+  dismissed?: string
+  /** Set when a newer public version exists that the user has not declined. */
+  update_available?: string
 }
 
 /**
  * Public items the user pinned on one stack (`users/{uid}/private/stack_pins`).
  * Hand-written and lenient: a damaged or missing document means no pins, never
- * a failed brief. Each pin is a link at an exact version; nothing updates.
+ * a failed brief. Each pin is a link at an exact version; nothing updates on its own.
  */
 export async function readPinned(
   context: StacksContext,
@@ -347,9 +357,108 @@ export async function readPinned(
       version: pin.version,
       name: pin.name,
       author: pin.author,
+      ...(typeof pin.dismissed_version === 'string' && {
+        dismissed: pin.dismissed_version,
+      }),
     })
   }
   return found.slice(0, 100)
+}
+
+const UPDATE_LOOKUPS = 20
+
+/**
+ * Marks each bookmark that has a newer public version the user has not turned
+ * down. Reads cached public files only, for at most 20 items, and never fails
+ * the brief: a lookup that throws just means no notice for that item.
+ */
+export async function withUpdates(
+  context: StacksContext,
+  pinned: PinnedItem[],
+): Promise<PinnedItem[]> {
+  const lookup = context.latestVersion
+  if (!lookup) return pinned
+  return Promise.all(
+    pinned.map(async (item, index) => {
+      if (index >= UPDATE_LOOKUPS) return item
+      try {
+        const latest = await lookup(item.kind, item.id)
+        if (
+          latest &&
+          latest !== item.dismissed &&
+          compareVersions(latest, item.version) > 0
+        )
+          return { ...item, update_available: latest }
+      } catch {
+        // No notice for this item.
+      }
+      return item
+    }),
+  )
+}
+
+const bookmarkArgs = z.object({
+  item: z
+    .string()
+    .regex(/^(agent|skill):[a-z0-9][a-z0-9-]*$/)
+    .describe(
+      'The bookmarked item, written like skill:my-skill-id or agent:my-agent-id.',
+    ),
+  answer: z
+    .enum(['switch', 'stay'])
+    .describe(
+      'switch = use the new version from now on. stay = keep the old version and stop asking about this new one.',
+    ),
+})
+export const updateBookmarkArgs = bookmarkArgs
+
+/**
+ * Records the user's answer to "a new version is available". Only call it after
+ * the user said which they want. Switch moves the bookmark to the newest
+ * version; stay keeps the old one and stops asking about that new version.
+ */
+export async function updateBookmark(input: unknown, context: StacksContext) {
+  const { item, answer } = bookmarkArgs.parse(input)
+  const [kind, id] = item.split(':') as ['agent' | 'skill', string]
+  const path = `users/${context.access.uid}/private/stack_pins`
+  const raw = await context.db.get(path).catch(() => null)
+  const pins = raw?.fields?.pins as Record<string, unknown> | undefined
+  const pin = pins?.[item] as Record<string, unknown> | undefined
+  if (!raw || !pin || typeof pin.version !== 'string')
+    return {
+      changed: false,
+      message: `"${item}" is not one of the user's bookmarks that an AI uses. Nothing was changed.`,
+    }
+  const latest = await context.latestVersion?.(kind, id)
+  if (!latest || compareVersions(latest, pin.version) <= 0)
+    return {
+      changed: false,
+      message: `${item} is already on its newest version (${pin.version}).`,
+    }
+  const { dismissed_version: _drop, ...rest } = pin
+  void _drop
+  const next =
+    answer === 'switch'
+      ? { ...rest, version: latest }
+      : { ...pin, dismissed_version: latest }
+  await context.db.commit([
+    {
+      path,
+      fields: {
+        pins: { [item]: next },
+        updated_at: new Date(context.now()).toISOString(),
+      },
+      mask: [fieldPath('pins', item), 'updated_at'],
+      updateTime: raw.updateTime,
+    },
+  ])
+  return {
+    changed: true,
+    message:
+      answer === 'switch'
+        ? `Switched ${item} to version ${latest}. Load it with ${kind === 'skill' ? 'get_skill' : 'get_agent'} ${id}@${latest}.`
+        : `Staying on ${item}@${pin.version}. The user will not be asked about ${latest} again.`,
+  }
 }
 
 /** The brief lines for pinned items, appended to the stack brief. */
@@ -360,8 +469,18 @@ export function pinnedBrief(pinned: readonly PinnedItem[]): string {
     '',
     "Pinned public items (other people's work, pinned by the user at an exact version; load that exact version with get_skill or get_agent and credit the author):",
     ...pinned.map(
-      (item) => `- ${item.kind} ${item.id}@${item.version} by ${item.author}`,
+      (item) =>
+        `- ${item.kind} ${item.id}@${item.version} by ${item.author}` +
+        (item.update_available
+          ? ` (NEW VERSION ${item.update_available} available)`
+          : ''),
     ),
+    ...(pinned.some((item) => item.update_available)
+      ? [
+          '',
+          'Some pinned items have a newer version. Before you use one of those, tell the user the new version is available and ask: use the new version, learn more, or stay on the old one? Never switch on your own. After they answer, call update_bookmark with switch or stay. To use the new one load id@newversion; to stay load the pinned version.',
+        ]
+      : []),
   ].join('\n')
 }
 
@@ -420,7 +539,10 @@ export async function getMyStack(
     (item): item is OwnItem & { members: readonly StackCouncilMember[] } =>
       item.kind === 'council' && Array.isArray(item.members),
   )
-  const pinned = await readPinned(context, chosen.id)
+  const pinned = await withUpdates(
+    context,
+    await readPinned(context, chosen.id),
+  )
   const brief =
     buildStackBrief(doc, chosen.id, items, councils) + pinnedBrief(pinned)
   const on = itemsOn(doc, chosen.id, items)

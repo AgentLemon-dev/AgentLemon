@@ -11,6 +11,7 @@ import {
   utf8ByteLength,
 } from '../../../src/lib/skillSchema'
 import type { SkillIndex, SkillIndexEntry } from '../../../src/types/skill'
+import { newerVersionNotice } from './newerVersion'
 import { createPortabilityBlock } from '../../../src/lib/portability'
 import {
   DEFAULT_SEARCH_LIMIT,
@@ -157,8 +158,12 @@ export function createSkillReader(
       if (extra.length || (selected && version && selected !== version))
         throw new Error('Conflicting or invalid skill version selectors.')
       const skill = await resolve(id, selected ?? version)
+      const latest = (await index()).skills.find(
+        (entry) => entry.id === id,
+      )?.version
       return jsonResult({
         ref: pin(id, skill.version),
+        ...newerVersionNotice('skill', id, skill.version, latest),
         name: skill.name,
         ...(skill.title && { title: skill.title }),
         description: skill.description,
