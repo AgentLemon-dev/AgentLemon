@@ -1,4 +1,4 @@
-import { FolderOpen, Loader2, Upload } from 'lucide-react'
+import { Check, FolderOpen, Loader2, Upload } from 'lucide-react'
 import {
   useDeferredValue,
   useEffect,
@@ -48,6 +48,7 @@ import {
 import { getProfile, type UserProfile } from '@/services/profiles'
 import { UsernamePrompt } from './UsernamePrompt'
 import * as skillsApi from '@/services/skills'
+import { isReservedId } from '@/lib/reservedIds'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
 import { entriesFromDrop, entriesFromFileList } from './filePickers'
 import {
@@ -64,6 +65,8 @@ import {
   draftFiles,
   effectiveId,
   emptySkillDraft,
+  freeSkillId,
+  idStatus,
   frontmatterOf,
   readUpload,
   saveLabel,
@@ -81,6 +84,8 @@ import type { ItemRef } from '@/types/skill'
 
 /** A message carried across the remount that follows a first save. */
 let flash: string | null = null
+/** A skill being moved to a new web address: its draft and old id. */
+let moving: { draft: SkillDraft; from: string } | null = null
 
 type Load =
   | { state: 'loading' }
@@ -106,12 +111,23 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   )
   const [live, setLive] = useState<SkillRecord | null>(null)
   const [pendingEdit, setPendingEdit] = useState<SkillRecord | null>(null)
-  const [draft, setDraft] = useState<SkillDraft>(() => ({
-    ...emptySkillDraft(),
-    source: 'text',
-    text: '',
-  }))
-  const [guided, setGuided] = useState(!editing)
+  const [movingFrom] = useState<string | null>(() => {
+    if (editing || !moving) return null
+    return moving.from
+  })
+  const [draft, setDraft] = useState<SkillDraft>(() => {
+    if (!editing && moving) {
+      const next = moving.draft
+      moving = null
+      return next
+    }
+    return {
+      ...emptySkillDraft(),
+      source: 'text',
+      text: '',
+    }
+  })
+  const [guided, setGuided] = useState(!editing && movingFrom === null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -209,6 +225,11 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     [checked, profile, takenIds, live],
   )
   const stale = checked !== draft
+  const avoid = {
+    taken: takenIds,
+    handle: profile?.handle,
+    base: guided ? slugify(name) : undefined,
+  }
   const selfContained = useMemo(
     () => checkSelfContained({ files: draftFiles(checked) }, 'skill'),
     [checked],
@@ -385,6 +406,14 @@ export function SkillUpload({ editId }: { editId: string | null }) {
       const result = await saveSkill(skillsApi, manifest, live)
       if (result.kind === 'created') {
         flash = result.message
+        if (movingFrom && movingFrom !== result.id) {
+          try {
+            await skillsApi.deleteSkill(movingFrom)
+            flash += ` It moved from ${movingFrom}, which is deleted.`
+          } catch {
+            flash += ` Delete the old copy (${movingFrom}) in My items.`
+          }
+        }
         go(`/skills/new?edit=${encodeURIComponent(result.id)}`, {
           replace: true,
         })
@@ -512,29 +541,15 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             problems={shownProblems('name').map((p) => p.message)}
           />
           {!editing && (
-            <p className="-mt-2 break-all text-xs text-fg-muted">
-              Web address:{' '}
-              <code className="font-mono text-fg">
-                agentlemon.web.app/skills/
-                <strong>
-                  {effectiveId(draft) ||
-                    slugify(name).slice(0, 64) ||
-                    'your-skill'}
-                </strong>
-              </code>{' '}
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-fg sm:min-h-0"
-                onClick={() => {
-                  setIdOpen(true)
-                  requestAnimationFrame(() =>
-                    document.getElementById(`${ids}-id`)?.focus(),
-                  )
-                }}
-              >
-                Change
-              </button>
-            </p>
+            <WebAddressLine
+              status={idStatus(draft, avoid)}
+              onChange={() => {
+                setIdOpen(true)
+                requestAnimationFrame(() =>
+                  document.getElementById(`${ids}-id`)?.focus(),
+                )
+              }}
+            />
           )}
           <TextField
             id={`${ids}-description`}
@@ -749,6 +764,17 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           </dl>
         )}
         <OtherFindings check={check} field="name" />
+        {!guided && !editing && (
+          <WebAddressLine
+            status={idStatus(draft, avoid)}
+            onChange={() => {
+              setIdOpen(true)
+              requestAnimationFrame(() =>
+                document.getElementById(`${ids}-id`)?.focus(),
+              )
+            }}
+          />
+        )}
         {!guided && (
           <TextField
             id={`${ids}-title`}
@@ -784,14 +810,14 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           <div className="mt-3 space-y-4">
             <TextField
               id={`${ids}-id`}
-              label="Unique Name"
-              value={editing ? draft.id : effectiveId(draft)}
+              label="Web address"
+              value={editing ? draft.id : effectiveId(draft, avoid)}
               disabled={editing}
               onChange={(id) => update({ id, idTouched: true })}
               hint={
                 editing
                   ? 'The id cannot change after the first save.'
-                  : 'Part of the skill’s address. It starts as the name in your skill instructions.'
+                  : 'Part of the skill’s address, and no other skill can have it. We suggest one from the name; type here to pick your own.'
               }
               problems={shownProblems('id').map((p) => p.message)}
             />
@@ -909,6 +935,34 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           <p className="text-xs text-fg-muted">
             Pick a username at the top of this page to save.
           </p>
+        )}
+        {editing && live && isReservedId('skill', draft.id) && (
+          <Notice tone="warn" title="This skill needs its own web address">
+            <p>
+              <code className="font-mono">{draft.id}</code> belongs to an
+              AgentLemon sample, so it can't be shared under that address. Move
+              it to{' '}
+              <code className="font-mono">
+                {freeSkillId(draft.id, { handle: profile?.handle })}
+              </code>{' '}
+              (you can change that on the next page). The name, files and
+              version stay the same, and the old address is deleted once the new
+              one is saved.
+            </p>
+            <button
+              type="button"
+              className={primaryButton + ' mt-3'}
+              onClick={() => {
+                moving = {
+                  draft: { ...draft, id: '', idTouched: false },
+                  from: draft.id,
+                }
+                go('/skills/new')
+              }}
+            >
+              Move to a new address
+            </button>
+          </Notice>
         )}
         {showAll && check.problemCount > 0 && (
           <Notice
@@ -1365,6 +1419,54 @@ function EditBanner({
           A reviewer did not approve this skill. Saving it as public sends it
           back for review.
         </Notice>
+      )}
+    </div>
+  )
+}
+
+function WebAddressLine({
+  status,
+  onChange,
+}: {
+  status: ReturnType<typeof idStatus>
+  onChange: () => void
+}) {
+  const id = status.state === 'empty' ? 'your-skill' : status.id
+  return (
+    <div className="-mt-2 space-y-1 text-xs text-fg-muted" aria-live="polite">
+      <p className="break-all">
+        Web address:{' '}
+        <code className="font-mono text-fg">
+          agentlemon.web.app/skills/<strong>{id}</strong>
+        </code>{' '}
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-fg sm:min-h-0"
+          onClick={onChange}
+        >
+          Change
+        </button>
+      </p>
+      {status.state === 'free' && (
+        <p className="inline-flex items-center gap-1 text-fg">
+          <Check aria-hidden className="h-3.5 w-3.5" /> Free. It will be yours
+          alone.
+        </p>
+      )}
+      {status.state === 'moved' && (
+        <p className="text-fg">
+          <code className="font-mono">{status.wanted}</code> is taken
+          {status.sample ? ' by an AgentLemon sample' : ' by another skill'}, so
+          we picked <code className="font-mono">{status.id}</code>. Your skill
+          keeps its name.
+        </p>
+      )}
+      {status.state === 'taken' && (
+        <p className="text-danger-text">
+          {status.sample ? 'An AgentLemon sample' : 'Another public skill'}{' '}
+          already uses <code className="font-mono">{status.id}</code>. Pick
+          another web address.
+        </p>
       )}
     </div>
   )

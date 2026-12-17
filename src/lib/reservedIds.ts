@@ -129,6 +129,17 @@ export function isReservedId(
 export function reservedIdMessage(
   kind: 'agent' | 'skill' | 'council',
   id: string,
+  suggestion?: string,
 ) {
-  return `"${id}" is the web address of an AgentLemon sample ${kind}. Every public item needs its own address, so choose a different id (for example "${id}-2" or one with your name in it). The display name can stay the same.`
+  const example = suggestion
+    ? `"${suggestion}"`
+    : `"${id}-2" or one with your name in it`
+  return `"${id}" is the web address of an AgentLemon sample ${kind}. Every public item needs its own address, so choose a different id (for example ${example}). The display name can stay the same.`
+}
+
+/** The id plus the owner's handle: the first alternative the site suggests. */
+export function idWithHandle(id: string, handle: string | undefined): string {
+  const tail = (handle ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const clean = tail.replace(/^-+|-+$/g, '')
+  return clean ? `${id}-${clean}` : `${id}-2`
 }

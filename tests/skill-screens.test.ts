@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { RESERVED_SKILL_IDS } from '../src/lib/reservedIds'
 import { resolve } from 'node:path'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -13,6 +14,9 @@ import {
   draftFiles,
   draftFromRecord,
   effectiveId,
+  freeSkillId,
+  idStatus,
+  SAMPLE_ADDRESS_EDIT,
   emptySkillDraft,
   foldDiff,
   loadPrompt,
@@ -307,10 +311,18 @@ test('missing SKILL.md, a reserved or taken id, no tags, and a too-low version a
     me,
   )
   assert.ok(reserved.problems.some((p) => p.field === 'id'))
-  const taken = checkDraft(draftWith(files), me, {
+  const taken = checkDraft(
+    draftWith(files, { id: 'pdf-forms', idTouched: true }),
+    me,
+    { takenIds: new Set(['pdf-forms']) },
+  )
+  assert.ok(taken.problems.some((p) => /already uses/.test(p.message)))
+  // Left to the suggestion, a taken id moves to a free one instead.
+  const moved = checkDraft(draftWith(files), me, {
     takenIds: new Set(['pdf-forms']),
   })
-  assert.ok(taken.problems.some((p) => /already uses/.test(p.message)))
+  assert.notEqual(moved.manifest.id, 'pdf-forms')
+  assert.ok(!moved.problems.some((p) => p.field === 'id'))
   const noTags = checkDraft(draftWith(files, { tags: ' , ' }), me)
   assert.ok(noTags.problems.some((p) => p.field === 'tags'))
 
@@ -903,4 +915,64 @@ test('the file comparison renders added and removed lines', async () => {
   assert.match(markup, /1 line added/)
   assert.match(markup, /Removed: /)
   assert.match(markup, /Show 1 unchanged file too/)
+})
+
+test('the web address is suggested from the name and steers around taken ids', () => {
+  assert.equal(freeSkillId('invoice-checker'), 'invoice-checker')
+  assert.equal(
+    freeSkillId('invoice-checker', {
+      taken: new Set(['invoice-checker']),
+      handle: 'Aidan',
+    }),
+    'invoice-checker-aidan',
+  )
+  assert.equal(
+    freeSkillId('invoice-checker', {
+      taken: new Set(['invoice-checker', 'invoice-checker-2']),
+    }),
+    'invoice-checker-3',
+  )
+  // A sample's id is never suggested (the reason Meeting notes cleanup hid).
+  const sample = RESERVED_SKILL_IDS[0]
+  assert.notEqual(freeSkillId(sample, { handle: 'aidan' }), sample)
+  assert.equal(freeSkillId(sample, { handle: 'aidan' }), `${sample}-aidan`)
+  // Never longer than 64 characters.
+  const long = 'a'.repeat(64)
+  const free = freeSkillId(long, { taken: new Set([long]), handle: 'aidan' })
+  assert.ok(free.length <= 64 && free !== long && free.endsWith('-aidan'))
+
+  const files: SkillFile[] = [
+    { path: 'SKILL.md', kind: 'instructions', content: SKILL_MD },
+  ]
+  const avoid = { taken: new Set(['pdf-forms']), handle: 'kim' }
+  assert.deepEqual(idStatus(draftWith(files), avoid), {
+    state: 'moved',
+    id: 'pdf-forms-kim',
+    wanted: 'pdf-forms',
+    sample: false,
+  })
+  assert.deepEqual(idStatus(draftWith(files)), {
+    state: 'free',
+    id: 'pdf-forms',
+  })
+  assert.deepEqual(
+    idStatus(draftWith(files, { id: 'pdf-forms', idTouched: true }), avoid),
+    { state: 'taken', id: 'pdf-forms', sample: false },
+  )
+})
+
+test('an edited skill on a sample address cannot be shared until it moves', () => {
+  const sample = RESERVED_SKILL_IDS[0]
+  const files: SkillFile[] = [
+    { path: 'SKILL.md', kind: 'instructions', content: SKILL_MD },
+  ]
+  const priv = checkDraft(draftWith(files), me).manifest
+  const live = { ...priv, id: sample, visibility: 'private' } as never
+  const draft = draftWith(files, { id: sample, idTouched: true })
+  const keepPrivate = checkDraft({ ...draft, visibility: 'private' }, me, {
+    live,
+  })
+  assert.ok(!keepPrivate.problems.some((p) => p.field === 'id'))
+  const share = checkDraft({ ...draft, visibility: 'public' }, me, { live })
+  assert.ok(share.problems.some((p) => p.message === SAMPLE_ADDRESS_EDIT))
 })

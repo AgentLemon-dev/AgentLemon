@@ -4,7 +4,11 @@ import {
   formatCouncilRef as formatCouncilItem,
   validateCouncilRecord,
 } from '../../../src/lib/councilSchema'
-import { isReservedId, reservedIdMessage } from '../../../src/lib/reservedIds'
+import {
+  idWithHandle,
+  isReservedId,
+  reservedIdMessage,
+} from '../../../src/lib/reservedIds'
 import { lintCouncil } from '../../../src/services/councilSafety'
 import { formatItemRef } from '../../../src/lib/skillSchema'
 import type { ItemRef } from '../../../src/types/skill'
@@ -159,7 +163,7 @@ function tool(
 }
 
 const saveDescription =
-  'The user’s save request is confirmation. First call list_my_items and compare names and descriptions as well as IDs. Ask whether to update or keep both when an item already exists. Use as_new_version: true with the same ID to update a private item you own in place. Earlier text is not kept. Tell the user about any pinned_councils returned for an agent or skill. Edit public or friends items on the site, where public versions go through review. Copy files exactly and declare anything you cannot reach in NOT-PACKAGED.md or the Not packaged instructions section. For a skill, also add a root reference file TOOLS.md that names the AI or app you are saving from and lists every tool the skill uses, one per line with a short note on what it does there; another AI reads it to map those tools to its own. Save privately and tell the user how to supply declared needs later.'
+  'The user’s save request is confirmation. For a new item, make the ID from its name (lowercase words joined by hyphens), tell the user the ID you picked, and use theirs if they want another; names may repeat, IDs may not. First call list_my_items and compare names and descriptions as well as IDs. Ask whether to update or keep both when an item already exists. Use as_new_version: true with the same ID to update a private item you own in place. Earlier text is not kept. Tell the user about any pinned_councils returned for an agent or skill. Edit public or friends items on the site, where public versions go through review. Copy files exactly and declare anything you cannot reach in NOT-PACKAGED.md or the Not packaged instructions section. For a skill, also add a root reference file TOOLS.md that names the AI or app you are saving from and lists every tool the skill uses, one per line with a short note on what it does there; another AI reads it to map those tools to its own. Save privately and tell the user how to supply declared needs later.'
 export const accountTools = [
   tool(
     'account_status',
@@ -601,8 +605,13 @@ function collision(fields: Record<string, unknown>) {
   })
 }
 
-const unavailableSave = () =>
-  new Error('This ID cannot be saved. Check your own IDs with list_my_items.')
+const unavailableSave = (id?: string, handle?: string) =>
+  new Error(
+    'This ID cannot be saved. Check your own IDs with list_my_items.' +
+      (id
+        ? ` To save it as a new item, use another ID such as "${idWithHandle(id, handle)}"; the display name (title) can stay the same.`
+        : ''),
+  )
 
 function requirePrivateUpdate(current: Awaited<ReturnType<typeof ownedItem>>) {
   if (!current?.updateTime) throw unavailableSave()
@@ -688,7 +697,13 @@ async function saveItem(
   } = prepareChatSave(kind, input, access.uid, person, context.now(), originApp)
   const path = itemCollection(kind) + '/' + record.id
   if (!asNewVersion && isReservedId(kind, record.id))
-    throw new Error(reservedIdMessage(kind, record.id))
+    throw new Error(
+      reservedIdMessage(
+        kind,
+        record.id,
+        idWithHandle(record.id, person.handle),
+      ),
+    )
   const needsFixes = warnings.length > 0 && saveAnyway !== true
   let pins: Awaited<ReturnType<typeof councilsPinning>> | undefined
   if (asNewVersion) {
@@ -740,7 +755,7 @@ async function saveItem(
       if (error instanceof FirestoreError && error.conflict) {
         const duplicate = await ownedItem(context, path)
         if (duplicate) return collision(duplicate.fields)
-        throw unavailableSave()
+        throw unavailableSave(record.id, person.handle)
       }
       throw error
     }
@@ -807,7 +822,13 @@ async function saveCouncil(input: unknown, context: Context) {
   const origin = clientOriginApp(context.grant?.app)
   const path = 'councils/' + manifest.id
   if (!asNewVersion && isReservedId('council', manifest.id))
-    throw new Error(reservedIdMessage('council', manifest.id))
+    throw new Error(
+      reservedIdMessage(
+        'council',
+        manifest.id,
+        idWithHandle(manifest.id, person.handle),
+      ),
+    )
   const existing = await ownedItem(context, path, asNewVersion)
   const current = asNewVersion ? requirePrivateUpdate(existing) : null
   const updatedAt = new Date(time).toISOString()
