@@ -5,11 +5,7 @@ import { describeAuthError } from '@/auth/authErrors'
 import type { AuthUser } from '@/lib/auth'
 import { isDemoFounder } from '@/lib/demoRequest'
 import { isNewSignIn } from '@/lib/testAccounts'
-<<<<<<< HEAD
-import { useRoute } from '@/router/Router'
 import { OPEN_MENU_EVENT } from '../nav/BottomTabs'
-=======
->>>>>>> origin/main
 import { Sidebar } from '../nav/Sidebar'
 import { SidebarList } from '../nav/SidebarList'
 import { accountItems, siteItems, visitorItems } from '../nav/sidebarItems'
