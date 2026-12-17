@@ -12,6 +12,7 @@ import { SplitEditor } from '@/components/stacks/SplitEditor'
 import { WorkCategories } from '@/components/stacks/WorkCategories'
 import {
   isCouncil,
+  type LoadedItem,
   useMediaQuery,
   useNow,
   useStacks,
@@ -27,6 +28,8 @@ import { makeCopiesInStacks } from '@/components/stacks/makeCopies'
 import { loadCatalog } from '@/lib/publicCatalog'
 import { resolveStarter, type StarterRow } from '@/lib/starterStack'
 import { Link } from '@/router/Router'
+import type { PinKey } from '@/lib/stackPins'
+import type { StacksDoc } from '@/types/stack'
 
 function Problem({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   return (
@@ -350,6 +353,40 @@ function StacksScreen() {
     )
   if (!state.doc) return <Setup state={state} />
 
+  // Bookmarks the AIs use show as cards beside the user's own items. They are
+  // read from the private bookmark list (no new stored field), and their
+  // category lives in the existing category document.
+  const bookmarks: LoadedItem[] = Object.entries(pins.doc?.pins ?? {}).map(
+    ([key, pin]) => {
+      const [kind, ...rest] = key.split(':')
+      return {
+        kind: kind as 'agent' | 'skill',
+        id: rest.join(':'),
+        version: pin.version,
+        name: pin.name,
+        text: '',
+        tags: [],
+        bookmark: { author: pin.author, version: pin.version },
+      }
+    },
+  )
+  const viewDoc: StacksDoc = {
+    ...state.doc,
+    placements: {
+      ...state.doc.placements,
+      ...Object.fromEntries(
+        Object.entries(pins.doc?.pins ?? {}).map(([key, pin]) => [
+          key,
+          {
+            stacks: pin.stacks,
+            placed_by: 'user' as const,
+            updated_at: pin.pinned_at,
+          },
+        ]),
+      ),
+    },
+  }
+  const shown = [...state.items, ...bookmarks]
   const doc = state.doc
   const splitCouncil = split
     ? state.items.filter(isCouncil).find((council) => council.id === split)
@@ -365,10 +402,15 @@ function StacksScreen() {
       )}
       <WorkCategories
         uid={user?.uid ?? null}
-        doc={doc}
-        items={state.items}
+        doc={viewDoc}
+        items={shown}
         actions={{
           setCovered: (key, stackId, on) => {
+            if (pins.doc?.pins[key as PinKey]) {
+              if (on) void pins.addTo(key as PinKey, stackId)
+              else void pins.remove(key as PinKey, stackId, true)
+              return
+            }
             const placed = doc.placements[key]?.stacks ?? []
             if (!on) void state.remove(key, stackId)
             else if (placed.length === 0)

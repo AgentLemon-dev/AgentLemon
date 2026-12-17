@@ -47,7 +47,12 @@ export function clearBrowserMemory(uid: string): void {
       // the Academy progress, which is per browser.
       if (
         (key.startsWith('agentlemon') && key.includes(uid)) ||
-        key === 'agentlemon.academy.done'
+        key === 'agentlemon.academy.done' ||
+        // Per-browser "seen" flags of the first-visit pop-up and the
+        // connector steps (README section 4, 2026-12-17), so a reset account
+        // sees both again.
+        key === 'agentlemon.firstVisit.seen' ||
+        key === 'agentlemon.connectorSteps.seen'
       )
         if (!key.startsWith(SEEN_PREFIX)) doomed.push(key)
     }

@@ -27,7 +27,7 @@ export function TopNav() {
       data-site-header
       className="sticky top-0 z-30 border-b border-line bg-page"
     >
-      <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 max-md:flex-wrap sm:px-6 md:h-16 md:py-0 lg:gap-6 lg:px-10">
+      <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:px-6 md:h-16 md:py-0 lg:gap-6 lg:px-10">
         <Link
           to="/"
           className="flex shrink-0 items-center gap-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
@@ -74,7 +74,7 @@ export function TopNav() {
         <NavSearch />
 
         {/* Never squeezed: the search narrows first. */}
-        <div className="relative flex shrink-0 items-center max-md:ml-auto">
+        <div className="relative flex shrink-0 items-center">
           <UpdatesBell />
           <SettingsGear />
           <AccountMenu />
