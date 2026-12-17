@@ -370,24 +370,25 @@ export function ItemSaveActions({
                   </p>
                 ) : (
                   <ul>
-                    {[{ id: UNSORTED, name: 'No category' }, ...categoryList].map(
-                      (entry) => (
-                        <li key={entry.id}>
-                          <label className={row}>
-                            <input
-                              type="radio"
-                              name="make-category"
-                              checked={category === entry.id}
-                              onChange={() => setCategory(entry.id)}
-                              className="size-5 shrink-0 accent-fg"
-                            />
-                            <span className="font-semibold [overflow-wrap:anywhere]">
-                              {entry.name}
-                            </span>
-                          </label>
-                        </li>
-                      ),
-                    )}
+                    {[
+                      { id: UNSORTED, name: 'No category' },
+                      ...categoryList,
+                    ].map((entry) => (
+                      <li key={entry.id}>
+                        <label className={row}>
+                          <input
+                            type="radio"
+                            name="make-category"
+                            checked={category === entry.id}
+                            onChange={() => setCategory(entry.id)}
+                            className="size-5 shrink-0 accent-fg"
+                          />
+                          <span className="font-semibold [overflow-wrap:anywhere]">
+                            {entry.name}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
                     {categoryDoc && (
                       <li>
                         <label className={row}>
