@@ -28,6 +28,7 @@ import type {
 } from './aiReview'
 import { callGroq } from './groqClient'
 import { holdId } from './moderationWatch'
+import { isReservedId, reservedIdMessage } from '../src/lib/reservedIds'
 import {
   backfillQueued,
   finishRequest,
@@ -155,6 +156,18 @@ export async function runReview(deps: Deps): Promise<Summary> {
     const isAdmin =
       !!c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))
     const lint = lintFor(c.kind, c.record)
+    if (isReservedId(c.kind, c.id)) {
+      // A sample's address: the catalog would keep the sample and drop this
+      // item, so it would be public but impossible to find. Tell the author.
+      const reasons = [
+        { quote: '', why: reservedIdMessage(c.kind, c.id), fix: '' },
+      ]
+      await save(c, hash, 'rejected', reasons, null)
+      await deps.reject(c)
+      summary.rejected += 1
+      deps.log(`${key}: held back, the id belongs to an AgentLemon sample`)
+      continue
+    }
     if (!isAdmin && lint.findings.some((f) => f.severity === 'block')) {
       // A real key in the text: never published.
       const { reasons } = decide(lint, null)
