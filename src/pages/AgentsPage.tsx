@@ -131,7 +131,7 @@ export default function AgentsPage() {
             {agents.length > 0 && ` ${agents.length} available.`}
           </p>
           <Link to="/studio" className={cn(primaryButtonClass, 'mb-6')}>
-            Create an agent
+            Create your own agent
           </Link>
           <CategoryPills
             category={query.category}
