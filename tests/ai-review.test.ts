@@ -336,6 +336,18 @@ test('if approving is refused, a person is asked instead of forcing it', async (
   assert.equal(summary.unsure, 1)
   assert.equal(summary.published, 0)
   assert.equal(store.get('agent_a')?.state, 'unsure')
+
+  // The next run finds the same text already waiting: no count, so the
+  // catalog is not rebuilt on every run. The log names only the key.
+  const logs: string[] = []
+  d.log = (line: string) => void logs.push(line)
+  const again = await runReview(d)
+  assert.equal(again.unsure, 0)
+  assert.deepEqual(
+    logs.filter((l) => l.startsWith('agent_a')),
+    ['agent_a: still waits for a person'],
+  )
+  assert.ok(!logs.some((l) => l.includes('personal location')))
 })
 
 const longAgent = (id: string, chars: number) =>

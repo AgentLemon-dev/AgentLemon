@@ -142,6 +142,16 @@ export async function runReview(deps: Deps): Promise<Summary> {
     } catch (error) {
       // The review code refuses what a person must look at (for example a
       // personal location the privacy check found). Never force it through.
+      // Already recorded for this exact text: nothing changed, so it does
+      // not count (a count here would rebuild the catalog on every run).
+      const seen = await deps.getReview(key)
+      if (seen?.state === 'unsure' && seen.content_hash === hash) {
+        deps.log(`${key}: still waits for a person`)
+        continue
+      }
+      // Only the key: the message can quote the private text it found, and
+      // Actions logs of this repository are public.
+      deps.log(`${key}: needs a person`)
       await save(
         c,
         hash,
