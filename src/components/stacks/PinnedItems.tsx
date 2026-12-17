@@ -1,6 +1,7 @@
 import { Pin } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import {
+  addPin,
   removePin,
   type PinKey,
   type PinKind,
@@ -24,6 +25,8 @@ export interface PinsState {
   doc: StackPinsDoc | null
   error: string
   remove: (key: PinKey, from: string) => Promise<void>
+  /** Let one more AI use a bookmark that is already in the list. */
+  addTo: (key: PinKey, to: string) => Promise<void>
   makeCopy: (key: PinKey, from: string) => Promise<void>
 }
 
@@ -59,6 +62,35 @@ export function usePinsDoc(): PinsState {
       )
     } catch {
       setError('Could not remove that bookmark from the AI. Try again.')
+    }
+  }
+  async function addTo(key: PinKey, to: string) {
+    setError('')
+    try {
+      const { stackPinStore } = await import('@/services/stackStore')
+      setDoc(
+        await (
+          await stackPinStore()
+        ).change((current) => {
+          const pin = current.pins[key]
+          if (!pin) return current
+          const [kind, ...rest] = key.split(':')
+          return addPin(
+            current,
+            {
+              kind: kind as PinKind,
+              id: rest.join(':'),
+              version: pin.version,
+              name: pin.name,
+              author: pin.author,
+            },
+            to,
+            new Date(),
+          )
+        }),
+      )
+    } catch {
+      setError('Could not add that bookmark to the AI. Try again.')
     }
   }
   /**
@@ -115,7 +147,7 @@ export function usePinsDoc(): PinsState {
       )
     }
   }
-  return { doc, error, remove, makeCopy }
+  return { doc, error, remove, addTo, makeCopy }
 }
 
 export function PinnedItems({
