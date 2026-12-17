@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore'
 import {
   clearBrowserMemory,
+  forgetSignIn,
   testAccountId,
   type TestAccountMode,
 } from '@/lib/testAccounts'
@@ -88,6 +89,9 @@ export async function resetIfTestAccount(user: Signer): Promise<boolean> {
     if (!snap.exists()) return false
     mode = snap.data().mode === 'once' ? 'once' : 'always'
   } catch {
+    // The check itself failed, not "this is not a test account": ask again
+    // on the next page load instead of waiting for the next sign-in.
+    forgetSignIn(user.uid)
     return false
   }
   const problems = await wipeOwnAccount(user.uid)

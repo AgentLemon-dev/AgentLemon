@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
   clearBrowserMemory,
+  forgetSignIn,
   isNewSignIn,
   testAccountId,
 } from '../src/lib/testAccounts'
@@ -33,6 +34,12 @@ test('a sign-in counts once; a restored session does not', () => {
   assert.equal(isNewSignIn('u1', 'Tue, 16 Dec 2026 10:00:00 GMT'), false)
   assert.equal(isNewSignIn('u1', 'Tue, 16 Dec 2026 11:00:00 GMT'), true)
   assert.equal(isNewSignIn('u1', undefined), false)
+})
+
+test('a failed reset check can be asked again on the next load', () => {
+  assert.equal(isNewSignIn('u1', 'time'), true)
+  forgetSignIn('u1')
+  assert.equal(isNewSignIn('u1', 'time'), true)
 })
 
 test('clearing forgets this user and Academy, and nobody else', () => {

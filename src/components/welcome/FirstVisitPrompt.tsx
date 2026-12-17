@@ -38,11 +38,18 @@ export function FirstVisitPrompt() {
   const titleId = useId()
   const skipped = SKIP_ROUTES.includes(route.name)
 
+  // Marked seen only when it is dismissed, never when it appears. A page that
+  // is about to reload (a test-account reset right after sign-in) can then
+  // never use the flag up for the page that replaces it.
   useEffect(() => {
     if (skipped || alreadySeen()) return
-    markSeen()
     setOpen(true)
   }, [skipped])
+
+  function dismiss() {
+    markSeen()
+    setOpen(false)
+  }
 
   useEffect(() => {
     if (!open) return
@@ -60,7 +67,7 @@ export function FirstVisitPrompt() {
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
       event.stopPropagation()
-      setOpen(false)
+      dismiss()
       return
     }
     if (event.key !== 'Tab') return
@@ -84,7 +91,7 @@ export function FirstVisitPrompt() {
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
         className="absolute inset-0 bg-page/80"
-        onClick={() => setOpen(false)}
+        onClick={dismiss}
         aria-hidden="true"
       />
       <div
@@ -98,7 +105,7 @@ export function FirstVisitPrompt() {
       >
         <button
           type="button"
-          onClick={() => setOpen(false)}
+          onClick={dismiss}
           aria-label="Close"
           className="absolute right-3 top-3 grid size-10 place-items-center rounded-full text-fg-muted transition hover:bg-surface-2 hover:text-fg"
         >
@@ -115,16 +122,12 @@ export function FirstVisitPrompt() {
           you need to know about the site, AI agents and skills.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link
-            to="/academy"
-            onClick={() => setOpen(false)}
-            className={primaryButtonClass}
-          >
+          <Link to="/academy" onClick={dismiss} className={primaryButtonClass}>
             Start the Academy
           </Link>
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={dismiss}
             className={secondaryButtonClass}
           >
             Not now
