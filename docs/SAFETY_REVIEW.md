@@ -8,7 +8,7 @@ Applies to skills, agents, councils and public stacks. Everything is free: Fireb
 
 1. The author makes an item public. The privacy check runs as today.
 2. The browser linter (`docs/SAFETY_LINTER.md`) runs. A real key stops the submission and shows where. Possible private data shows a warning the publisher confirms.
-3. A scheduled job (about every minute) publishes it: the item goes public as **Pending verification**. Admins' own items go public the same way and skip the AI.
+3. A scheduled job (about every minute) publishes it: the item goes public as **Pending verification**. If its version number was already published with other text, the job moves it to the next free patch version first. Admins' own items go public the same way and skip the AI.
 4. The same job then re-lints the live item, sends the text to a free model API as quoted data, and gets a fixed JSON verdict: pass, unsure or reject, with reasons and a `harmful` flag.
 5. Pass: **Verified**. Reject or unsure: **Unverified**, and the item stays live. A reject with `harmful` (malware, stealing keys or files, destructive commands) takes the item down at once and the author sees why. The author can edit it, or ask for another review of an Unverified item.
 6. If the model is out of quota or down, the item simply stays Pending verification. A failure never marks anything Verified.

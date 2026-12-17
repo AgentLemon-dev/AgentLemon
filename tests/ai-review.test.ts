@@ -353,6 +353,41 @@ test('if approving is refused, a person is asked instead of forcing it', async (
   assert.ok(!logs.some((l) => l.includes('personal location')))
 })
 
+test('a reused version number moves to the next free patch and publishes (2026-12-17)', async () => {
+  const { d, store } = deps([agent('a', { version: '1.0.0' })], [PASS])
+  let tries = 0
+  d.approve = async (c) => {
+    tries += 1
+    if (c.record.version === '1.0.0')
+      throw new Error('Missing or insufficient permissions.')
+  }
+  d.freeVersion = async (c) => {
+    c.record = { ...c.record, version: '1.0.1' }
+    return '1.0.1'
+  }
+  const logs: string[] = []
+  d.log = (line: string) => void logs.push(line)
+  const summary = await runReview(d)
+  assert.equal(tries, 2)
+  assert.equal(summary.published, 1)
+  assert.equal(summary.unsure, 0)
+  assert.notEqual(store.get('agent_a')?.state, 'unsure')
+  assert.ok(
+    logs.includes('agent_a: version 1.0.0 was already published, now 1.0.1'),
+  )
+})
+
+test('with no version to move, a refusal still goes to a person', async () => {
+  const { d, store } = deps([agent('a')], [PASS])
+  d.approve = async () => {
+    throw new Error('Missing or insufficient permissions.')
+  }
+  d.freeVersion = async () => null
+  const summary = await runReview(d)
+  assert.equal(summary.unsure, 1)
+  assert.equal(store.get('agent_a')?.state, 'unsure')
+})
+
 test('a fixed refusal message from the review code is safe to log', () => {
   assert.equal(
     safeReason(
