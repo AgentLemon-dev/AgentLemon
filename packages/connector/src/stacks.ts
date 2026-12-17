@@ -397,6 +397,122 @@ export async function withUpdates(
   )
 }
 
+export interface BookmarkNotice {
+  item: string
+  name: string
+  from: string
+  to: string
+  /** Where it is bookmarked: an AI's stack, or only in the user's Saved list. */
+  where: 'other_stack' | 'saved_only'
+}
+
+const NOTICE_LOOKUPS = 30
+const keyShape = /^(agent|skill):[a-z0-9][a-z0-9-]*$/
+
+/**
+ * Newer versions of the user's other bookmarks, for get_my_stack and
+ * account_status. Bookmarks used on `skipStack` are left out: the stack brief
+ * already covers them. Saved-only bookmarks alert against the version the bell
+ * last showed (`bell_seen.saved`), the same record the bell's dismiss writes,
+ * so the two never disagree. Three owner-only reads and cached public lists
+ * only; any failure means no notices, never a failed call.
+ */
+export async function readNotices(
+  context: StacksContext,
+  skipStack?: string,
+): Promise<BookmarkNotice[]> {
+  const lookup = context.latestVersion
+  if (!lookup) return []
+  try {
+    const uid = context.access.uid
+    const [pinsDoc, savesDoc, seenDoc] = await Promise.all([
+      context.db.get(`users/${uid}/private/stack_pins`).catch(() => null),
+      context.db.get(`profile_saves/${uid}`).catch(() => null),
+      context.db.get(`users/${uid}/private/bell_seen`).catch(() => null),
+    ])
+    const pins = (pinsDoc?.fields?.pins ?? {}) as Record<
+      string,
+      Record<string, unknown>
+    >
+    const saved = Array.isArray(savesDoc?.fields?.items)
+      ? (savesDoc.fields.items as unknown[])
+      : []
+    const seen = (seenDoc?.fields?.saved ?? {}) as Record<string, unknown>
+    const todo: {
+      key: string
+      name: string
+      from: string
+      dismissed?: string
+      where: BookmarkNotice['where']
+    }[] = []
+    for (const [key, pin] of Object.entries(pins)) {
+      if (
+        !keyShape.test(key) ||
+        typeof pin?.version !== 'string' ||
+        (Array.isArray(pin.stacks) &&
+          skipStack !== undefined &&
+          pin.stacks.includes(skipStack))
+      )
+        continue
+      todo.push({
+        key,
+        name: typeof pin.name === 'string' ? pin.name : key,
+        from: pin.version,
+        ...(typeof pin.dismissed_version === 'string' && {
+          dismissed: pin.dismissed_version,
+        }),
+        where: 'other_stack',
+      })
+    }
+    for (const key of saved) {
+      const before = typeof key === 'string' ? seen[key] : undefined
+      if (
+        typeof key !== 'string' ||
+        !keyShape.test(key) ||
+        key in pins ||
+        typeof before !== 'string'
+      )
+        continue
+      todo.push({
+        key,
+        name: key.split(':')[1],
+        from: before,
+        where: 'saved_only',
+      })
+    }
+    const found = await Promise.all(
+      todo.slice(0, NOTICE_LOOKUPS).map(async (entry) => {
+        try {
+          const [kind, id] = entry.key.split(':') as ['agent' | 'skill', string]
+          const latest = await lookup(kind, id)
+          if (
+            latest &&
+            latest !== entry.dismissed &&
+            compareVersions(latest, entry.from) > 0
+          )
+            return {
+              item: entry.key,
+              name: entry.name,
+              from: entry.from,
+              to: latest,
+              where: entry.where,
+            }
+        } catch {
+          // No notice for this one.
+        }
+        return null
+      }),
+    )
+    return found.filter((notice): notice is BookmarkNotice => notice !== null)
+  } catch {
+    return []
+  }
+}
+
+/** What the AI says about notices. Used by get_my_stack and account_status. */
+export const NOTICES_INSTRUCTION =
+  'Mention these once, early in this chat: name each item and its new version, then ask the user whether they want to use the new versions, learn more, or stay on the old ones. Never switch on your own. When they answer for an item, call update_bookmark with item and answer (switch or stay). This list shows again until they answer.'
+
 const bookmarkArgs = z.object({
   item: z
     .string()
@@ -413,6 +529,60 @@ const bookmarkArgs = z.object({
 export const updateBookmarkArgs = bookmarkArgs
 
 /**
+ * A bookmark no AI uses is not version-fixed, so there is nothing to switch:
+ * either answer marks the newest version as seen (what the bell's dismiss
+ * does). Switch also tells the AI to load the newest version.
+ */
+async function markSavedSeen(
+  item: string,
+  kind: 'agent' | 'skill',
+  id: string,
+  answer: 'switch' | 'stay',
+  context: StacksContext,
+) {
+  const uid = context.access.uid
+  const saves = await context.db.get(`profile_saves/${uid}`).catch(() => null)
+  const items = saves?.fields?.items
+  if (!Array.isArray(items) || !items.includes(item))
+    return {
+      changed: false,
+      message: `"${item}" is not one of the user's bookmarks. Nothing was changed.`,
+    }
+  const latest = await context.latestVersion?.(kind, id)
+  if (!latest)
+    return { changed: false, message: `${item} is no longer public.` }
+  const path = `users/${uid}/private/bell_seen`
+  const seen = await context.db.get(path).catch(() => null)
+  const at = new Date(context.now()).toISOString()
+  await context.db.commit([
+    seen
+      ? {
+          path,
+          fields: { saved: { [item]: latest }, updated_at: at },
+          mask: [fieldPath('saved', item), 'updated_at'],
+          updateTime: seen.updateTime,
+        }
+      : {
+          path,
+          fields: {
+            bell_seen_schema_version: 1,
+            saved: { [item]: latest },
+            first_seen: {},
+            updated_at: at,
+          },
+          updateTime: null,
+        },
+  ])
+  return {
+    changed: true,
+    message:
+      answer === 'switch'
+        ? `Marked ${latest} as seen. Load it with ${kind === 'skill' ? 'get_skill' : 'get_agent'} ${id}@${latest}.`
+        : `Marked ${latest} as seen. The user will not be asked about it again.`,
+  }
+}
+
+/**
  * Records the user's answer to "a new version is available". Only call it after
  * the user said which they want. Switch moves the bookmark to the newest
  * version; stay keeps the old one and stops asking about that new version.
@@ -425,10 +595,7 @@ export async function updateBookmark(input: unknown, context: StacksContext) {
   const pins = raw?.fields?.pins as Record<string, unknown> | undefined
   const pin = pins?.[item] as Record<string, unknown> | undefined
   if (!raw || !pin || typeof pin.version !== 'string')
-    return {
-      changed: false,
-      message: `"${item}" is not one of the user's bookmarks that an AI uses. Nothing was changed.`,
-    }
+    return markSavedSeen(item, kind, id, answer, context)
   const latest = await context.latestVersion?.(kind, id)
   if (!latest || compareVersions(latest, pin.version) <= 0)
     return {
@@ -481,6 +648,21 @@ export function pinnedBrief(pinned: readonly PinnedItem[]): string {
           'Some pinned items have a newer version. Before you use one of those, tell the user the new version is available and ask: use the new version, learn more, or stay on the old one? Never switch on your own. After they answer, call update_bookmark with switch or stay. To use the new one load id@newversion; to stay load the pinned version.',
         ]
       : []),
+  ].join('\n')
+}
+
+/** The brief lines for bookmark notices, appended to the stack brief. */
+export function noticesBrief(notices: readonly BookmarkNotice[]): string {
+  if (notices.length === 0) return ''
+  return [
+    '',
+    '',
+    "Newer versions of the user's other bookmarks:",
+    ...notices.map(
+      (notice) =>
+        `- ${notice.item.replace(':', ' ')}: ${notice.from} -> ${notice.to}`,
+    ),
+    NOTICES_INSTRUCTION,
   ].join('\n')
 }
 
@@ -543,8 +725,11 @@ export async function getMyStack(
     context,
     await readPinned(context, chosen.id),
   )
+  const notices = await readNotices(context, chosen.id)
   const brief =
-    buildStackBrief(doc, chosen.id, items, councils) + pinnedBrief(pinned)
+    buildStackBrief(doc, chosen.id, items, councils) +
+    pinnedBrief(pinned) +
+    noticesBrief(notices)
   const on = itemsOn(doc, chosen.id, items)
   const name = (id: string) =>
     doc.stacks.find((item) => item.id === id)?.name ?? id
@@ -589,6 +774,7 @@ export async function getMyStack(
       ...(name && { name }),
     })),
     ...(pinned.length > 0 && { pinned }),
+    ...(notices.length > 0 && { notices }),
     council_parts,
   }
 }
