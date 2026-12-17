@@ -2,6 +2,7 @@ import { lazy, Suspense, useLayoutEffect, type ComponentType } from 'react'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
+import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
 import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink'
 import { HomePage } from './pages/HomePage'
@@ -63,6 +64,7 @@ export default function App() {
     // A column so the footer sits at the bottom of short pages.
     <div className="flex min-h-dvh flex-col">
       <TopNav />
+      <FirstVisitPrompt />
 
       {redirect ? (
         <PageHold />

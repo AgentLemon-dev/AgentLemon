@@ -17,6 +17,7 @@ import {
 } from '@/lib/chat'
 import type { HomeItem } from '@/lib/homeFeed'
 import { ChatSharePicker } from './ChatSharePicker'
+import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 import { Link } from '@/router/Router'
 import {
   postChatMessage,
@@ -43,11 +44,14 @@ export function ChatComposer({
   room,
   uid,
   handle,
+  onHandle,
   catalog,
 }: {
   room: ChatRoom
   uid: string
   handle: string | null | undefined
+  /** Called with the new username when the person picks one here. */
+  onHandle?: (handle: string) => void
   catalog: ReadonlyMap<string, HomeItem> | null
 }) {
   const { user } = useAuth()
@@ -132,14 +136,16 @@ export function ChatComposer({
         </Link>
       </p>
     )
-  if (handle === null)
+  if (handle === null && user)
     return (
-      <p className="rounded-xl bg-surface-2 px-4 py-3">
-        Choose a username before posting.{' '}
-        <Link to="/settings" className={textLink}>
-          Account settings
-        </Link>
-      </p>
+      <UsernamePrompt
+        action="post"
+        email={user.email}
+        displayName={user.displayName}
+        avatarUrl={user.avatarUrl}
+        loadError=""
+        onDone={(profile) => onHandle?.(profile.handle)}
+      />
     )
   if (failed)
     return (

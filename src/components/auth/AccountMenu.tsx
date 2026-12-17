@@ -1,28 +1,14 @@
 import { LogOut, MailWarning, Menu } from 'lucide-react'
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { describeAuthError } from '@/auth/authErrors'
 import type { AuthUser } from '@/lib/auth'
 import { isDemoFounder } from '@/lib/demoRequest'
 import { isNewSignIn } from '@/lib/testAccounts'
-import { useRoute } from '@/router/Router'
 import { Sidebar } from '../nav/Sidebar'
 import { SidebarList } from '../nav/SidebarList'
 import { accountItems, siteItems, visitorItems } from '../nav/sidebarItems'
-import { needsWelcomeCheck } from '../profile/profileMemory'
 import { cn, primaryButtonClass } from '../ui'
-
-// Its own chunk, and it reaches Firestore only for a user this browser has
-// not yet seen with a profile or a welcome (P2-14).
-const WelcomeGate = lazy(() => import('../welcome/WelcomeGate'))
 
 /**
  * Admin status per uid, asked once per session the first time the menu
@@ -153,9 +139,7 @@ function SignedInControl() {
     refreshUser,
     sendVerificationEmail,
     signOut,
-    dialog,
   } = useAuth()
-  const { route } = useRoute()
   const [open, setOpen] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   const founder = isDemoFounder(user)
@@ -207,7 +191,6 @@ function SignedInControl() {
   const [resend, setResend] = useState<'idle' | 'sending' | 'sent' | 'failed'>(
     'idle',
   )
-  const [welcomeFor, setWelcomeFor] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState<'idle' | 'checking' | 'not-yet'>(
     'idle',
@@ -231,28 +214,12 @@ function SignedInControl() {
     }
   }, [open, uid])
 
-  // The welcome step: once per user, never over the sign-in dialog, and not on
-  // Settings, which already has everything it offers. Latched, so it stays
-  // mounted after it records itself as shown.
-  const signInOpen = dialog !== null
-  // A listed test account wipes itself at sign-in, before the welcome check
-  // looks for a profile. Everyone else settles at once and loads nothing.
-  const [resetDone, setResetDone] = useState<string | null>(null)
+  // A listed test account wipes itself at sign-in (README section 4, test
+  // accounts). Nobody else loads anything here. There is no welcome pop-up:
+  // each thing is taught when it is first needed (README section 4, 2026-12-17).
   useEffect(() => {
-    if (!user) return
-    let active = true
-    void testAccountReset(user).then(() => {
-      if (active) setResetDone(user.uid)
-    })
-    return () => {
-      active = false
-    }
+    if (user) void testAccountReset(user)
   }, [user])
-  useEffect(() => {
-    if (!uid || welcomeFor === uid || resetDone !== uid) return
-    if (signInOpen || route.name === 'settings') return
-    if (needsWelcomeCheck(uid)) setWelcomeFor(uid)
-  }, [uid, welcomeFor, signInOpen, route.name, resetDone])
 
   if (!user) return null
   const label = user.displayName || user.email
@@ -420,15 +387,6 @@ function SignedInControl() {
           </button>
         </div>
       </Sidebar>
-      {welcomeFor === user.uid && (
-        <Suspense fallback={null}>
-          <WelcomeGate
-            uid={user.uid}
-            suggestedName={user.displayName}
-            avatarUrl={user.avatarUrl}
-          />
-        </Suspense>
-      )}
     </>
   )
 }

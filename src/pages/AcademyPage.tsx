@@ -11,12 +11,14 @@ import {
 import { readAcademyDone, writeAcademyDone } from '@/lib/academyProgress'
 import { useAuth } from '@/auth/AuthProvider'
 import { CodeBlock, primaryButtonClass, ArrowIcon } from '@/components/ui'
+import { PreferencesStep } from '@/components/welcome/PreferencesStep'
 import { Link } from '@/router/Router'
 
 const academyActionClass = `${primaryButtonClass} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg`
 
 export default function AcademyPage() {
   const { status, openSignIn } = useAuth()
+  const [answered, setAnswered] = useState(false)
   const stepIds = ACADEMY_STEPS.map((step) => step.id)
   const [doneIds, setDoneIds] = useState(() =>
     readAcademyDone().filter((id) => stepIds.includes(id)),
@@ -113,6 +115,37 @@ export default function AcademyPage() {
           </p>
         </div>
       </section>
+
+      {status === 'signed-in' && (
+        <section
+          aria-labelledby="academy-quiz"
+          className="mx-auto w-full max-w-4xl rounded-[2rem] bg-surface p-5 sm:p-8"
+        >
+          <p className="eyebrow text-accent-fg">Optional</p>
+          <h2 id="academy-quiz" className="mt-2 text-2xl font-semibold">
+            Help us suggest the right things
+          </h2>
+          {answered ? (
+            <p role="status" className="mt-3 text-sm text-fg-muted">
+              Thanks. Your suggestions will use your answers.{' '}
+              <Link to="/suggestions" className="font-medium text-accent-fg">
+                See your suggestions
+              </Link>
+            </p>
+          ) : (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm font-medium text-fg">
+                Answer 4 quick questions (about 20 seconds)
+              </summary>
+              <div className="mt-5">
+                <PreferencesStep
+                  onDone={(saved) => saved && setAnswered(true)}
+                />
+              </div>
+            </details>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="academy-steps" className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-4">

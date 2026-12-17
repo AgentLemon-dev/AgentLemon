@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { formatRelativeTime } from '@/lib/format'
 import { hasBlockedWord } from '@/lib/blockedWords'
-import { Link } from '@/router/Router'
 import {
   readProfileMemory,
   rememberProfile,
@@ -15,6 +14,7 @@ import {
   type RatingComment,
 } from '@/services/ratings'
 import { ReportDialog } from './ReportDialog'
+import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 
 interface CommentsSectionProps {
   kind: ItemKind
@@ -245,16 +245,17 @@ export function CommentsSection({
         <p className="pt-2 text-xs text-fg-muted">
           Authors cannot comment on their own items.
         </p>
-      ) : handle === null ? (
-        <p className="pt-2 text-sm text-fg-muted">
-          Choose a username before commenting.{' '}
-          <Link
-            to="/settings"
-            className="font-medium text-accent-fg hover:underline"
-          >
-            Open Settings
-          </Link>
-        </p>
+      ) : handle === null && user ? (
+        <div className="pt-2">
+          <UsernamePrompt
+            action="comment"
+            email={user.email}
+            displayName={user.displayName}
+            avatarUrl={user.avatarUrl}
+            loadError=""
+            onDone={(profile) => setHandle(profile.handle)}
+          />
+        </div>
       ) : (
         <form onSubmit={handlePost} className="space-y-2 pt-2">
           <label

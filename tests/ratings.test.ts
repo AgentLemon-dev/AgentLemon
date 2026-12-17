@@ -161,7 +161,7 @@ test('stars cannot be created from any client code, and comments need a username
     resolve(ROOT, 'src/components/ratings/CommentsSection.tsx'),
     'utf8',
   )
-  assert.match(comments, /Choose a username before commenting/)
+  assert.match(comments, /action="comment"/)
   // No made-up fallback handle: the profile's handle is the only one used.
   assert.doesNotMatch(comments, /'anonymous'/)
 })

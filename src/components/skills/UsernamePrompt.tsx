@@ -14,6 +14,21 @@ import {
   type UserProfile,
 } from '@/services/profiles'
 
+const COPY = {
+  publish: {
+    title: 'Pick a username before you publish',
+    lead: 'What you publish appears under your username.',
+  },
+  comment: {
+    title: 'Pick a username before you comment',
+    lead: 'Comments appear under your username.',
+  },
+  post: {
+    title: 'Pick a username before you post',
+    lead: 'Messages appear under your username.',
+  },
+} as const
+
 /**
  * Asks for a username at the top of the upload form, prefilled with a made-up
  * one, so nobody fills the whole form and only then learns they need one
@@ -24,12 +39,15 @@ export function UsernamePrompt({
   displayName,
   avatarUrl,
   loadError,
+  action = 'publish',
   onDone,
 }: {
   email: string | null
   displayName: string | null
   avatarUrl: string | null
   loadError: string
+  /** What the person is about to do, for the heading and the lead line. */
+  action?: 'publish' | 'comment' | 'post'
   onDone: (profile: UserProfile) => void
 }) {
   const suggested = useMemo(() => suggestHandle(email), [email])
@@ -80,10 +98,10 @@ export function UsernamePrompt({
   }
 
   return (
-    <Notice tone="warn" title="Pick a username before you publish">
+    <Notice tone="warn" title={COPY[action].title}>
       <p>
         {loadError ||
-          'Skills are published under your username. Keep the one we made for you or type your own. You can change it later in Settings.'}
+          `${COPY[action].lead} Keep the one we made for you or type your own. You can change it later in Settings.`}
       </p>
       <form onSubmit={submit} className="mt-3 flex flex-col gap-2 sm:flex-row">
         <label htmlFor={id} className="sr-only">
