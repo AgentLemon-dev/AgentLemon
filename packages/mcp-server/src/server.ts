@@ -31,6 +31,7 @@ import {
   withVerification,
   type VerificationFile,
 } from './verification'
+import { newerVersionNotice } from './newerVersion'
 import {
   createPortabilityBlock,
   type OriginApp,
@@ -150,6 +151,12 @@ export function createRegistryServer(
         const originApp = origins[`${next.id}@${next.version}`]
         return jsonResult({
           notice: BLUEPRINT_NOTICE,
+          ...newerVersionNotice(
+            'agent',
+            next.id,
+            next.version,
+            catalog.find((item) => item.id === next.id)?.version,
+          ),
           agent: next,
           blueprint: renderBlueprint(next),
           portability: createPortabilityBlock(next, originApp),

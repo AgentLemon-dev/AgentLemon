@@ -55,6 +55,8 @@ import {
   getMyStackArgs,
   logLoad,
   placeSavedItems,
+  updateBookmark,
+  updateBookmarkArgs,
   type OwnItem,
 } from './stacks'
 import {
@@ -187,6 +189,13 @@ export const accountTools = [
     getMyStackArgs,
   ),
   tool(
+    'update_bookmark',
+    'Answer a new-version notice',
+    WRITE,
+    'Call only after the user told you what they want for a bookmarked skill or agent that has a newer version (get_my_stack marks these). switch = use the new version from now on. stay = keep the old version and stop asking about this new one. Never decide for the user.',
+    updateBookmarkArgs,
+  ),
+  tool(
     'save_agent',
     'Save a private agent',
     WRITE,
@@ -211,6 +220,7 @@ export const accountTools = [
 ]
 export const accountToolNames = new Set(accountTools.map(({ name }) => name))
 export const writeToolNames = new Set([
+  'update_bookmark',
   'save_agent',
   'save_skill',
   'save_council',
@@ -1053,6 +1063,16 @@ async function listOwnItems({ db, access }: Context): Promise<OwnItem[]> {
   return items
 }
 
+/** Adds the newest-public-version lookup the stacks code uses for update notices. */
+function withLatest(context: Context) {
+  return {
+    ...context,
+    latestVersion: async (kind: 'agent' | 'skill', id: string) =>
+      (await (kind === 'agent' ? context.publicAgent : context.publicSkill)(id))
+        ?.version ?? null,
+  }
+}
+
 export async function runAccountTool(
   name: string,
   args: unknown,
@@ -1079,8 +1099,12 @@ export async function runAccountTool(
       return getItem(args, context)
     case 'get_my_stack':
       return jsonResult(
-        await getMyStack(args, context, () => listOwnItems(context)),
+        await getMyStack(args, withLatest(context), () =>
+          listOwnItems(context),
+        ),
       )
+    case 'update_bookmark':
+      return jsonResult(await updateBookmark(args, withLatest(context)))
     case 'save_agent':
       return saveItem('agent', args, context)
     case 'save_skill':

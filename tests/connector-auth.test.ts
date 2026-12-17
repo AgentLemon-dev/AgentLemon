@@ -437,6 +437,7 @@ test('MCP gates every account tool and whole batches before dispatch, and decora
     'list_my_items',
     'get_item',
     'get_my_stack',
+    'update_bookmark',
     'save_agent',
     'save_skill',
     'save_council',
@@ -447,7 +448,10 @@ test('MCP gates every account tool and whole batches before dispatch, and decora
   )
   for (const tool of tools) {
     assert.ok(tool.title)
-    assert.equal(tool.annotations.readOnlyHint, !tool.name.startsWith('save_'))
+    assert.equal(
+      tool.annotations.readOnlyHint,
+      !tool.name.startsWith('save_') && tool.name !== 'update_bookmark',
+    )
     assert.deepEqual(tool.securitySchemes, tool._meta.securitySchemes)
   }
   const init = await client.send({
@@ -541,6 +545,7 @@ test('account calls stay within the Firestore budget, overwrite nothing, and pre
       'list_my_items',
       'get_item',
       'get_my_stack',
+      'update_bookmark',
       'save_agent',
       'save_skill',
       'save_council',

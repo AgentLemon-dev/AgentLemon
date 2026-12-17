@@ -48,6 +48,7 @@ import {
   type PrivateItemHint,
 } from '../../mcp-server/src/shared'
 import { accountToolNames, accountTools } from './accountTools'
+import { newerVersionNotice } from '../../mcp-server/src/newerVersion'
 
 export const CONNECTOR_NAME = 'agentlemon-connector'
 export const CONNECTOR_VERSION = '0.2.2'
@@ -234,6 +235,12 @@ export function createConnectorServer(
         const originApp = originsMap[`${agent.id}@${agent.version}`]
         return jsonResult({
           notice: BLUEPRINT_NOTICE,
+          ...newerVersionNotice(
+            'agent',
+            agent.id,
+            agent.version,
+            catalog.find((item) => item.id === agent.id)?.version,
+          ),
           agent,
           blueprint: renderBlueprint(agent),
           portability: createPortabilityBlock(agent, originApp),
