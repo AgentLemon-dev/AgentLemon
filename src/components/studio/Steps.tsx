@@ -59,29 +59,6 @@ export function StepBasics({
       </Field>
 
       <Field
-        id="studio-id"
-        label="Unique Name"
-        hint={
-          editing
-            ? 'The id is fixed once an agent is saved.'
-            : 'Suggested from the name. Used in links and install commands, and fixed after the first save.'
-        }
-        notes={notes('id')}
-      >
-        <input
-          id="studio-id"
-          value={draft.id}
-          disabled={editing}
-          maxLength={60}
-          spellCheck={false}
-          autoCapitalize="none"
-          onChange={(e) => update({ id: e.target.value, idEdited: true })}
-          onBlur={() => touch('id')}
-          className={`${inputClass()} h-11 font-mono`}
-        />
-      </Field>
-
-      <Field
         id="studio-version"
         label="Version"
         hint="Three numbers, like 1.0.0. Raise the last one for small fixes, the middle one for new features."

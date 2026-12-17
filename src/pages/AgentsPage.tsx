@@ -106,6 +106,14 @@ export default function AgentsPage() {
     closing.current = true
     // A previous entry can be replaced after this modal was opened.
     window.addEventListener('popstate', closeInPlace, { once: true })
+    // If Back does nothing (no entry to return to, or the browser skipped
+    // it), no popstate ever comes. Without this the guard above stayed set
+    // and every later X click did nothing until a reload.
+    window.setTimeout(() => {
+      if (!closing.current) return
+      window.removeEventListener('popstate', closeInPlace)
+      closeInPlace()
+    }, 400)
     window.history.back()
   }, [go])
 

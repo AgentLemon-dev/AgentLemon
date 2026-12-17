@@ -549,7 +549,7 @@ export function stepOf(path: string): StepId {
   if (p.startsWith('prompt_blueprint')) return 'prompt'
   if (p.startsWith('tools_required')) return 'tools'
   if (p.startsWith('input_schema') || p.startsWith('output_schema')) return 'io'
-  if (p.startsWith('visibility')) return 'visibility'
+  if (p.startsWith('visibility') || p === 'id') return 'visibility'
   return 'basics'
 }
 

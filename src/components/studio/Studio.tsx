@@ -19,6 +19,7 @@ import {
   dottedPath,
   draftStorageKey,
   draftToManifest,
+  slugify,
   emptyDraft,
   hasBlock,
   isHigherVersion,
@@ -64,6 +65,17 @@ import {
 import { usePublishingReview } from '@/components/me/PublishingReview'
 import type { AgentManifest } from '@/types/agent'
 import { StepBasics, StepPrompt, StepTools } from './Steps'
+import { AddressPicker } from '@/components/AddressPicker'
+import {
+  addressInUse,
+  addressStatus,
+  freeItemId,
+  hiddenItemId,
+  hiddenSuffix,
+  isReservedId,
+  reservedIdMessage,
+} from '@/lib/reservedIds'
+import { moveItemAddress } from '@/services/moveSkillAddress'
 import { StepIO } from './StepIO'
 import { StepVisibility } from './StepVisibility'
 import { ReplaceMemberDialog } from '@/components/councils/ReplaceMemberDialog'
@@ -126,6 +138,9 @@ export function Studio({ editId }: { editId: string | null }) {
     return message
   })
   const [catalogIds, setCatalogIds] = useState<Set<string> | null>(null)
+  const [hidden] = useState(() => hiddenSuffix())
+  /** A public address typed for a private agent being shared. */
+  const [claim, setClaim] = useState<string | null>(null)
   const [verifyNote, setVerifyNote] = useState('')
   const [councilVersionUses, setCouncilVersionUses] = useState<Awaited<
     ReturnType<typeof findCouncilUses>
@@ -164,7 +179,6 @@ export function Studio({ editId }: { editId: string | null }) {
   }, [user])
 
   useEffect(() => {
-    if (editing) return
     // The public catalog is a static file, so this costs no database reads.
     let active = true
     fetch('/catalog.json')
@@ -177,7 +191,7 @@ export function Studio({ editId }: { editId: string | null }) {
     return () => {
       active = false
     }
-  }, [editing])
+  }, [])
 
   useEffect(() => {
     if (!editId || !user) return
@@ -253,7 +267,32 @@ export function Studio({ editId }: { editId: string | null }) {
 
   /* ----- live checks ----- */
 
-  const checked = useDeferredValue(draft)
+  // Private agents get a hidden address; sharing claims a real one, and a
+  // different address on an existing agent means a move (README section 4).
+  const nameSlug = slugify(draft.name)
+  const avoid = { taken: catalogIds, handle: profile?.handle }
+  const claiming =
+    editing &&
+    live !== null &&
+    draft.visibility !== 'private' &&
+    (live.visibility === 'private' || isReservedId('agent', live.id))
+  const usesHidden =
+    !editing && !draft.idEdited && draft.visibility === 'private'
+  const address = editing
+    ? claiming
+      ? (claim ?? freeItemId('agent', nameSlug, avoid)).trim()
+      : draft.id
+    : draft.idEdited
+      ? draft.id.trim()
+      : usesHidden
+        ? nameSlug && hiddenItemId('agent', nameSlug, hidden)
+        : freeItemId('agent', nameSlug, avoid)
+  const moveFrom = claiming && live && address !== live.id ? live.id : null
+  const addressed = useMemo(
+    () => (address === draft.id ? draft : { ...draft, id: address }),
+    [draft, address],
+  )
+  const checked = useDeferredValue(addressed)
   const identity: Identity = profile
     ? { uid: profile.uid, name: profile.display_name, handle: profile.handle }
     : PLACEHOLDER_IDENTITY
@@ -288,11 +327,16 @@ export function Studio({ editId }: { editId: string | null }) {
           })
         }
       }
-    if (!editing && catalogIds?.has(built.manifest.id))
+    if (
+      (!editing || moveFrom) &&
+      !usesHidden &&
+      addressInUse('agent', built.manifest.id, catalogIds)
+    )
       list.push({
         path: 'id',
-        message:
-          'An agent in the public catalog already uses this id. Choose another one.',
+        message: isReservedId('agent', built.manifest.id)
+          ? reservedIdMessage('agent', built.manifest.id)
+          : 'An agent in the public catalog already uses this id. Choose another one.',
       })
     if (liveApproved && live && !list.some((p) => p.path === 'version'))
       if (!isHigherVersion(built.manifest.version, live.version))
@@ -317,7 +361,17 @@ export function Studio({ editId }: { editId: string | null }) {
     }
     return { problems: list, findings: lint, selfContained }
     // identity is derived from profile, so profile stands in for it here.
-  }, [checked, profile, validator, catalogIds, editing, liveApproved, live])
+  }, [
+    checked,
+    profile,
+    validator,
+    catalogIds,
+    editing,
+    liveApproved,
+    live,
+    moveFrom,
+    usesHidden,
+  ])
 
   const visible = useCallback(
     (problem: Problem) =>
@@ -346,7 +400,7 @@ export function Studio({ editId }: { editId: string | null }) {
   const blocked = hasBlock(findings)
   const { reviewBeforeSharing, publishingReview } =
     usePublishingReview<AgentManifest>()
-  const stale = checked !== draft
+  const stale = checked !== addressed
 
   /* ----- saving ----- */
 
@@ -370,7 +424,7 @@ export function Studio({ editId }: { editId: string | null }) {
     try {
       const final = (
         validator ?? (await import('@/lib/validateManifest'))
-      ).validateManifest(draftToManifest(draft, identity).manifest)
+      ).validateManifest(draftToManifest(addressed, identity).manifest)
       reviewBeforeSharing(final, (shared) => void savePrepared(shared))
     } catch (error) {
       setSaveError(describeServiceError(error, 'save'))
@@ -381,9 +435,20 @@ export function Studio({ editId }: { editId: string | null }) {
     setSaving(true)
     try {
       let message: string
-      if (!editing) {
+      if (!editing || moveFrom) {
         await createAgent(final)
         message = savedMessage(final.visibility, false, null)
+        if (moveFrom) {
+          const moved = await moveItemAddress(
+            'agent',
+            moveFrom,
+            final.id,
+            final.version,
+          )
+          message += moved.deleted
+            ? ` Its web address is now ${final.id}; ${moveFrom} is gone, and its stacks, category and councils moved with it.`
+            : ` Its web address is now ${final.id}. ${moved.note ?? ''}`
+        }
         clearStoredDraft(storageKey)
         flash = message
         go(`/studio?edit=${encodeURIComponent(final.id)}`, { replace: true })
@@ -629,7 +694,41 @@ export function Studio({ editId }: { editId: string | null }) {
         {step === 'tools' && <StepTools {...stepProps} />}
         {step === 'io' && <StepIO {...stepProps} />}
         {step === 'visibility' && (
-          <StepVisibility {...stepProps} liveIsPublic={liveApproved} />
+          <>
+            <StepVisibility {...stepProps} liveIsPublic={liveApproved} />
+            <div className="mt-4">
+              <AddressPicker
+                inputId="studio-id"
+                noun="agent"
+                prefix="/agents?agent="
+                mode={
+                  claiming || (!editing && !usesHidden)
+                    ? 'pick'
+                    : usesHidden || (editing && live?.visibility === 'private')
+                      ? 'hidden'
+                      : 'fixed'
+                }
+                value={address}
+                status={
+                  editing && !claiming
+                    ? { state: 'free', id: address }
+                    : addressStatus(
+                        'agent',
+                        nameSlug,
+                        editing ? claim : draft.idEdited ? draft.id : null,
+                        avoid,
+                      )
+                }
+                problems={problems
+                  .filter((p) => p.path === 'id')
+                  .map((p) => p.message)}
+                onChange={(id) =>
+                  editing ? setClaim(id) : update({ id, idEdited: true })
+                }
+                moving={moveFrom}
+              />
+            </div>
+          </>
         )}
         <div className="mt-6 flex flex-wrap justify-between gap-2">
           {stepIndex > 0 ? (

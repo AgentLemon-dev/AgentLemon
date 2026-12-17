@@ -12,6 +12,49 @@ import {
   type SavedKind,
 } from '@/lib/profileSaves'
 
+/**
+ * The bell alerts when a bookmark's public version is newer than the one this
+ * account saw. Record the version at the moment of bookmarking, so an update
+ * published before the bell's next check still rings.
+ */
+async function rememberVersion(kind: 'agent' | 'skill', id: string) {
+  try {
+    const [{ skillRepository }, { agentRepository }, bell, alerts] =
+      await Promise.all([
+        import('@/lib/skillRepository'),
+        import('@/lib/agentRepository'),
+        import('@/services/bellSeen'),
+        import('@/lib/bellAlerts'),
+      ])
+    const version =
+      kind === 'skill'
+        ? await skillRepository
+            .listSkills()
+            .then((r) =>
+              r.state === 'error'
+                ? undefined
+                : r.skills.find((s) => s.id === id)?.version,
+            )
+        : (await agentRepository.getAgent(id))?.version
+    if (!version) return
+    const store = await bell.bellSeenStore()
+    const doc = await store.load()
+    const key = `${kind}:${id}`
+    if (
+      doc.saved[key] ||
+      Object.keys(doc.saved).length >= alerts.MAX_SAVED_SEEN
+    )
+      return
+    await store.save({
+      ...doc,
+      saved: { ...doc.saved, [key]: version },
+      updated_at: new Date().toISOString(),
+    })
+  } catch {
+    /* the bell records it on its next check instead */
+  }
+}
+
 // One read per signed-in person per visit, shared by every button on screen.
 const mine = new Map<string, Promise<ProfileSaves>>()
 async function load(uid: string): Promise<ProfileSaves> {
@@ -112,6 +155,7 @@ export function BookmarkButton({
         if (kind !== 'council') void dropAis(kind, id)
       } else {
         setChoosing(kind !== 'council')
+        if (kind !== 'council') void rememberVersion(kind, id)
       }
     } catch (reason) {
       mine.delete(user.uid)

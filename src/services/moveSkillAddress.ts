@@ -1,6 +1,7 @@
 import { itemKey, renameItem } from '@/lib/stacks'
 import { renameWorkItem, workItemKey } from '@/lib/workCategories'
 import type { ItemRef } from '@/types/skill'
+import type { AddressKind } from '@/lib/reservedIds'
 
 export interface MoveResult {
   /** The old address was deleted. */
@@ -20,14 +21,29 @@ export async function moveSkillAddress(
   to: string,
   version: string,
 ): Promise<MoveResult> {
+  return moveItemAddress('skill', from, to, version)
+}
+
+/** The same move for any kind of item. */
+export async function moveItemAddress(
+  kind: AddressKind,
+  from: string,
+  to: string,
+  version: string,
+): Promise<MoveResult> {
   if (from === to) return { deleted: false }
   const now = new Date()
-  const [{ stackStore, workCategoryStore }, councils, skills] =
-    await Promise.all([
-      import('@/services/stackStore'),
-      import('@/services/councilStore'),
-      import('@/services/skills'),
-    ])
+  const [{ stackStore, workCategoryStore }, councils] = await Promise.all([
+    import('@/services/stackStore'),
+    import('@/services/councilStore'),
+  ])
+  const remove = async (id: string) => {
+    if (kind === 'skill')
+      await (await import('@/services/skills')).deleteSkill(id)
+    else if (kind === 'agent')
+      await (await import('@/services/agents')).deleteAgent(id)
+    else await (await councils.councilStore()).delete(id)
+  }
   const keep = (why: string): MoveResult => ({
     deleted: false,
     note: `${why} The old copy (${from}) stays in My items; delete it there when you are ready.`,
@@ -37,22 +53,22 @@ export async function moveSkillAddress(
     const { doc } = await store.load()
     if (doc)
       await store.change((current) =>
-        renameItem(current, itemKey('skill', from), itemKey('skill', to), now),
+        renameItem(current, itemKey(kind, from), itemKey(kind, to), now),
       )
     await (
       await workCategoryStore()
     ).change((current) =>
       renameWorkItem(
         current,
-        workItemKey('skill', from),
-        workItemKey('skill', to),
+        workItemKey(kind, from),
+        workItemKey(kind, to),
         now,
       ),
     )
   } catch {
     return keep('Its stack and category places could not be moved.')
   }
-  const oldRef: ItemRef = { kind: 'skill', id: from, version }
+  const oldRef = { kind, id: from, version } as ItemRef
   try {
     const uses = await councils.findCouncilUses(oldRef)
     if (uses.public.length)
@@ -67,7 +83,7 @@ export async function moveSkillAddress(
     return keep('Your councils that use it could not be updated.')
   }
   try {
-    await skills.deleteSkill(from)
+    await remove(from)
     return { deleted: true }
   } catch {
     return keep('The old address could not be deleted.')
