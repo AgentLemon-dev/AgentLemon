@@ -133,7 +133,7 @@ export function autoFillText(doc: StacksDoc, stack: Stack): string {
 export function undetectableNote(stack: Pick<Stack, 'app'>): string | null {
   return isDetectable(stack.app)
     ? null
-    : `AgentLemon can't tell yet when you save from ${APP_LABELS[stack.app]}, so those saves land on the bench. Move them here by hand.`
+    : `AgentLemon can't tell yet when you save from ${APP_LABELS[stack.app]}, so those saves land in Not in an AI yet. Move them here by hand.`
 }
 
 /** Focusable elements inside a container, in order. */

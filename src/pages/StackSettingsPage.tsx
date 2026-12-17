@@ -396,8 +396,8 @@ function SettingsScreen({ id }: { id: string }) {
             {confirming ? (
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="text-fg">
-                  Delete {stack.name}? Its items go to the bench, or stay on
-                  their other stacks.
+                  Delete {stack.name}? Its items become Not in an AI yet, or
+                  stay on their other stacks.
                 </span>
                 <button
                   type="button"
@@ -420,7 +420,7 @@ function SettingsScreen({ id }: { id: string }) {
                 onClick={() => setConfirming(true)}
                 className="text-sm font-medium text-fg-muted underline underline-offset-4 hover:text-fg"
               >
-                Delete stack (its items go to the bench)
+                Delete stack (its items become Not in an AI yet)
               </button>
             )}
           </div>

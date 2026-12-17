@@ -81,11 +81,13 @@ export function AiBoard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-fg-muted">
           <span className="sm:hidden">
-            Swipe to see each AI. Tap a card to change which AIs load it.
+            Swipe to see each AI. Press Move on an item to send it to an AI or
+            add it to a second one.
           </span>
           <span className="hidden sm:inline">
-            Drag a card to another AI to move it. Hold Alt (Option) to add it
-            there too. Click a card for every option.
+            Press Move on any item to send it to an AI or add it to a second
+            one. On a computer you can also drag a card (hold Alt or Option to
+            add it there too).
           </span>
         </p>
         <div className="flex flex-wrap gap-2">
@@ -158,7 +160,7 @@ export function AiBoard({
                         ? column.stack.last_read_at
                           ? `Checked in ${relativeTime(column.stack.last_read_at, now)}`
                           : 'Not checked in yet'
-                        : 'No AI loads these'}
+                        : 'No AI uses these'}
                     </p>
                   </div>
                   {column.stack && (
@@ -188,66 +190,79 @@ export function AiBoard({
                     .map((id) => doc.stacks.find((s) => s.id === id))
                     .filter((s) => s !== undefined)
                   return (
-                    <li key={key} className="relative">
-                      <button
-                        type="button"
-                        draggable
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData(
-                            ITEM_DRAG,
-                            JSON.stringify({ key, from: column.id }),
-                          )
-                          event.dataTransfer.effectAllowed = 'copyMove'
-                        }}
-                        onClick={() => onOpen(key)}
-                        className="min-h-11 w-full cursor-grab rounded-2xl border border-border bg-page py-2 pr-11 pl-3 text-left hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
-                      >
-                        <span className="flex items-center gap-2 font-medium break-words text-fg">
-                          <i
-                            aria-hidden="true"
-                            className="block size-2.5 shrink-0"
-                            style={{ background: KIND_COLOR[item.kind] }}
-                          />
-                          {item.name}
-                        </span>
-                        <span className="flex items-center gap-1.5 text-sm text-fg-muted">
-                          <span className="min-w-0 truncate">
-                            <span className="capitalize">{item.kind}</span>
-                            {' · '}
-                            {categoryOf(key)}
-                          </span>
-                          {others.length > 0 && (
-                            <span
-                              className="ml-auto flex shrink-0 items-center gap-1"
-                              title={`Also in ${others.map((s) => s.name).join(', ')}`}
-                            >
-                              <span className="sr-only">
-                                {`, also in ${others.map((s) => s.name).join(', ')}`}
-                              </span>
-                              {others.map((s) => (
-                                <i
-                                  key={s.id}
-                                  aria-hidden="true"
-                                  className="block size-2"
-                                  style={{ background: stackColor(s.color) }}
-                                />
-                              ))}
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                      {column.stack && (
+                    <li key={key} className="flex items-center gap-2">
+                      <div className="relative min-w-0 flex-1">
                         <button
                           type="button"
-                          aria-label={`Stop loading ${item.name} in ${name}`}
-                          onClick={() =>
-                            actions.setCovered(key, column.id, false)
-                          }
-                          className="absolute top-1 right-1 grid size-9 place-items-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg"
+                          draggable
+                          onDragStart={(event) => {
+                            event.dataTransfer.setData(
+                              ITEM_DRAG,
+                              JSON.stringify({ key, from: column.id }),
+                            )
+                            event.dataTransfer.effectAllowed = 'copyMove'
+                          }}
+                          onClick={() => onOpen(key)}
+                          className="min-h-11 w-full cursor-grab rounded-2xl border border-border bg-page py-2 pr-11 pl-3 text-left hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
                         >
-                          <X className="size-4" aria-hidden="true" />
+                          <span className="flex items-center gap-2 font-medium break-words text-fg">
+                            <i
+                              aria-hidden="true"
+                              className="block size-2.5 shrink-0"
+                              style={{ background: KIND_COLOR[item.kind] }}
+                            />
+                            {item.name}
+                          </span>
+                          <span className="flex items-center gap-1.5 text-sm text-fg-muted">
+                            <span className="min-w-0 truncate">
+                              <span className="capitalize">{item.kind}</span>
+                              {' · '}
+                              {categoryOf(key)}
+                            </span>
+                            {others.length > 0 && (
+                              <span
+                                className="ml-auto flex shrink-0 items-center gap-1"
+                                title={`Also in ${others.map((s) => s.name).join(', ')}`}
+                              >
+                                <span className="sr-only">
+                                  {`, also in ${others.map((s) => s.name).join(', ')}`}
+                                </span>
+                                {others.map((s) => (
+                                  <i
+                                    key={s.id}
+                                    aria-hidden="true"
+                                    className="block size-2"
+                                    style={{ background: stackColor(s.color) }}
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </span>
                         </button>
-                      )}
+                        {column.stack && (
+                          <button
+                            type="button"
+                            aria-label={`Stop loading ${item.name} in ${name}`}
+                            onClick={() =>
+                              actions.setCovered(key, column.id, false)
+                            }
+                            className="absolute top-1 right-1 grid size-9 place-items-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg"
+                          >
+                            <X className="size-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Move ${item.name}`}
+                        onClick={() => onOpen(key)}
+                        className={cn(
+                          secondaryButtonClass,
+                          'h-11 shrink-0 px-4 text-sm',
+                        )}
+                      >
+                        Move
+                      </button>
                     </li>
                   )
                 })}
@@ -255,8 +270,8 @@ export function AiBoard({
               {column.items.length === 0 && (
                 <p className="px-1 py-4 text-sm text-fg-muted">
                   {column.stack
-                    ? `Drag an item here and ${name} loads it.`
-                    : 'Everything is loaded by an AI.'}
+                    ? `Nothing here yet. Press Move on an item to send it to ${name}.`
+                    : 'Every item is in an AI.'}
                 </p>
               )}
             </section>

@@ -215,7 +215,7 @@ export function stackById(doc: StacksDoc, id: string): Stack | undefined {
  * "unsorted" (an empty `stacks` array, and the id 'unsorted' in the page);
  * only this label changed.
  */
-export const BENCH_LABEL = 'On the bench'
+export const BENCH_LABEL = 'Not in an AI yet'
 
 export function stackName(doc: StacksDoc, id: string | null | undefined) {
   return (id && stackById(doc, id)?.name) || BENCH_LABEL
@@ -1769,12 +1769,12 @@ export function feedRows(
       case 'save':
         text = event.stack
           ? `Saved ${what(event)} into the ${who(event)} stack`
-          : `Saved ${what(event)}${event.detail ? ` from ${event.detail}` : ''} to the bench`
+          : `Saved ${what(event)}${event.detail ? ` from ${event.detail}` : ''} to Not in an AI yet`
         break
       case 'move':
         text = event.stack
           ? `${event.detail === 'copy' ? 'Also kept' : 'Moved'} ${what(event)} ${event.detail === 'copy' ? 'on' : 'to'} ${who({ ...event, detail: undefined })}`
-          : `Moved ${what(event)} to the bench`
+          : `Moved ${what(event)} to Not in an AI yet`
         break
       case 'split':
         text = `Split ${what(event)}${event.detail ? ` across ${event.detail}` : ''}`

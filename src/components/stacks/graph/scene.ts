@@ -1467,12 +1467,17 @@ export class GraphScene {
             .item!.ais.map((id) => this.byId.get(`ai:${id}`)?.label)
             .filter(Boolean)
             .join(' + ')
-          this.text(names || 'On the bench', item.sx + side * 10, item.sy + 8, {
-            size: 10.5,
-            color: rgba(this.colors.muted, 0.9),
-            align: side < 0 ? 'right' : 'left',
-            halo: true,
-          })
+          this.text(
+            names || 'Not in an AI yet',
+            item.sx + side * 10,
+            item.sy + 8,
+            {
+              size: 10.5,
+              color: rgba(this.colors.muted, 0.9),
+              align: side < 0 ? 'right' : 'left',
+              halo: true,
+            },
+          )
         }
       }
       ctx.globalAlpha = 1

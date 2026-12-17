@@ -31,11 +31,11 @@ const items: StackItem[] = [
 
 /* ---------- On the bench ---------- */
 
-test('items no stack covers are "On the bench"; the stored id stays unsorted', () => {
+test('items no stack covers are "Not in an AI yet"; the stored id stays unsorted', () => {
   const doc = createStarterDoc(items, T)
-  assert.equal(BENCH_LABEL, 'On the bench')
-  assert.equal(stackName(doc, null), 'On the bench')
-  assert.equal(stackName(doc, 'gone'), 'On the bench')
+  assert.equal(BENCH_LABEL, 'Not in an AI yet')
+  assert.equal(stackName(doc, null), 'Not in an AI yet')
+  assert.equal(stackName(doc, 'gone'), 'Not in an AI yet')
   // Storage is unchanged: still an empty stacks array, no new field.
   assert.deepEqual(doc.placements['skill:loose'].stacks, [])
   const off = removeFromStack(doc, 'skill:cams45', 'claude', T)
@@ -47,7 +47,7 @@ test('items no stack covers are "On the bench"; the stored id stays unsorted', (
   ])
 })
 
-test('the feed says "the bench" for unplaced saves and moves off a stack', () => {
+test('the feed says "Not in an AI yet" for unplaced saves and moves off a stack', () => {
   const doc = createStarterDoc(items, T)
   const events: ActivityEvent[] = [
     { at: T, type: 'save', item: 'skill:loose', detail: 'Gemini' },
@@ -55,7 +55,10 @@ test('the feed says "the bench" for unplaced saves and moves off a stack', () =>
   ]
   assert.deepEqual(
     feedRows(events, doc).map(({ text }) => text),
-    ['Moved cams45 to the bench', 'Saved loose from Gemini to the bench'],
+    [
+      'Moved cams45 to Not in an AI yet',
+      'Saved loose from Gemini to Not in an AI yet',
+    ],
   )
 })
 

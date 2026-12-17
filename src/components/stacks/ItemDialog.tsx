@@ -48,6 +48,12 @@ export function ItemDialog({
       }
     >
       <div className="space-y-5">
+        <CoverageChecks
+          doc={doc}
+          itemKey={key}
+          name={item.name}
+          actions={actions}
+        />
         <label className="block">
           <span className="text-sm font-medium text-fg">Category</span>
           <select
@@ -56,7 +62,7 @@ export function ItemDialog({
             data-autofocus
             className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-fg"
           >
-            <option value={UNSORTED}>Unsorted</option>
+            <option value={UNSORTED}>No category</option>
             {categories.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
@@ -64,12 +70,6 @@ export function ItemDialog({
             ))}
           </select>
         </label>
-        <CoverageChecks
-          doc={doc}
-          itemKey={key}
-          name={item.name}
-          actions={actions}
-        />
         {item.kind === 'council' && (
           <button
             type="button"

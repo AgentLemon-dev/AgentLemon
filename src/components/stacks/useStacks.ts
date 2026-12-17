@@ -383,7 +383,7 @@ export function useStacks() {
   )
 
   const setup = useCallback(async () => {
-    if (!store.current) return
+    if (!store.current) return null
     setProblem(null)
     try {
       const created = await store.current.create(
@@ -392,8 +392,10 @@ export function useStacks() {
       docRef.current = created
       setDoc(created)
       say('Stacks are set up. Claude and ChatGPT stacks were created.')
+      return created
     } catch (failure) {
       setProblem(message(failure))
+      return null
     }
   }, [items, say])
 
@@ -512,7 +514,7 @@ export function useStacks() {
       return apply(
         (base) => deleteStackFrom(base, id, new Date()),
         [],
-        `Deleted the ${stackName(current, id)} stack. Its items are on the bench or on their other stacks.`,
+        `Deleted the ${stackName(current, id)} stack. Its items are now not in an AI, or stay in their other stacks.`,
       )
     },
     [apply],

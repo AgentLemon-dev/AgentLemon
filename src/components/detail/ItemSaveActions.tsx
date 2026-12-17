@@ -52,7 +52,7 @@ const base =
   'inline-flex items-center justify-center gap-2 rounded-full bg-surface-2 font-semibold text-fg transition duration-200 hover:-translate-y-0.5 hover:shadow-lift disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Saving before choosing a username makes one up (README section 4, 2026-12-16). */
-async function withProfile<T>(
+export async function withProfile<T>(
   user: { email: string; displayName: string; avatarUrl: string | null },
   work: () => Promise<T>,
 ): Promise<{ result: T; madeHandle: string | null }> {
@@ -228,7 +228,7 @@ export function ItemSaveActions({
   const problemText: Record<string, string> = {
     blank: 'Type a name for the new category.',
     too_long: 'Keep the name to 36 characters.',
-    reserved: '"Unsorted" is taken. Pick another name.',
+    reserved: '"No category" is taken. Pick another name.',
     duplicate: 'You already have a category with that name.',
   }
 
@@ -314,9 +314,9 @@ export function ItemSaveActions({
     category === NEW
       ? newName.trim() || 'New category'
       : category === UNSORTED
-        ? 'Unsorted'
+        ? 'No category'
         : (categoryList.find((entry) => entry.id === category)?.name ??
-          'Unsorted'),
+          'No category'),
     ticked.length
       ? 'on ' +
         stackList
@@ -370,24 +370,25 @@ export function ItemSaveActions({
                   </p>
                 ) : (
                   <ul>
-                    {[{ id: UNSORTED, name: 'Unsorted' }, ...categoryList].map(
-                      (entry) => (
-                        <li key={entry.id}>
-                          <label className={row}>
-                            <input
-                              type="radio"
-                              name="make-category"
-                              checked={category === entry.id}
-                              onChange={() => setCategory(entry.id)}
-                              className="size-5 shrink-0 accent-fg"
-                            />
-                            <span className="font-semibold [overflow-wrap:anywhere]">
-                              {entry.name}
-                            </span>
-                          </label>
-                        </li>
-                      ),
-                    )}
+                    {[
+                      { id: UNSORTED, name: 'No category' },
+                      ...categoryList,
+                    ].map((entry) => (
+                      <li key={entry.id}>
+                        <label className={row}>
+                          <input
+                            type="radio"
+                            name="make-category"
+                            checked={category === entry.id}
+                            onChange={() => setCategory(entry.id)}
+                            className="size-5 shrink-0 accent-fg"
+                          />
+                          <span className="font-semibold [overflow-wrap:anywhere]">
+                            {entry.name}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
                     {categoryDoc && (
                       <li>
                         <label className={row}>
