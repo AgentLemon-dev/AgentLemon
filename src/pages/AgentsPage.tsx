@@ -4,9 +4,10 @@ import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
 import { ExplorerToolbar } from '@/components/ExplorerToolbar'
 import { CategoryPills } from '@/components/CategoryPills'
 import { Reveal } from '@/components/Reveal'
+import { cn, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
-import { canCloseAgentWithBack, useRoute } from '@/router/Router'
+import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
 import { AGENT_CATEGORIES, type AgentManifest } from '@/types/agent'
 
 const AGENT_PARAM = 'agent'
@@ -129,6 +130,9 @@ export default function AgentsPage() {
             financial analysis to marketing and research.
             {agents.length > 0 && ` ${agents.length} available.`}
           </p>
+          <Link to="/studio" className={cn(primaryButtonClass, 'mb-6')}>
+            Create an agent
+          </Link>
           <CategoryPills
             category={query.category}
             onChange={(category) => patchQuery({ category })}
