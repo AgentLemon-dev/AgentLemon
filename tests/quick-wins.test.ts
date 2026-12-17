@@ -39,3 +39,27 @@ test('every item shows its owner in its id', () => {
   assert.equal(ownerScopedId('agentforge', 'x'), '@agentlemon/x')
   assert.equal(ownerScopedId(undefined, 'x'), 'x')
 })
+
+test('Make my version places the copy and never pins the public original (2026-12-17)', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const menu = await readFile(
+    'src/components/detail/ItemSaveActions.tsx',
+    'utf8',
+  )
+  assert.ok(!menu.includes('addPin'), 'no pin of the public original')
+  assert.ok(menu.includes('copyItem(next, key, stack.id, now)'))
+  assert.ok(menu.includes('moveToCategory('))
+  assert.ok(menu.includes("'Make my version'"))
+  for (const file of [
+    'src/components/detail/ItemSaveActions.tsx',
+    'src/pages/CouncilPage.tsx',
+    'src/pages/CouncilMemberPage.tsx',
+  ]) {
+    const text = await readFile(file, 'utf8')
+    assert.ok(!/>\s*Save( council| to My items)?\s*</.test(text), file)
+    assert.ok(!text.includes('Private copy saved'), file)
+  }
+  const tips = await readFile('src/components/detail/SaveExplainer.tsx', 'utf8')
+  assert.ok(tips.includes('the author’s later updates won’t change it'))
+  assert.ok(tips.includes('your bookmark gets it and the bell tells you'))
+})
