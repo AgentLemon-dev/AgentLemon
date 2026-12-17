@@ -1,3 +1,4 @@
+import { RESERVED_AGENT_IDS } from '../src/lib/reservedIds'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFile } from 'node:fs/promises'
@@ -428,6 +429,19 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
         ),
         message,
       )
+    }
+    // A new private item never fails over its address: someone else's id or
+    // a sample's id is saved at a hidden one, and the AI is told.
+    for (const id of ['bob-private', RESERVED_AGENT_IDS[0]]) {
+      const rehomed = await toolBody(
+        await call(aliceTokens.access_token, 'save_agent', {
+          manifest: { ...replacement, id },
+          save_anyway: true,
+        }),
+      )
+      assert.equal(rehomed.saved, true)
+      assert.match(rehomed.id, new RegExp(`^${id}-[a-z0-9]{4}$`))
+      assert.match(rehomed.id_note, /is taken, so this private agent was saved/)
     }
     const savedUpdate = await toolBody(
       await call(aliceTokens.access_token, 'save_agent', {

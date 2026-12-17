@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { RESERVED_SKILL_IDS } from '../src/lib/reservedIds'
+import { RESERVED_SKILL_IDS, hiddenId } from '../src/lib/reservedIds'
 import { resolve } from 'node:path'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -16,6 +16,7 @@ import {
   effectiveId,
   freeSkillId,
   idStatus,
+  usesHiddenId,
   SAMPLE_ADDRESS_EDIT,
   emptySkillDraft,
   foldDiff,
@@ -975,4 +976,26 @@ test('an edited skill on a sample address cannot be shared until it moves', () =
   assert.ok(!keepPrivate.problems.some((p) => p.field === 'id'))
   const share = checkDraft({ ...draft, visibility: 'public' }, me, { live })
   assert.ok(share.problems.some((p) => p.message === SAMPLE_ADDRESS_EDIT))
+})
+
+test('a new private skill gets a hidden address; sharing it picks a real one', () => {
+  const files: SkillFile[] = [
+    { path: 'SKILL.md', kind: 'instructions', content: SKILL_MD },
+  ]
+  const avoid = { taken: new Set(['pdf-forms']), handle: 'kim', hidden: 'ab12' }
+  const priv = draftWith(files, { visibility: 'private' })
+  assert.equal(usesHiddenId(priv, avoid), true)
+  assert.equal(effectiveId(priv, avoid), 'pdf-forms-ab12')
+  // No taken or sample check applies to the hidden address.
+  const check = checkDraft(priv, me, {
+    takenIds: avoid.taken,
+    hidden: avoid.hidden,
+  })
+  assert.equal(check.manifest.id, 'pdf-forms-ab12')
+  assert.ok(!check.problems.some((p) => p.field === 'id'))
+  // Shared, the suggestion steers around the taken id instead.
+  const shared = { ...priv, visibility: 'public' as const }
+  assert.equal(usesHiddenId(shared, avoid), false)
+  assert.equal(effectiveId(shared, avoid), 'pdf-forms-kim')
+  assert.match(hiddenId('x'.repeat(70)), /^x{59}-[a-z0-9]{4}$/)
 })

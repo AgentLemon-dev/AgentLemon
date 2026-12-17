@@ -48,6 +48,7 @@ import {
 import { getProfile, type UserProfile } from '@/services/profiles'
 import { UsernamePrompt } from './UsernamePrompt'
 import * as skillsApi from '@/services/skills'
+import { moveSkillAddress } from '@/services/moveSkillAddress'
 import { isReservedId } from '@/lib/reservedIds'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
 import { entriesFromDrop, entriesFromFileList } from './filePickers'
@@ -65,8 +66,9 @@ import {
   draftFiles,
   effectiveId,
   emptySkillDraft,
-  freeSkillId,
+  hiddenSuffix,
   idStatus,
+  usesHiddenId,
   frontmatterOf,
   readUpload,
   saveLabel,
@@ -84,8 +86,6 @@ import type { ItemRef } from '@/types/skill'
 
 /** A message carried across the remount that follows a first save. */
 let flash: string | null = null
-/** A skill being moved to a new web address: its draft and old id. */
-let moving: { draft: SkillDraft; from: string } | null = null
 
 type Load =
   | { state: 'loading' }
@@ -111,23 +111,18 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   )
   const [live, setLive] = useState<SkillRecord | null>(null)
   const [pendingEdit, setPendingEdit] = useState<SkillRecord | null>(null)
-  const [movingFrom] = useState<string | null>(() => {
-    if (editing || !moving) return null
-    return moving.from
+  const [draft, setDraft] = useState<SkillDraft>(() => ({
+    ...emptySkillDraft(),
+    source: 'text',
+    text: '',
+  }))
+  const [hidden] = useState(() => hiddenSuffix())
+  /** The public address a private skill claims when it is shared. */
+  const [claim, setClaim] = useState<{ id: string; touched: boolean }>({
+    id: '',
+    touched: false,
   })
-  const [draft, setDraft] = useState<SkillDraft>(() => {
-    if (!editing && moving) {
-      const next = moving.draft
-      moving = null
-      return next
-    }
-    return {
-      ...emptySkillDraft(),
-      source: 'text',
-      text: '',
-    }
-  })
-  const [guided, setGuided] = useState(!editing && movingFrom === null)
+  const [guided, setGuided] = useState(!editing)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -182,7 +177,6 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   }, [user])
 
   useEffect(() => {
-    if (editing) return
     // The public skills file is static, so this costs no database reads.
     let active = true
     skillRepository
@@ -192,7 +186,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     return () => {
       active = false
     }
-  }, [editing])
+  }, [])
 
   useEffect(() => {
     if (!editId || !user) return
@@ -218,17 +212,46 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   const identity: Identity = profile
     ? { uid: profile.uid, name: profile.display_name, handle: profile.handle }
     : PLACEHOLDER_IDENTITY
-  const checked = useDeferredValue(draft)
-  const check = useMemo(
-    () => checkDraft(checked, identity, { takenIds, live }),
-    // identity is derived from profile, so profile stands in for it here.
-    [checked, profile, takenIds, live],
+  // A private skill being shared, or one on a sample's address, claims its
+  // public web address now; a different address means a move.
+  const claiming =
+    editing &&
+    live !== null &&
+    draft.visibility !== 'private' &&
+    (live.visibility === 'private' || isReservedId('skill', live.id))
+  const claimAvoid = {
+    taken: takenIds,
+    handle: profile?.handle,
+    base: frontmatterOf(draftFiles(draft))?.name ?? live?.name,
+  }
+  const claimDraft: SkillDraft = {
+    ...draft,
+    id: claim.id,
+    idTouched: claim.touched,
+  }
+  const claimTarget = claiming ? effectiveId(claimDraft, claimAvoid) : ''
+  const moveFrom = claiming && live && claimTarget !== live.id ? live.id : null
+  const forCheck = useMemo(
+    () => (claiming ? { ...draft, id: claimTarget, idTouched: true } : draft),
+    [claiming, draft, claimTarget],
   )
-  const stale = checked !== draft
+  const checked = useDeferredValue(forCheck)
+  const check = useMemo(
+    () =>
+      checkDraft(checked, identity, {
+        takenIds,
+        live: moveFrom ? null : live,
+        hidden: editing ? undefined : hidden,
+      }),
+    // identity is derived from profile, so profile stands in for it here.
+    [checked, profile, takenIds, live, moveFrom, editing, hidden],
+  )
+  const stale = checked !== forCheck
   const avoid = {
     taken: takenIds,
     handle: profile?.handle,
     base: guided ? slugify(name) : undefined,
+    hidden: editing ? undefined : hidden,
   }
   const selfContained = useMemo(
     () => checkSelfContained({ files: draftFiles(checked) }, 'skill'),
@@ -403,16 +426,22 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   async function savePrepared(manifest: SkillManifest) {
     setSaving(true)
     try {
-      const result = await saveSkill(skillsApi, manifest, live)
+      const result = await saveSkill(
+        skillsApi,
+        manifest,
+        moveFrom ? null : live,
+      )
       if (result.kind === 'created') {
         flash = result.message
-        if (movingFrom && movingFrom !== result.id) {
-          try {
-            await skillsApi.deleteSkill(movingFrom)
-            flash += ` It moved from ${movingFrom}, which is deleted.`
-          } catch {
-            flash += ` Delete the old copy (${movingFrom}) in My items.`
-          }
+        if (moveFrom && live) {
+          const moved = await moveSkillAddress(
+            moveFrom,
+            result.id,
+            manifest.version,
+          )
+          flash += moved.deleted
+            ? ` Its web address is now ${result.id}; ${moveFrom} is gone, and its stacks, category and councils moved with it.`
+            : ` Its web address is now ${result.id}. ${moved.note ?? ''}`
         }
         go(`/skills/new?edit=${encodeURIComponent(result.id)}`, {
           replace: true,
@@ -540,17 +569,6 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             hint="For example, Invoice Checker. Other skills may use the same name; the web address below is yours alone."
             problems={shownProblems('name').map((p) => p.message)}
           />
-          {!editing && (
-            <WebAddressLine
-              status={idStatus(draft, avoid)}
-              onChange={() => {
-                setIdOpen(true)
-                requestAnimationFrame(() =>
-                  document.getElementById(`${ids}-id`)?.focus(),
-                )
-              }}
-            />
-          )}
           <TextField
             id={`${ids}-description`}
             label="Description"
@@ -764,17 +782,6 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           </dl>
         )}
         <OtherFindings check={check} field="name" />
-        {!guided && !editing && (
-          <WebAddressLine
-            status={idStatus(draft, avoid)}
-            onChange={() => {
-              setIdOpen(true)
-              requestAnimationFrame(() =>
-                document.getElementById(`${ids}-id`)?.focus(),
-              )
-            }}
-          />
-        )}
         {!guided && (
           <TextField
             id={`${ids}-title`}
@@ -796,31 +803,14 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           <OtherFindings check={check} field="tags" />
         </TextField>
         <details
-          open={
-            idOpen ||
-            (showAll &&
-              shownProblems('id').length + shownProblems('version').length > 0)
-          }
+          open={idOpen || (showAll && shownProblems('version').length > 0)}
           onToggle={(e) => setIdOpen(e.currentTarget.open)}
           className="space-y-4"
         >
           <summary className="min-h-11 cursor-pointer py-2 font-medium text-fg sm:min-h-0">
-            Advanced: web address and version
+            Advanced: version
           </summary>
           <div className="mt-3 space-y-4">
-            <TextField
-              id={`${ids}-id`}
-              label="Web address"
-              value={editing ? draft.id : effectiveId(draft, avoid)}
-              disabled={editing}
-              onChange={(id) => update({ id, idTouched: true })}
-              hint={
-                editing
-                  ? 'The id cannot change after the first save.'
-                  : 'Part of the skill’s address, and no other skill can have it. We suggest one from the name; type here to pick your own.'
-              }
-              problems={shownProblems('id').map((p) => p.message)}
-            />
             <TextField
               id={`${ids}-version`}
               label="Version"
@@ -865,6 +855,40 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             )}
           </div>
         </fieldset>
+        <AddressPicker
+          inputId={`${ids}-id`}
+          mode={
+            editing
+              ? claiming
+                ? 'pick'
+                : draft.visibility === 'private' &&
+                    live?.visibility === 'private'
+                  ? 'hidden'
+                  : 'fixed'
+              : usesHiddenId(draft, avoid)
+                ? 'hidden'
+                : 'pick'
+          }
+          value={
+            claiming
+              ? claimTarget
+              : editing
+                ? draft.id
+                : effectiveId({ ...draft, visibility: 'public' }, avoid)
+          }
+          status={
+            claiming
+              ? idStatus(claimDraft, claimAvoid)
+              : idStatus({ ...draft, visibility: 'public' }, avoid)
+          }
+          problems={shownProblems('id').map((p) => p.message)}
+          onChange={(id) =>
+            claiming
+              ? setClaim({ id, touched: true })
+              : update({ id, idTouched: true })
+          }
+          moving={moveFrom}
+        />
         <p className="text-fg">{SCRIPT_RULE}</p>
         {check.scripts.length > 0 && sharing && (
           <Notice tone="warn" title="This skill has scripts">
@@ -935,34 +959,6 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           <p className="text-xs text-fg-muted">
             Pick a username at the top of this page to save.
           </p>
-        )}
-        {editing && live && isReservedId('skill', draft.id) && (
-          <Notice tone="warn" title="This skill needs its own web address">
-            <p>
-              <code className="font-mono">{draft.id}</code> belongs to an
-              AgentLemon sample, so it can't be shared under that address. Move
-              it to{' '}
-              <code className="font-mono">
-                {freeSkillId(draft.id, { handle: profile?.handle })}
-              </code>{' '}
-              (you can change that on the next page). The name, files and
-              version stay the same, and the old address is deleted once the new
-              one is saved.
-            </p>
-            <button
-              type="button"
-              className={primaryButton + ' mt-3'}
-              onClick={() => {
-                moving = {
-                  draft: { ...draft, id: '', idTouched: false },
-                  from: draft.id,
-                }
-                go('/skills/new')
-              }}
-            >
-              Move to a new address
-            </button>
-          </Notice>
         )}
         {showAll && check.problemCount > 0 && (
           <Notice
@@ -1424,48 +1420,91 @@ function EditBanner({
   )
 }
 
-function WebAddressLine({
+function AddressPicker({
+  inputId,
+  mode,
+  value,
   status,
+  problems,
   onChange,
+  moving,
 }: {
+  inputId: string
+  mode: 'hidden' | 'pick' | 'fixed'
+  value: string
   status: ReturnType<typeof idStatus>
-  onChange: () => void
+  problems: string[]
+  onChange: (id: string) => void
+  moving: string | null
 }) {
-  const id = status.state === 'empty' ? 'your-skill' : status.id
-  return (
-    <div className="-mt-2 space-y-1 text-xs text-fg-muted" aria-live="polite">
-      <p className="break-all">
+  if (mode === 'hidden')
+    return (
+      <p className="text-xs text-fg-muted">
+        Private skills get a hidden web address, so no name is ever taken. When
+        you share this skill, you pick its public address here.
+      </p>
+    )
+  if (mode === 'fixed')
+    return (
+      <p className="break-all text-xs text-fg-muted">
         Web address:{' '}
         <code className="font-mono text-fg">
-          agentlemon.web.app/skills/<strong>{id}</strong>
-        </code>{' '}
-        <button
-          type="button"
-          className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-fg sm:min-h-0"
-          onClick={onChange}
-        >
-          Change
-        </button>
+          agentlemon.web.app/skills/<strong>{value}</strong>
+        </code>
+        . It stays the same once the skill is shared.
       </p>
-      {status.state === 'free' && (
-        <p className="inline-flex items-center gap-1 text-fg">
+    )
+  return (
+    <div className="space-y-2" aria-live="polite">
+      <label htmlFor={inputId} className="block text-sm font-medium text-fg">
+        Public web address
+      </label>
+      <div className="flex min-w-0 items-center rounded-2xl border border-line bg-surface focus-within:border-accent-fg">
+        <span className="shrink-0 pl-3 font-mono text-xs text-fg-muted">
+          <span className="hidden sm:inline">agentlemon.web.app</span>
+          /skills/
+        </span>
+        <input
+          id={inputId}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          spellCheck={false}
+          autoCapitalize="none"
+          className="min-h-11 w-full min-w-0 bg-transparent py-2 pr-3 font-mono text-sm text-fg outline-none"
+        />
+      </div>
+      {status.state === 'free' && problems.length === 0 && (
+        <p className="inline-flex items-center gap-1 text-xs text-fg">
           <Check aria-hidden className="h-3.5 w-3.5" /> Free. It will be yours
           alone.
         </p>
       )}
       {status.state === 'moved' && (
-        <p className="text-fg">
+        <p className="text-xs text-fg">
           <code className="font-mono">{status.wanted}</code> is taken
           {status.sample ? ' by an AgentLemon sample' : ' by another skill'}, so
-          we picked <code className="font-mono">{status.id}</code>. Your skill
-          keeps its name.
+          we suggest <code className="font-mono">{status.id}</code>. Type over
+          it to pick your own. Your skill keeps its name.
         </p>
       )}
       {status.state === 'taken' && (
-        <p className="text-danger-text">
+        <p className="text-xs text-danger-text">
           {status.sample ? 'An AgentLemon sample' : 'Another public skill'}{' '}
           already uses <code className="font-mono">{status.id}</code>. Pick
           another web address.
+        </p>
+      )}
+      {status.state !== 'taken' &&
+        problems.map((p) => (
+          <p key={p} className="text-xs text-danger-text">
+            {p}
+          </p>
+        ))}
+      {moving && (
+        <p className="text-xs text-fg-muted">
+          Saving moves it from <code className="font-mono">{moving}</code> to
+          this address. Its stacks, category and councils come along, and the
+          old address is deleted.
         </p>
       )}
     </div>

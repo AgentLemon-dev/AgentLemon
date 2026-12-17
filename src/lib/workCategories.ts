@@ -277,3 +277,17 @@ export function groupItems(
   }
   return [...groups.values(), ...(unsorted.keys.length ? [unsorted] : [])]
 }
+
+/** An item got a new web address: its category follows it. */
+export function renameWorkItem(
+  doc: WorkCategoriesDoc,
+  from: WorkItemKey,
+  to: WorkItemKey,
+  now: Date,
+): WorkCategoriesDoc {
+  if (!(from in doc.by_item) || from === to) return doc
+  const by_item = { ...doc.by_item }
+  by_item[to] = by_item[from]
+  delete by_item[from]
+  return touch({ ...doc, by_item }, now)
+}

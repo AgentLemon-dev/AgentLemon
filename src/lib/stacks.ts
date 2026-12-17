@@ -1801,3 +1801,21 @@ export function feedRows(
   }
   return rows
 }
+
+/**
+ * An item got a new web address (a private skill claiming its public one):
+ * its placement follows it. Nothing changes when the old key has none.
+ */
+export function renameItem(
+  doc: StacksDoc,
+  from: ItemKey,
+  to: ItemKey,
+  now: number | Date | string,
+): StacksDoc {
+  const placement = placementOf(doc, from)
+  if (!placement || from === to) return doc
+  const placements = { ...doc.placements }
+  delete placements[from]
+  placements[to] = { ...placement, updated_at: new Date(now).toISOString() }
+  return assertCaps({ ...doc, placements })
+}
