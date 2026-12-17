@@ -1,37 +1,13 @@
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { agentRepository } from '@/lib/agentRepository'
-import { planStackCopy, type CatalogEntry } from '@/lib/copyStack'
+import { loadCatalog } from '@/lib/publicCatalog'
+import { planStackCopy } from '@/lib/copyStack'
 import type { PublicStack } from '@/lib/profileStacks'
 import { addPin } from '@/lib/stackPins'
 import { addStack, APP_DEFAULTS } from '@/lib/stacks'
-import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
 import { secondaryButton, textLink } from '../studio/parts'
-
-async function loadCatalog(): Promise<Map<string, CatalogEntry>> {
-  const [agents, skills] = await Promise.all([
-    agentRepository.listAgents(),
-    skillRepository.listSkills(),
-  ])
-  if (skills.state === 'error')
-    throw new Error('The catalog could not be read.')
-  const map = new Map<string, CatalogEntry>()
-  for (const a of agents)
-    map.set(`agent:${a.id}`, {
-      version: a.version,
-      name: a.name,
-      author: a.author.name,
-    })
-  for (const s of skills.skills)
-    map.set(`skill:${s.id}`, {
-      version: s.version,
-      name: s.name,
-      author: s.author.name,
-    })
-  return map
-}
 
 /**
  * "Copy to my stacks" for someone else's public stack. Makes a new stack of

@@ -228,7 +228,7 @@ export function ItemSaveActions({
   const problemText: Record<string, string> = {
     blank: 'Type a name for the new category.',
     too_long: 'Keep the name to 36 characters.',
-    reserved: '"Unsorted" is taken. Pick another name.',
+    reserved: '"No category" is taken. Pick another name.',
     duplicate: 'You already have a category with that name.',
   }
 
@@ -314,9 +314,9 @@ export function ItemSaveActions({
     category === NEW
       ? newName.trim() || 'New category'
       : category === UNSORTED
-        ? 'Unsorted'
+        ? 'No category'
         : (categoryList.find((entry) => entry.id === category)?.name ??
-          'Unsorted'),
+          'No category'),
     ticked.length
       ? 'on ' +
         stackList
@@ -370,7 +370,7 @@ export function ItemSaveActions({
                   </p>
                 ) : (
                   <ul>
-                    {[{ id: UNSORTED, name: 'Unsorted' }, ...categoryList].map(
+                    {[{ id: UNSORTED, name: 'No category' }, ...categoryList].map(
                       (entry) => (
                         <li key={entry.id}>
                           <label className={row}>

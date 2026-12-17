@@ -197,7 +197,7 @@ export function RulesDialog({
           <span aria-hidden="true" className="text-fg-muted">
             →
           </span>
-          <span className={chipClass}>On the bench</span>
+          <span className={chipClass}>Not in an AI yet</span>
           <span className="ml-auto text-xs text-fg-muted">Always last</span>
         </li>
       </ol>

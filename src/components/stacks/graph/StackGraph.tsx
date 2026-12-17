@@ -176,7 +176,7 @@ export function StackGraph({
                     >
                       {item.name}, {KIND_WORD[item.kind]},{' '}
                       {item.ais.map((id) => aiName.get(id)).join(' + ') ||
-                        'on the bench'}
+                        'Not in an AI yet'}
                     </button>
                   </li>
                 ))}

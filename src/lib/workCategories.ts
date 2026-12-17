@@ -69,7 +69,7 @@ export function categoryNameProblem(
   if (!name) return 'blank'
   if (name.length > MAX_CATEGORY_NAME) return 'too_long'
   const lower = name.toLowerCase()
-  if (lower === 'unsorted') return 'reserved'
+  if (lower === 'unsorted' || lower === 'no category') return 'reserved'
   if (
     doc.categories.some(
       (category) =>
@@ -262,7 +262,11 @@ export function groupItems(
       { id: category.id, name: category.name, keys: [] },
     ]),
   )
-  const unsorted: CategoryGroup = { id: UNSORTED, name: 'Unsorted', keys: [] }
+  const unsorted: CategoryGroup = {
+    id: UNSORTED,
+    name: 'No category',
+    keys: [],
+  }
   const seen = new Set<string>()
   for (const item of items) {
     const key = workItemKey(item.kind, item.id)

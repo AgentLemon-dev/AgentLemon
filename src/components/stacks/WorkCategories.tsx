@@ -97,7 +97,7 @@ export function WorkCategories({
     // Unsorted is always there, so an item can be dropped back on it.
     return grouped.some((group) => group.id === UNSORTED)
       ? grouped
-      : [...grouped, { id: UNSORTED, name: 'Unsorted', keys: [] }]
+      : [...grouped, { id: UNSORTED, name: 'No category', keys: [] }]
   }, [ready, items])
   const total = byKey.size
   const graphData: GraphData = useMemo(
@@ -129,7 +129,7 @@ export function WorkCategories({
   )
   const nameOfGroup = (id: string) =>
     id === UNSORTED
-      ? 'Unsorted'
+      ? 'No category'
       : (ready?.categories.find((entry) => entry.id === id)?.name ?? '')
 
   async function moveItem(key: WorkItemKey, target: string) {
@@ -407,7 +407,7 @@ function CategoryDialog({
       deleteCategory(latest, current.id, new Date()),
     )
     if (ok) {
-      announce('Category deleted. Its items are now Unsorted.')
+      announce('Category deleted. Its items are now in No category.')
       onClose()
     }
   }
@@ -422,7 +422,7 @@ function CategoryDialog({
           <>
             <p className="mr-auto text-sm text-fg">
               Delete {current?.name}? Its {count}{' '}
-              {count === 1 ? 'item goes' : 'items go'} back to Unsorted.
+              {count === 1 ? 'item goes' : 'items go'} back to No category.
             </p>
             <button
               type="button"

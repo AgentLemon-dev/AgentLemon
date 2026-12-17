@@ -6,7 +6,8 @@ import { CategoryPills } from '@/components/CategoryPills'
 import { Reveal } from '@/components/Reveal'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
-import { canCloseAgentWithBack, useRoute } from '@/router/Router'
+import { primaryButton } from '@/components/studio/parts'
+import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
 import { AGENT_CATEGORIES, type AgentManifest } from '@/types/agent'
 
 const AGENT_PARAM = 'agent'
@@ -118,12 +119,17 @@ export default function AgentsPage() {
     <>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-10 sm:px-6 sm:pt-14">
         <Reveal as="section">
-          <h1
-            tabIndex={-1}
-            className="mb-2 outline-none text-4xl font-semibold tracking-[-0.02em]"
-          >
-            Explore agents
-          </h1>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <h1
+              tabIndex={-1}
+              className="outline-none text-4xl font-semibold tracking-[-0.02em]"
+            >
+              Explore agents
+            </h1>
+            <Link to="/studio" className={primaryButton}>
+              Create an agent
+            </Link>
+          </div>
           <p className="mb-6 max-w-2xl text-fg-muted">
             Discover AI assistants designed to perform specific jobs, from
             financial analysis to marketing and research.
