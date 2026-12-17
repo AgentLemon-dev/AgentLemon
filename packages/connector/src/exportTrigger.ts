@@ -27,14 +27,17 @@ export async function triggerExport(
 /**
  * Safety review cron: the same trigger for the two workflows that screen
  * public items, which GitHub's own schedule also fires only now and then.
+ * The review runs every minute so a newly public item goes live fast; the
+ * reports watch runs only when `watch` is true (every fifth minute).
  * Both take no inputs.
  */
 export async function triggerReviews(
   env: ExportTriggerEnv,
   fetcher: Fetch = fetch,
+  watch = true,
 ): Promise<void> {
   await dispatch(env, 'safety-review.yml', undefined, fetcher)
-  await dispatch(env, 'safety-watch.yml', undefined, fetcher)
+  if (watch) await dispatch(env, 'safety-watch.yml', undefined, fetcher)
 }
 
 async function dispatch(
