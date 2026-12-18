@@ -124,8 +124,18 @@ export function RouterProvider({ children }: { children: ReactNode }) {
 
 /** Return to an in-app browsing page, never to an unknown external page. */
 export function closeDetail(go: RouterContextValue['go'], fallback: string) {
-  if (window.history.state?.agentLemonCanGoBack) window.history.back()
-  else go(fallback, { replace: true })
+  if (!window.history.state?.agentLemonCanGoBack) {
+    go(fallback, { replace: true })
+    return
+  }
+  // If Back does nothing (the entry it would return to is gone, for example
+  // after the browser restored the tab), close in place instead of leaving
+  // the X dead until a reload.
+  const before = window.location.href
+  window.history.back()
+  window.setTimeout(() => {
+    if (window.location.href === before) go(fallback, { replace: true })
+  }, 400)
 }
 
 /** Wait for the lazy catalog and its results to regain their previous height. */

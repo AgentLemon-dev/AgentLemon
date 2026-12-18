@@ -161,3 +161,89 @@ export function hiddenId(id: string, random: () => number = Math.random) {
   const base = id.slice(0, 59).replace(/-+$/, '')
   return `${base}-${hiddenSuffix(random)}`
 }
+
+export type AddressKind = 'agent' | 'skill' | 'council'
+
+/** Longest id each kind allows. */
+export const ID_MAX: Record<AddressKind, number> = {
+  agent: 60,
+  skill: 64,
+  council: 60,
+}
+
+function trimTo(id: string, max: number): string {
+  return id.slice(0, max).replace(/-+$/, '')
+}
+
+/** A sample's id, a page word, or an id the public catalog already uses. */
+export function addressInUse(
+  kind: AddressKind,
+  id: string,
+  taken?: ReadonlySet<string> | null,
+): boolean {
+  return id === 'new' || isReservedId(kind, id) || !!taken?.has(id)
+}
+
+/**
+ * The first free web address for a name: the name itself, then the name plus
+ * the author's handle, then the name plus 2, 3, and so on.
+ */
+export function freeItemId(
+  kind: AddressKind,
+  base: string,
+  avoid: { taken?: ReadonlySet<string> | null; handle?: string } = {},
+): string {
+  const max = ID_MAX[kind]
+  const start = trimTo(base, max)
+  if (!start || !addressInUse(kind, start, avoid.taken)) return start
+  const handle = (avoid.handle ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  if (handle) {
+    const withHandle = trimTo(
+      start.slice(0, max - handle.length - 1) + '-' + handle,
+      max,
+    )
+    if (!addressInUse(kind, withHandle, avoid.taken)) return withHandle
+  }
+  for (let n = 2; n < 1000; n++) {
+    const suffix = '-' + n
+    const next = trimTo(start.slice(0, max - suffix.length), max) + suffix
+    if (!addressInUse(kind, next, avoid.taken)) return next
+  }
+  return start
+}
+
+/** A hidden private address for any kind: base plus 4 random characters. */
+export function hiddenItemId(kind: AddressKind, base: string, suffix: string) {
+  return trimTo(base.slice(0, ID_MAX[kind] - 5), ID_MAX[kind]) + '-' + suffix
+}
+
+/** What the address box says, for any kind. */
+export type AddressStatus =
+  | { state: 'empty' }
+  | { state: 'free'; id: string }
+  | { state: 'moved'; id: string; wanted: string; sample: boolean }
+  | { state: 'taken'; id: string; sample: boolean }
+
+export function addressStatus(
+  kind: AddressKind,
+  wanted: string,
+  typed: string | null,
+  avoid: { taken?: ReadonlySet<string> | null; handle?: string } = {},
+): AddressStatus {
+  if (typed !== null) {
+    const id = typed.trim()
+    if (!id) return { state: 'empty' }
+    return addressInUse(kind, id, avoid.taken)
+      ? { state: 'taken', id, sample: isReservedId(kind, id) }
+      : { state: 'free', id }
+  }
+  const start = trimTo(wanted, ID_MAX[kind])
+  if (!start) return { state: 'empty' }
+  const id = freeItemId(kind, start, avoid)
+  return id === start
+    ? { state: 'free', id }
+    : { state: 'moved', id, wanted: start, sample: isReservedId(kind, start) }
+}

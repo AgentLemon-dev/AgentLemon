@@ -1,4 +1,4 @@
-import { Check, FolderOpen, Loader2, Upload } from 'lucide-react'
+import { FolderOpen, Loader2, Upload } from 'lucide-react'
 import {
   useDeferredValue,
   useEffect,
@@ -48,6 +48,7 @@ import {
 import { getProfile, type UserProfile } from '@/services/profiles'
 import { UsernamePrompt } from './UsernamePrompt'
 import * as skillsApi from '@/services/skills'
+import { AddressPicker } from '@/components/AddressPicker'
 import { moveSkillAddress } from '@/services/moveSkillAddress'
 import { isReservedId } from '@/lib/reservedIds'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
@@ -874,7 +875,9 @@ export function SkillUpload({ editId }: { editId: string | null }) {
               ? claimTarget
               : editing
                 ? draft.id
-                : effectiveId({ ...draft, visibility: 'public' }, avoid)
+                : usesHiddenId(draft, avoid)
+                  ? effectiveId(draft, avoid)
+                  : effectiveId({ ...draft, visibility: 'public' }, avoid)
           }
           status={
             claiming
@@ -1415,97 +1418,6 @@ function EditBanner({
           A reviewer did not approve this skill. Saving it as public sends it
           back for review.
         </Notice>
-      )}
-    </div>
-  )
-}
-
-function AddressPicker({
-  inputId,
-  mode,
-  value,
-  status,
-  problems,
-  onChange,
-  moving,
-}: {
-  inputId: string
-  mode: 'hidden' | 'pick' | 'fixed'
-  value: string
-  status: ReturnType<typeof idStatus>
-  problems: string[]
-  onChange: (id: string) => void
-  moving: string | null
-}) {
-  if (mode === 'hidden')
-    return (
-      <p className="text-xs text-fg-muted">
-        Private skills get a hidden web address, so no name is ever taken. When
-        you share this skill, you pick its public address here.
-      </p>
-    )
-  if (mode === 'fixed')
-    return (
-      <p className="break-all text-xs text-fg-muted">
-        Web address:{' '}
-        <code className="font-mono text-fg">
-          agentlemon.web.app/skills/<strong>{value}</strong>
-        </code>
-        . It stays the same once the skill is shared.
-      </p>
-    )
-  return (
-    <div className="space-y-2" aria-live="polite">
-      <label htmlFor={inputId} className="block text-sm font-medium text-fg">
-        Public web address
-      </label>
-      <div className="flex min-w-0 items-center rounded-2xl border border-line bg-surface focus-within:border-accent-fg">
-        <span className="shrink-0 pl-3 font-mono text-xs text-fg-muted">
-          <span className="hidden sm:inline">agentlemon.web.app</span>
-          /skills/
-        </span>
-        <input
-          id={inputId}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          spellCheck={false}
-          autoCapitalize="none"
-          className="min-h-11 w-full min-w-0 bg-transparent py-2 pr-3 font-mono text-sm text-fg outline-none"
-        />
-      </div>
-      {status.state === 'free' && problems.length === 0 && (
-        <p className="inline-flex items-center gap-1 text-xs text-fg">
-          <Check aria-hidden className="h-3.5 w-3.5" /> Free. It will be yours
-          alone.
-        </p>
-      )}
-      {status.state === 'moved' && (
-        <p className="text-xs text-fg">
-          <code className="font-mono">{status.wanted}</code> is taken
-          {status.sample ? ' by an AgentLemon sample' : ' by another skill'}, so
-          we suggest <code className="font-mono">{status.id}</code>. Type over
-          it to pick your own. Your skill keeps its name.
-        </p>
-      )}
-      {status.state === 'taken' && (
-        <p className="text-xs text-danger-text">
-          {status.sample ? 'An AgentLemon sample' : 'Another public skill'}{' '}
-          already uses <code className="font-mono">{status.id}</code>. Pick
-          another web address.
-        </p>
-      )}
-      {status.state !== 'taken' &&
-        problems.map((p) => (
-          <p key={p} className="text-xs text-danger-text">
-            {p}
-          </p>
-        ))}
-      {moving && (
-        <p className="text-xs text-fg-muted">
-          Saving moves it from <code className="font-mono">{moving}</code> to
-          this address. Its stacks, category and councils come along, and the
-          old address is deleted.
-        </p>
       )}
     </div>
   )

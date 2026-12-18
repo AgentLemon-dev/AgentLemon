@@ -33,6 +33,15 @@ import { VerificationBadge } from '@/components/verification/VerificationBadge'
 import { closeDetail, Link, useRoute } from '@/router/Router'
 import { publicCouncils } from '@/services/councilPublic'
 import type { CouncilManifest, CouncilRecord } from '@/types/council'
+import { AddressPicker } from '@/components/AddressPicker'
+import {
+  addressInUse,
+  addressStatus,
+  freeItemId,
+  isReservedId,
+} from '@/lib/reservedIds'
+import { suggestCouncilId } from '@/lib/councilBuilder'
+import { moveItemAddress } from '@/services/moveSkillAddress'
 
 type View = {
   council: CouncilManifest
@@ -68,6 +77,19 @@ export default function CouncilPage() {
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
   const [revision, setRevision] = useState(0)
+  /** Sharing a private council first claims its public web address. */
+  const [share, setShare] = useState<{
+    visibility: CouncilRecord['visibility']
+    typed: string | null
+  } | null>(null)
+  const [publicIds, setPublicIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    if (!share || publicIds) return
+    publicCouncils
+      .list()
+      .then((list) => setPublicIds(new Set(list.map((c) => c.id))))
+      .catch(() => setPublicIds(new Set()))
+  }, [share, publicIds])
   useEffect(() => {
     let active = true
     async function load(): Promise<View> {
@@ -202,6 +224,45 @@ export default function CouncilPage() {
         }, true),
     )
   }
+  /** A private council (or one on a sample's id) picks its address first. */
+  function needsAddress(record: CouncilRecord) {
+    return record.visibility === 'private' || isReservedId('council', record.id)
+  }
+  function moveAndShare(
+    record: CouncilRecord,
+    visibility: CouncilRecord['visibility'],
+    address: string,
+  ) {
+    const candidate = { ...record, id: address, visibility }
+    reviewBeforeSharing(
+      candidate,
+      (shared) =>
+        void act(async () => {
+          const s = await store()
+          const created = await s.create({
+            ...record,
+            id: address,
+            visibility: 'private',
+          })
+          await s.setVisibility(
+            created,
+            visibility,
+            shared === candidate ? undefined : shared,
+          )
+          const moved = await moveItemAddress(
+            'council',
+            record.id,
+            created,
+            record.version,
+          )
+          setShare(null)
+          go('/councils/' + created + '?mine=1', { replace: true })
+          return moved.deleted
+            ? `Shared at its new web address, ${created}. Its stacks and category moved with it.`
+            : `Shared at ${created}. ${moved.note ?? ''}`
+        }),
+    )
+  }
   const ref = formatCouncilRef(council.id, council.version)
   const origin = publicOriginLabel(council.origin_app)
   const prompt = view.public
@@ -314,7 +375,9 @@ export default function CouncilPage() {
                   onChange={(event) => {
                     const visibility = event.target
                       .value as CouncilRecord['visibility']
-                    changeVisibility(owned, visibility)
+                    if (visibility !== 'private' && needsAddress(owned))
+                      setShare({ visibility, typed: null })
+                    else changeVisibility(owned, visibility)
                   }}
                 >
                   <option value="private">Private</option>
@@ -328,7 +391,11 @@ export default function CouncilPage() {
                     className={smallButton}
                     type="button"
                     disabled={busy}
-                    onClick={() => changeVisibility(owned, 'public')}
+                    onClick={() =>
+                      isReservedId('council', owned.id)
+                        ? setShare({ visibility: 'public', typed: null })
+                        : changeVisibility(owned, 'public')
+                    }
                   >
                     Resubmit
                   </button>
@@ -341,6 +408,75 @@ export default function CouncilPage() {
                 {editing ? 'Close editor' : 'Edit council'}
               </button>
             </div>
+            {share &&
+              (() => {
+                const avoid = {
+                  taken: publicIds,
+                  handle: owned.author?.handle,
+                }
+                const base = suggestCouncilId(owned.name)
+                const address = (
+                  share.typed ?? freeItemId('council', base, avoid)
+                ).trim()
+                const status = addressStatus(
+                  'council',
+                  base,
+                  share.typed,
+                  avoid,
+                )
+                const blocked =
+                  !address ||
+                  publicIds === null ||
+                  (address !== owned.id &&
+                    addressInUse('council', address, publicIds)) ||
+                  isReservedId('council', address) ||
+                  !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
+                return (
+                  <div className="space-y-3 border-t border-line pt-3">
+                    <AddressPicker
+                      inputId="council-address"
+                      noun="council"
+                      prefix="/councils/"
+                      mode="pick"
+                      value={address}
+                      status={status}
+                      problems={
+                        address && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
+                          ? [
+                              'Use lowercase letters, digits and single hyphens.',
+                            ]
+                          : []
+                      }
+                      onChange={(typed) => setShare({ ...share, typed })}
+                      moving={address !== owned.id ? owned.id : null}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={smallButton}
+                        disabled={busy || blocked}
+                        onClick={() =>
+                          address === owned.id
+                            ? (setShare(null),
+                              changeVisibility(owned, share.visibility))
+                            : moveAndShare(owned, share.visibility, address)
+                        }
+                      >
+                        {share.visibility === 'public'
+                          ? 'Publish'
+                          : 'Share with friends'}
+                      </button>
+                      <button
+                        type="button"
+                        className={smallButton}
+                        onClick={() => setShare(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )
+              })()}
             {edit && (
               <p>
                 Proposed version {edit.version} · {edit.review_status}{' '}

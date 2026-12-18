@@ -1,3 +1,4 @@
+import { hiddenItemId, hiddenSuffix } from '@/lib/reservedIds'
 import { X } from 'lucide-react'
 import {
   useEffect,
@@ -66,8 +67,9 @@ export function CouncilBuilder({
   const titleId = `${ids}-title`
   const dialogRef = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<CouncilDraft>(EMPTY)
-  // The id follows the name until the person edits it by hand.
-  const [idEdited, setIdEdited] = useState(false)
+  // A new council is private, so it gets a hidden address that follows the
+  // name; it claims a public one when shared (README section 4).
+  const [hidden] = useState(() => hiddenSuffix())
   const [errors, setErrors] = useState<FieldErrors>({})
   const [pickNote, setPickNote] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -254,35 +256,27 @@ export function CouncilBuilder({
                 autoComplete="off"
                 onChange={(e) => {
                   const name = e.target.value
-                  patch(
-                    idEdited ? { name } : { name, id: suggestCouncilId(name) },
-                  )
-                  clear('name', ...(idEdited ? [] : ['id']))
+                  patch({
+                    name,
+                    id: suggestCouncilId(name)
+                      ? hiddenItemId('council', suggestCouncilId(name), hidden)
+                      : '',
+                  })
+                  clear('name', 'id')
                 }}
                 className={builderInput(!!errors.name) + ' h-11'}
                 {...describedBy(field('name'), false, !!errors.name)}
               />
             </BuilderField>
-            <BuilderField
-              id={field('id')}
-              label="Unique Name"
-              hint="Suggested from the name. Lowercase letters, digits, and hyphens."
-              errors={errors.id}
-            >
-              <input
-                id={field('id')}
-                value={draft.id}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => {
-                  setIdEdited(true)
-                  patch({ id: e.target.value })
-                  clear('id')
-                }}
-                className={builderInput(!!errors.id) + ' h-11 font-mono'}
-                {...describedBy(field('id'), true, !!errors.id)}
-              />
-            </BuilderField>
+            <p className="text-xs text-fg-muted sm:col-span-2">
+              New councils are private and get a hidden web address
+              {draft.id ? (
+                <>
+                  : <code className="font-mono text-fg">{draft.id}</code>
+                </>
+              ) : null}
+              . When you share it, you pick its public address.
+            </p>
           </div>
 
           <BuilderField
