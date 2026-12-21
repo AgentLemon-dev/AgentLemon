@@ -33,6 +33,7 @@ export default function SettingsPage() {
     location.search,
     window.location.hash,
   )
+  // Section changes share one history entry so Close returns to the opener.
   // Signed out, only the sections that need no account are listed.
   const [isAdmin, setIsAdmin] = useState(false)
   const uid = user?.uid ?? null
@@ -63,6 +64,7 @@ export default function SettingsPage() {
                 <li key={item.id}>
                   <Link
                     to={sectionPath(item.id)}
+                    replace
                     aria-current={current ? 'page' : undefined}
                     className={cn(
                       'flex min-h-11 items-center rounded-lg px-3 font-medium md:w-full',
