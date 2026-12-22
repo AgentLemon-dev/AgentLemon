@@ -51,7 +51,7 @@ for (const width of [1440, 375]) {
     })
     const sample = main.getByRole('region', { name: 'Sample company library' })
     const demo = link('Try a demo workspace')
-    const back = link('Back to AgentLemon Enterprise')
+    const back = link('Back to Enterprise Beta')
     const open = link('Open your workspace')
     const join = button('Request workspace access')
     const pending = main.getByText(
@@ -68,13 +68,16 @@ for (const width of [1440, 375]) {
         ),
         true,
       )
-      const title = await hero.boundingBox()
-      const card = await sample.boundingBox()
-      assert.ok(
-        width === 375
-          ? card.y >= title.y + title.height
-          : card.x >= title.x + title.width,
-      )
+      // Both boxes in one read: the page can still be scrolling to the top.
+      const beside = await hero.evaluate((title, phone) => {
+        const card = document
+          .getElementById('sample-company-library')
+          .closest('section')
+          .getBoundingClientRect()
+        const box = title.getBoundingClientRect()
+        return phone ? card.top >= box.bottom : card.left >= box.right
+      }, width === 375)
+      assert.ok(beside)
       await demo.waitFor()
       const walkthrough = button('Book a walkthrough')
       await walkthrough.click()
@@ -86,6 +89,46 @@ for (const width of [1440, 375]) {
     }
 
     await page.goto(preview + '/enterprise')
+    await main.getByText('Enterprise Beta', { exact: true }).first().waitFor()
+    const notice = page.getByRole('dialog', { name: 'Enterprise Beta' })
+    await notice.waitFor()
+    // The first-visit pop-up is on top, so Escape closes it first.
+    const welcome = page.getByRole('dialog', { name: 'Unsure where to start?' })
+    await welcome.waitFor()
+    await page.keyboard.press('Escape')
+    await welcome.waitFor({ state: 'detached' })
+    assert.equal(await notice.count(), 1)
+    const card = await notice.boundingBox()
+    for (const action of [
+      demo,
+      button('Book a walkthrough'),
+      button('Register your company'),
+      button('Employee sign in'),
+    ]) {
+      const box = await action.boundingBox()
+      assert.ok(
+        box.x >= card.x + card.width ||
+          box.x + box.width <= card.x ||
+          box.y >= card.y + card.height ||
+          box.y + box.height <= card.y,
+        'the beta pop-up covers a button',
+      )
+    }
+    // Each way to close it, and it stays closed on return in this session.
+    for (const close of [
+      () => notice.getByRole('button', { name: 'Got it' }).click(),
+      () => notice.getByRole('button', { name: 'Close' }).click(),
+      () => page.keyboard.press('Escape'),
+    ]) {
+      await page.evaluate(() => sessionStorage.clear())
+      await page.reload()
+      await notice.waitFor()
+      await close()
+      await notice.waitFor({ state: 'detached' })
+      await page.reload()
+      await hero.waitFor()
+      assert.equal(await notice.count(), 0)
+    }
     await checkLanding()
     await button('Register your company').click()
     await page

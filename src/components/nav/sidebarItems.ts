@@ -26,10 +26,10 @@ export interface SidebarItem {
 
 /** Agents, Skills, Councils, Enterprise: the top bar's buttons, moved here on a phone. */
 export function siteItems(): SidebarItem[] {
-  return SITE_LINKS.map(({ to, label, labelPrefix, icon, routes }) => ({
+  return SITE_LINKS.map(({ to, label, icon, routes }) => ({
     id: to,
     to,
-    label: `${labelPrefix ?? ''}${label}`,
+    label,
     icon,
     routes,
   }))

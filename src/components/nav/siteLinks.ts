@@ -12,8 +12,6 @@ import type { RouteName } from '@/router/routes'
 export interface SiteLink {
   to: string
   label: string
-  /** The prefix hidden on narrow desktop widths to save room. */
-  labelPrefix?: string
   icon: LucideIcon
   /** Routes that count as "on this page" for the current-page highlight. */
   routes: readonly RouteName[]
@@ -21,8 +19,7 @@ export interface SiteLink {
 
 /**
  * The buttons in the top bar (md and up) and the first group in the sidebar
- * on a phone. Enterprise keeps its current label and link; it is being
- * renamed separately.
+ * on a phone.
  */
 export const SITE_LINKS: readonly SiteLink[] = [
   {
@@ -47,8 +44,7 @@ export const SITE_LINKS: readonly SiteLink[] = [
   },
   {
     to: '/enterprise',
-    label: 'Enterprise',
-    labelPrefix: 'AgentLemon\u00a0',
+    label: 'Enterprise Beta',
     icon: Building2,
     routes: ['enterprise'],
   },
