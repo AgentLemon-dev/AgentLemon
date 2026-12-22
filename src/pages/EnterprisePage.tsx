@@ -35,6 +35,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui'
+import { EnterpriseBetaNotice } from '@/components/enterprise/EnterpriseBetaNotice'
 import RequestDemo from '@/components/RequestDemo'
 import { getFirebaseServices } from '@/lib/firebase'
 
@@ -79,8 +80,9 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
         </div>
 
         <div className="grid items-center gap-10 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-16">
-          <div className="flex min-w-0 flex-col items-start gap-5">
-            <p className="eyebrow text-accent-fg">AgentLemon Enterprise</p>
+          <div className="relative flex min-w-0 flex-col items-start gap-5">
+            <p className="eyebrow text-accent-fg">Enterprise Beta</p>
+            <EnterpriseBetaNotice />
             <h1
               tabIndex={-1}
               className="text-[clamp(2.25rem,5vw,4rem)] leading-[1.06] font-semibold tracking-[-0.03em] text-balance outline-none"
@@ -230,7 +232,7 @@ export default function EnterprisePage() {
       <PageShell title="Enterprise Demo">
         <RequestDemo />
         <Link className={textAction} to="/enterprise">
-          Back to AgentLemon Enterprise
+          Back to Enterprise Beta
         </Link>
         <p className="my-4">
           Try a private demo workspace with a verified company email. No DNS
@@ -293,7 +295,7 @@ export default function EnterprisePage() {
       return (
         <PageShell title={workspace ? 'Your workspace' : 'Company setup'}>
           <Link className={textAction} to="/enterprise">
-            Back to AgentLemon Enterprise
+            Back to Enterprise Beta
           </Link>
           {actions}
         </PageShell>

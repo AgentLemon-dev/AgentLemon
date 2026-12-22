@@ -270,7 +270,7 @@ export function routeTitle(route: Route): string {
     case 'bug-reports':
       return `Bug reports · ${SITE}`
     case 'enterprise':
-      return `AgentLemon Enterprise · ${SITE}`
+      return `Enterprise Beta · ${SITE}`
     case 'suggestions':
       return `Suggestions · ${SITE}`
     case 'academy':
