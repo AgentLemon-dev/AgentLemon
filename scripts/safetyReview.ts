@@ -37,6 +37,7 @@ import {
   recordVerdict,
 } from './reviewQueue'
 import type { AiResult } from './groqClient'
+import { fetchCandidates, firestoreSeoStore, nameMissing } from './seoNames'
 
 export const BOT_UID = 'safety-bot'
 export const MAX_PER_RUN = 15
@@ -526,10 +527,32 @@ async function main() {
     log: (line) => console.log(line),
   })
   console.log(`Safety review finished: ${JSON.stringify(summary)}`)
+  // Search names for verified public items (README section 4, 2026-12-22). A
+  // failure here never fails the review run: the review above is already done.
+  let named = 0
+  try {
+    const seo = await nameMissing({
+      store: firestoreSeoStore(adminDb),
+      candidates: () =>
+        fetchCandidates(
+          process.env.SEO_SOURCE_ORIGIN || SITE_ORIGIN.replace(/\/$/, ''),
+          fetch,
+          (line) => console.log(line),
+        ),
+      ask: (messages) => callGroq(apiKey, messages),
+      log: (line) => console.log(line),
+    })
+    named = seo.named
+    console.log(`Search naming finished: ${JSON.stringify(seo)}`)
+  } catch (error) {
+    console.log(
+      `Search naming skipped: ${error instanceof Error ? error.message : 'unknown error'}`,
+    )
+  }
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `changed=${summary.published + summary.approved + summary.rejected + summary.unsure}\n`,
+      `changed=${summary.published + summary.approved + summary.rejected + summary.unsure + named}\n`,
     )
   process.exit(0)
 }

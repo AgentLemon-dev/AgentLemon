@@ -11,6 +11,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import { applySeoTags } from '../lib/seoTags'
 import { matchRoute, routeTitle, type Route } from './routes'
 
 interface Location {
@@ -108,6 +109,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   const firstPath = useRef(true)
   useLayoutEffect(() => {
     document.title = routeTitle(route)
+    applySeoTags(route, window.location.pathname)
     if (firstPath.current) {
       firstPath.current = false
       return

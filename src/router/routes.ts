@@ -39,11 +39,12 @@ export type RouteName =
   | 'bug-reports'
   | 'suggestions'
   | 'academy'
+  | 'ai'
   | 'not-found'
 
 export interface Route {
   name: RouteName
-  /** `handle` for `profile`, `id` for `skill`. Empty for every other route. */
+  /** `handle` for `profile`, `id` for `skill`, `slug` for `ai`. Empty for every other route. */
   params: Record<string, string>
 }
 
@@ -90,6 +91,8 @@ const STATIC: Record<string, RouteName> = {
   '/skills/new': 'skill-upload',
   '/suggestions': 'suggestions',
   '/academy': 'academy',
+  // The search pages: /ai lists them, /ai/<slug> is one skill or agent.
+  '/ai': 'ai',
   '/enterprise': 'enterprise',
   '/admin/demo-requests': 'demo-requests',
   '/report-bug': 'bug-report',
@@ -148,6 +151,9 @@ export function matchRoute(pathname: string): Route {
       return { name: 'skill', params: { id } }
     return notFound()
   }
+
+  const seo = /^\/ai\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path)
+  if (seo) return { name: 'ai', params: { slug: seo[1] } }
 
   const profile = /^\/u\/([^/]+)$/.exec(path)
   if (profile) {
@@ -250,7 +256,11 @@ export function routeTitle(route: Route): string {
     case 'suggestions':
       return `Suggestions · ${SITE}`
     case 'academy':
-      return `AI made simple · ${SITE}`
+      return `What Is an AI Skill? AI Agent and Skills Registry · ${SITE}`
+    case 'ai':
+      return route.params.slug
+        ? `${route.params.slug} · ${SITE}`
+        : `Free AI skills and agents · ${SITE}`
     case 'not-found':
       return `Page not found · ${SITE}`
   }

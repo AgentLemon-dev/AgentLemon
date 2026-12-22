@@ -5,6 +5,7 @@ import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { SkillBadge } from '@/components/skills/parts'
 import { SkillDetail } from '@/components/skills/SkillDetail'
 import { textLink } from '@/components/studio/parts'
+import { canonicalForItem, setCanonical } from '@/lib/seoTags'
 import { skillRepository, type SkillIndexResult } from '@/lib/skillRepository'
 import { closeDetail, Link, useRoute } from '@/router/Router'
 
@@ -21,6 +22,17 @@ export default function SkillPage() {
       active = false
     }
   }, [])
+
+  // A skill that has a search page points search engines there.
+  useEffect(() => {
+    let active = true
+    canonicalForItem('skill', id).then(
+      (url) => active && url && setCanonical(url),
+    )
+    return () => {
+      active = false
+    }
+  }, [id])
 
   if (!index) return <PageHold />
   const skill = index.skills.find((s) => s.id === id)

@@ -174,7 +174,10 @@ export async function readCheckpoint(
       ...(origins !== undefined ? { origins } : {}),
       ...(ratingsFiles !== undefined ? { ratingsFiles } : {}),
     }
-    if (live !== JSON.stringify({ sha256: exportDigest(result) }) + '\n')
+    // The live file also carries `extra` (verification and search names),
+    // which the checkpoint does not hold, so only the catalog digest is compared.
+    const liveDigest = (JSON.parse(live) as { sha256?: unknown }).sha256
+    if (liveDigest !== exportDigest(result))
       throw new Error('Hosting digest mismatch')
     return result
   } catch {

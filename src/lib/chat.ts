@@ -70,7 +70,9 @@ type ChatLink = {
   item?: ChatItemRef
 }
 type ChatPart = string | ChatLink
-const site = 'https://agentlemon.web.app'
+const site = 'https://agentlemon.dev'
+// Both addresses serve the same site, so links to either open in the app.
+const SITE_HOSTS = new Set(['agentlemon.dev', 'agentlemon.web.app'])
 
 function parseLink(text: string): ChatLink | null {
   if (text.includes('\\')) return null
@@ -86,7 +88,7 @@ function parseLink(text: string): ChatLink | null {
     url.password
   )
     return null
-  const internal = url.hostname === 'agentlemon.web.app' && url.port === ''
+  const internal = SITE_HOSTS.has(url.hostname) && url.port === ''
   if (!internal) return { text, href: url.href, domain: url.host }
   if (url.pathname.startsWith('//')) return null
 

@@ -39,6 +39,9 @@ import type { FeaturedSelection } from '../src/lib/featured'
 import { buildFeatured } from './featuredExport'
 import { loadSeedCouncils, loadSeedSkills } from './seedItems'
 import { readVerification } from './reviewQueue'
+import { readStoredSeoNames } from './seoNames'
+import { emptySeoNames, SEO_KINDS } from '../src/lib/seoNames'
+import type { SeoNames } from '../src/lib/seoNames'
 
 export interface ExportNotice {
   id: string
@@ -486,10 +489,6 @@ export async function exportCatalog() {
     JSON.stringify(buildFeatured(output.featuredSelection, output), null, 2) +
       '\n',
   )
-  await writeFile(
-    resolve(publicDir, 'export-state.json'),
-    JSON.stringify({ sha256: exportDigest(output) }) + '\n',
-  )
   // Which public items the review has finished with. Absent means still
   // Pending verification. The maintainers' own seed items count as Verified.
   const reviewed = await withFirestore((db) => readVerification(db))
@@ -498,17 +497,43 @@ export async function exportCatalog() {
     ...seedSkills.map((k) => `skill_${k.id}`),
     ...seedCouncils.map((c) => `council_${c.id}`),
   ]
+  const verification = JSON.stringify({
+    v: [...new Set([...seedKeys, ...(reviewed?.verified ?? [])])].sort(),
+    // A sample is never marked as failing because a user item that reused
+    // its id was rejected (the sample keeps its own review).
+    u: [...new Set(reviewed?.unverified ?? [])]
+      .filter((key) => !seedKeys.includes(key))
+      .sort(),
+  })
+  // Search names (README section 4, 2026-12-22): only for items that are in
+  // this export and shown as Verified, so a page never outlives its item.
+  const stored = await withFirestore((db) => readStoredSeoNames(db))
+  const verifiedKeys = new Set<string>(JSON.parse(verification).v)
+  const live: Record<'agent' | 'skill', Set<string>> = {
+    agent: new Set(output.catalog.map((a) => a.id)),
+    skill: new Set(output.skillIndex.skills.map((k) => k.id)),
+  }
+  const seoNames: SeoNames = emptySeoNames()
+  for (const kind of SEO_KINDS)
+    for (const [id, name] of Object.entries(stored?.names[kind] ?? {}))
+      if (live[kind].has(id) && verifiedKeys.has(`${kind}_${id}`))
+        seoNames[kind][id] = name
+  const seoJson = JSON.stringify(seoNames, null, 1)
   await writeFile(
-    resolve(publicDir, 'verification.json'),
+    resolve(publicDir, 'export-state.json'),
+    // `extra` covers the two files the digest above does not: a change in
+    // Verified items or search names alone must still deploy. A checkpoint
+    // check reads only `sha256`.
     JSON.stringify({
-      v: [...new Set([...seedKeys, ...(reviewed?.verified ?? [])])].sort(),
-      // A sample is never marked as failing because a user item that reused
-      // its id was rejected (the sample keeps its own review).
-      u: [...new Set(reviewed?.unverified ?? [])]
-        .filter((key) => !seedKeys.includes(key))
-        .sort(),
+      sha256: exportDigest(output),
+      extra: createHash('sha256')
+        .update(verification)
+        .update(seoJson)
+        .digest('hex'),
     }) + '\n',
   )
+  await writeFile(resolve(publicDir, 'verification.json'), verification + '\n')
+  await writeFile(resolve(publicDir, 'seo-names.json'), seoJson + '\n')
   const catalogPath = resolve(publicDir, 'catalog.json')
   const temporary = `${catalogPath}.${process.pid}.tmp`
   await writeFile(

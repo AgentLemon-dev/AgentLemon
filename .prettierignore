@@ -9,6 +9,7 @@ public/catalog.json
 public/skills.json
 public/councils.json
 public/verification.json
+public/seo-names.json
 packages/mcp-server/catalog.json
 packages/mcp-server/src/guide.ts
 

@@ -1,0 +1,19 @@
+# AgentLemon. Public pages are open to every crawler. Pages that need an
+# account, and admin pages, have nothing to index.
+User-agent: *
+Allow: /
+Disallow: /me
+Disallow: /settings
+Disallow: /studio
+Disallow: /review
+Disallow: /rooms
+Disallow: /stacks
+Disallow: /find-people
+Disallow: /friends
+Disallow: /connections
+Disallow: /suggestions
+Disallow: /report-bug
+Disallow: /admin/
+Disallow: /skills/new
+
+Sitemap: https://agentlemon.dev/sitemap.xml
