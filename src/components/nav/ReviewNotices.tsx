@@ -148,7 +148,7 @@ export function ReviewNoticeRow({
               ? '/me'
               : notice.kind === 'skill'
                 ? `/skills/${notice.id}`
-                : `/agents?agent=${notice.id}`
+                : `/agents/${notice.id}`
           }
           onClick={onNavigate}
           className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink"

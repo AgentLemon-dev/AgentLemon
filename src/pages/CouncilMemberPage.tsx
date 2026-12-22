@@ -130,7 +130,7 @@ export default function CouncilMemberPage() {
             </button>
             <Link
               className={textLink}
-              to={member.kind === 'agent' ? '/?agent=' + id : '/skills/' + id}
+              to={member.kind === 'agent' ? '/agents/' + id : '/skills/' + id}
             >
               View current listing
             </Link>

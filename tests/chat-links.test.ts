@@ -27,7 +27,7 @@ test('chat links keep plain text and punctuation and display the real external d
       { text: '/about', href: '/about' },
       {
         text: '/agents/sql-helper',
-        href: '/agents?agent=sql-helper',
+        href: '/agents/sql-helper',
         item: { kind: 'agent', id: 'sql-helper' },
       },
     ],
@@ -46,7 +46,7 @@ test('chat cards recognize only published, deduplicated local links', () => {
     'https://example.test/agents/sql-helper',
     '/skills/unpublished',
     'https://agentlemon.web.app/agents/sql-helper',
-    '/agents?agent=sql-helper',
+    '/agents/sql-helper',
     `https://agentlemon.web.app/skills/${longId}`,
     '/councils/team',
     '/skills/fourth',
@@ -111,7 +111,7 @@ test('share picker finds public items and adds a link that renders as a card', (
   )
   assert.equal(searchChatShareItems(items, 'zzz', 'all').length, 0)
   const text = appendChatItemLink('Try this  ', items[1])
-  assert.equal(text, 'Try this\n/agents?agent=study-coach')
+  assert.equal(text, 'Try this\n/agents/study-coach')
   assert.deepEqual(chatItemRefs(text, new Set(['agent:study-coach'])), [
     { kind: 'agent', id: 'study-coach' },
   ])

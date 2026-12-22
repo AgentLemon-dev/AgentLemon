@@ -310,7 +310,7 @@ export function SavedAlertRow({
           to={
             alert.itemKind === 'skill'
               ? `/skills/${alert.id}`
-              : `/agents?agent=${alert.id}`
+              : `/agents/${alert.id}`
           }
           onClick={onNavigate}
           className={pill}

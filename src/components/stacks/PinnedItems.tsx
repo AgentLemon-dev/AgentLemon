@@ -199,7 +199,7 @@ export function PinnedItems({
                 {kind}
               </span>
               <Link
-                to={kind === 'skill' ? `/skills/${id}` : `/agents?agent=${id}`}
+                to={kind === 'skill' ? `/skills/${id}` : `/agents/${id}`}
                 className={`${textLink} font-medium [overflow-wrap:anywhere]`}
               >
                 {pin.name}

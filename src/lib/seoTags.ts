@@ -4,7 +4,7 @@
 // point every page at the home page). Google renders the page, so it reads
 // what is set here; the pre-built item pages and the Academy carry the same
 // tags in their HTML. Pure part first, DOM part after.
-import { SIGNED_IN_ROUTES } from '../router/routes'
+import { SIGNED_IN_ROUTES, matchRoute, routeTitle } from '../router/routes'
 import type { Route, RouteName } from '../router/routes'
 import { SITE_URL } from './seoNames'
 
@@ -112,18 +112,12 @@ export function applyItemSeo(
   ownTitle: string,
 ): () => void {
   let active = true
-  const title = document.title
-  const canonical =
-    document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
-      ?.href ?? null
-  const description =
-    document.head.querySelector<HTMLMetaElement>('meta[name="description"]')
-      ?.content ?? null
-  // A card opened over a list puts the list's tags back when it closes.
+  // Closing the card puts back the tags of whatever page is now showing, which
+  // after a direct visit to /agents/<id> is the list, not the card.
   const restore = () => {
-    document.title = title
-    setCanonical(canonical)
-    if (description !== null) setDescription(description)
+    const pathname = window.location.pathname
+    document.title = routeTitle(matchRoute(pathname))
+    applySeoTags(matchRoute(pathname), pathname)
   }
   // The card's own address and name at once; the search name when it arrives.
   document.title = `${ownTitle} · AgentLemon`

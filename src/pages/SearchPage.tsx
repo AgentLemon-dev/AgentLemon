@@ -140,7 +140,7 @@ export default function SearchPage() {
                 {agentHits.map((agent) => (
                   <ResultCard
                     key={agent.id}
-                    to={`/agents?agent=${encodeURIComponent(agent.id)}`}
+                    to={`/agents/${encodeURIComponent(agent.id)}`}
                     kind="Agent"
                     name={agent.name}
                     version={agent.version}

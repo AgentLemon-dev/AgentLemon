@@ -115,7 +115,7 @@ test('cards link to the item', () => {
     skills: [],
     councils: [],
   })
-  assert.equal(a.to, '/agents?agent=x%20y')
+  assert.equal(a.to, '/agents/x%20y')
   const items = trendingFrom({
     agents: [],
     skills: [skillEntry('pdf-forms', 1, '2026-11-01T00:00:00Z')],

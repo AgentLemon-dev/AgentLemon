@@ -700,7 +700,7 @@ export function Studio({ editId }: { editId: string | null }) {
               <AddressPicker
                 inputId="studio-id"
                 noun="agent"
-                prefix="/agents?agent="
+                prefix="/agents/"
                 mode={
                   claiming || (!editing && !usesHidden)
                     ? 'pick'
