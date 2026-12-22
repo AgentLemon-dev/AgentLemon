@@ -35,8 +35,8 @@ export interface ThemeDef {
   blurb: string
   /** Dark pages get the `dark` class so `dark:` utilities apply. */
   dark: boolean
-  /** Google Fonts families (the css2 `family=` values) this theme needs. */
-  fonts: string[]
+  /** Stylesheet in `public/assets/fonts/v1/` with every font this theme needs. */
+  fonts: string
   tokens: Record<string, string>
   items: ItemColors
 }
@@ -115,7 +115,7 @@ function build(
   name: string,
   blurb: string,
   dark: boolean,
-  fonts: string[],
+  fonts: string,
   colors: Record<string, string>,
   items: ItemColors,
   agentDot: string,
@@ -142,7 +142,7 @@ export const THEMES: readonly ThemeDef[] = [
     'Fluent 2',
     'Clean light, blue and red',
     false,
-    ['Inter:wght@400;500;600;700'],
+    'inter',
     {
       '--lm-bg': '#fafafa',
       '--lm-surface': '#ffffff',
@@ -170,11 +170,7 @@ export const THEMES: readonly ThemeDef[] = [
     'E-Ink Paper',
     'Paper, ink, serif',
     false,
-    [
-      'Lora:wght@400;600;700',
-      'IBM+Plex+Sans:wght@400;500;600',
-      'Space+Mono:wght@400;700',
-    ],
+    'paper',
     {
       '--lm-bg': '#fdfbf7',
       '--lm-surface': '#fdfbf7',
@@ -194,7 +190,7 @@ export const THEMES: readonly ThemeDef[] = [
     'Adobe Spectrum',
     'Dark, blue and coral',
     true,
-    ['IBM+Plex+Sans:wght@400;500;600;700'],
+    'ibm-plex-sans',
     {
       '--lm-bg': '#1e1e1e',
       '--lm-surface': '#2c2c2c',
@@ -222,7 +218,7 @@ export const THEMES: readonly ThemeDef[] = [
     'Clay Sharp',
     'Purple, hard shadows',
     false,
-    ['Nunito:wght@400;600;800'],
+    'nunito',
     {
       '--lm-bg': '#ece7fa',
       '--lm-surface': '#f6f3ff',
@@ -250,7 +246,7 @@ export const THEMES: readonly ThemeDef[] = [
     'HUD Modern Dark',
     'Purple glow, grid, mono',
     true,
-    ['Inter:wght@400;500;600;700', 'Space+Mono:wght@400;700'],
+    'inter-space-mono',
     {
       '--lm-bg': '#08090c',
       '--lm-surface': '#0f1022',
@@ -279,7 +275,7 @@ export const THEMES: readonly ThemeDef[] = [
     'Swiss Minimal',
     'White, black, lemon',
     false,
-    ['DM+Sans:wght@400;500;600;700'],
+    'dm-sans',
     {
       '--lm-bg': '#ffffff',
       '--lm-surface': '#ffffff',
@@ -307,7 +303,7 @@ export const THEMES: readonly ThemeDef[] = [
     'Spatial Light',
     'White liquid glass, yellow',
     false,
-    ['Inter:wght@400;500;600;700'],
+    'inter',
     {
       '--lm-bg': '#fbfaf4',
       '--lm-surface': '#ffffff',
@@ -327,7 +323,7 @@ export const THEMES: readonly ThemeDef[] = [
     'Spatial Dark',
     'Dark glass, purple',
     true,
-    ['Inter:wght@400;500;600;700'],
+    'inter',
     {
       '--lm-bg': '#120f1e',
       '--lm-surface': '#1d1932',
@@ -357,10 +353,9 @@ export function themeById(id: ThemeId): ThemeDef {
   return THEMES.find((t) => t.id === id) ?? THEMES[0]
 }
 
-/** The Google Fonts stylesheet address for one theme. */
+/** The address of one theme's font stylesheet, served from our own site. */
 export function fontsHref(def: ThemeDef): string {
-  const families = def.fonts.map((f) => `family=${f}`).join('&')
-  return `https://fonts.googleapis.com/css2?${families}&display=swap`
+  return `/assets/fonts/v1/${def.fonts}.css`
 }
 
 /**
