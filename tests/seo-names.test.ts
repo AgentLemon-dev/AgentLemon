@@ -64,10 +64,7 @@ test('an item keeps its own address, and /agents/<id> opens the agent card', () 
     name: 'agents',
     params: { id: 'sql-helper' },
   })
-  assert.equal(
-    legacyRedirect('/agents/sql-helper', '', ''),
-    '/agents?agent=sql-helper',
-  )
+  assert.equal(legacyRedirect('/agents/sql-helper', '', ''), null)
   assert.equal(legacyRedirect('/agents', '', ''), null)
   assert.equal(matchRoute('/agents/Bad Id').name, 'not-found')
 })

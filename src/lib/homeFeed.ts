@@ -30,7 +30,7 @@ export const TRENDING_COUNT = 6
 
 export function homeItemLink(kind: HomeItemKind, id: string): string {
   const encoded = encodeURIComponent(id)
-  return kind === 'agent' ? `/agents?agent=${encoded}` : `/${kind}s/${encoded}`
+  return kind === 'agent' ? `/agents/${encoded}` : `/${kind}s/${encoded}`
 }
 
 function time(value: string | undefined): number {

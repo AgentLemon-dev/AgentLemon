@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  agentIdAt,
   legacyRedirect,
   matchRoute,
   routeTitle,
@@ -59,20 +60,21 @@ test('Agents and Search have titles, and Settings is open to signed-out visitors
   assert.ok(!SIGNED_IN_ROUTES.includes('search'))
 })
 
-test('the old home-page agent link redirects to /agents and keeps other parameters', () => {
-  assert.equal(
-    legacyRedirect('/', '?agent=sql-helper'),
-    '/agents?agent=sql-helper',
-  )
+test('the old agent links redirect to the clean /agents/<id> address and keep other parameters', () => {
+  assert.equal(legacyRedirect('/', '?agent=sql-helper'), '/agents/sql-helper')
   assert.equal(
     legacyRedirect('/', '?utm=x&agent=sql-helper&tab=install', '#top'),
-    '/agents?utm=x&agent=sql-helper&tab=install#top',
+    '/agents/sql-helper?utm=x&tab=install#top',
   )
-  assert.equal(legacyRedirect('/index.html', '?agent=a'), '/agents?agent=a')
+  assert.equal(legacyRedirect('/index.html', '?agent=a'), '/agents/a')
   // Nothing to redirect: no agent parameter, or not the home page.
   assert.equal(legacyRedirect('/', ''), null)
   assert.equal(legacyRedirect('/', '?utm=x'), null)
-  assert.equal(legacyRedirect('/agents', '?agent=a'), null)
+  assert.equal(legacyRedirect('/agents', '?agent=a'), '/agents/a')
+  assert.equal(legacyRedirect('/agents/a', '?agent=b'), null)
+  assert.equal(agentIdAt('/agents/a', ''), 'a')
+  assert.equal(agentIdAt('/agents', '?agent=a'), 'a')
+  assert.equal(agentIdAt('/agents', '?q=a'), null)
   assert.equal(legacyRedirect('/skills', '?agent=a'), null)
 })
 

@@ -149,9 +149,7 @@ export function matchRoute(pathname: string): Route {
     return notFound()
   }
 
-  // An agent's own address, `/agents/<id>`, opens the same card as
-  // `/agents?agent=<id>`. Search engines are given this address; the app moves
-  // a visitor on it to the query form (see legacyRedirect).
+  // An agent's own address: the catalog with this agent's card open.
   const agent = /^\/agents\/([^/]+)$/.exec(path)
   if (agent) {
     const id = decodeSegment(agent[1])
@@ -176,8 +174,18 @@ export function matchRoute(pathname: string): Route {
 }
 
 /**
- * Where an old link should go, or null. The agent catalog moved from the home
- * page to `/agents`, so `/?agent=<id>` becomes `/agents?agent=<id>`. Every
+ * The agent a location opens, or null. An agent's address is `/agents/<id>`;
+ * `/agents?agent=<id>` is the older form and still opens it.
+ */
+export function agentIdAt(pathname: string, search: string): string | null {
+  const route = matchRoute(pathname)
+  if (route.name !== 'agents') return null
+  return route.params.id ?? new URLSearchParams(search).get('agent')
+}
+
+/**
+ * Where an old link should go, or null. `/?agent=<id>` and
+ * `/agents?agent=<id>` become the agent's own address, `/agents/<id>`. Every
  * other query parameter and the hash are kept.
  */
 export function legacyRedirect(
@@ -186,15 +194,14 @@ export function legacyRedirect(
   hash = '',
 ): string | null {
   const route = matchRoute(pathname)
-  if (route.name === 'agents' && route.params.id) {
-    const params = new URLSearchParams(search)
-    params.set('agent', route.params.id)
-    return `/agents?${params}${hash}`
-  }
-  if (route.name !== 'home') return null
+  if (route.name !== 'home' && route.name !== 'agents') return null
+  if (route.params.id) return null
   const params = new URLSearchParams(search)
-  if (!params.has('agent')) return null
-  return `/agents${search}${hash}`
+  const id = params.get('agent')
+  if (!id) return null
+  params.delete('agent')
+  const rest = params.toString()
+  return `/agents/${encodeURIComponent(id)}${rest ? `?${rest}` : ''}${hash}`
 }
 
 function decodeSegment(segment: string): string | null {

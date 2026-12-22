@@ -9,10 +9,10 @@ import {
 
 const TOKEN = 'ghp_test_token_value_that_must_never_be_logged'
 const URL_OF_CI =
-  'https://api.github.com/repos/aarmenia10/AgentLemon/actions/workflows/ci.yml/dispatches'
+  'https://api.github.com/repos/AgentLemon-dev/AgentLemon/actions/workflows/ci.yml/dispatches'
 const env: ExportTriggerEnv = {
   GITHUB_DISPATCH_TOKEN: TOKEN,
-  GITHUB_REPO: 'aarmenia10/AgentLemon',
+  GITHUB_REPO: 'AgentLemon-dev/AgentLemon',
 }
 
 interface Call {
@@ -215,7 +215,7 @@ test('wrangler.toml has the two crons and no bindings', async () => {
     'crons = ["17 * * * *", "* * * * *"]',
   ])
   assert.match(settings, /^\[triggers\]$/m)
-  assert.match(settings, /^GITHUB_REPO = "aarmenia10\/AgentLemon"$/m)
+  assert.match(settings, /^GITHUB_REPO = "AgentLemon-dev\/AgentLemon"$/m)
 
   // Only these tables may exist. Any binding needs its own table or array.
   assert.deepEqual(settings.match(/^\[.*\]$/gm), [
@@ -229,7 +229,7 @@ test('wrangler.toml has the two crons and no bindings', async () => {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean),
-    ['GITHUB_REPO = "aarmenia10/AgentLemon"'],
+    ['GITHUB_REPO = "AgentLemon-dev/AgentLemon"'],
   )
   // A token must never be committed.
   assert.doesNotMatch(settings, /GITHUB_DISPATCH_TOKEN|ghp_|github_pat_/)

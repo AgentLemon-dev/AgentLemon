@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isAgentDialogTabStop } from '../src/components/detail/AgentDetailModal'
 import { lockBodyScroll } from '../src/lib/scrollLock'
-import { agentCloseUrl } from '../src/pages/AgentsPage'
+import { agentCloseUrl, agentOpenUrl } from '../src/pages/AgentsPage'
 import { canCloseAgentWithBack } from '../src/router/Router'
 
 test('Close only traverses a history entry created in this document session', () => {
@@ -19,6 +19,17 @@ test('Close strips the agent even when Back lands on another open agent', () => 
       'https://agentlemon.web.app/agents?category=coding&agent=first#catalog',
     ),
     'https://agentlemon.web.app/agents?category=coding#catalog',
+  )
+  assert.equal(
+    agentCloseUrl(
+      'https://agentlemon.dev/agents/first?category=coding#catalog',
+    ),
+    'https://agentlemon.dev/agents?category=coding#catalog',
+  )
+  assert.equal(agentCloseUrl('https://agentlemon.dev/agents'), null)
+  assert.equal(
+    agentOpenUrl('https://agentlemon.dev/agents?category=coding', 'a b'),
+    'https://agentlemon.dev/agents/a%20b?category=coding',
   )
   assert.equal(
     agentCloseUrl('https://agentlemon.web.app/search?q=coding'),

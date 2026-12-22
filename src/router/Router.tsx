@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import { applySeoTags } from '../lib/seoTags'
-import { matchRoute, routeTitle, type Route } from './routes'
+import { agentIdAt, matchRoute, routeTitle, type Route } from './routes'
 
 interface Location {
   pathname: string
@@ -83,8 +83,8 @@ export function RouterProvider({ children }: { children: ReactNode }) {
           '',
         )
         const opensAgent =
-          url.searchParams.has('agent') &&
-          !new URLSearchParams(window.location.search).has('agent')
+          agentIdAt(url.pathname, url.search) !== null &&
+          agentIdAt(window.location.pathname, window.location.search) === null
         window.history.pushState(
           opensAgent
             ? {
@@ -105,7 +105,12 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     [location.pathname],
   )
 
-  // Per path, not per query string: opening `?agent=<id>` is not a new page.
+  // Per page, not per query string, and not per agent: opening an agent's card
+  // (`/agents/<id>`) over the catalog is not a new page, so it keeps the scroll.
+  const pageKey =
+    route.name === 'agents'
+      ? 'agents'
+      : `${route.name}:${Object.values(route.params).join('/')}`
   const firstPath = useRef(true)
   useLayoutEffect(() => {
     document.title = routeTitle(route)
@@ -117,8 +122,8 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     if (location.restoreY !== undefined) return restoreScroll(location.restoreY)
     window.scrollTo(0, 0)
     return focusPageHeading()
-    // route derives from pathname, so the path is the only real dependency.
-  }, [route])
+    // route derives from pathname, so the page is the only real dependency.
+  }, [pageKey])
 
   const value = useMemo(() => ({ route, location, go }), [route, location, go])
   return <RouterContext value={value}>{children}</RouterContext>

@@ -312,7 +312,7 @@ function BellPanel({ uid }: { uid: string }) {
                           to={
                             update.kind === 'skill'
                               ? `/skills/${update.id}`
-                              : `/agents?agent=${update.id}`
+                              : `/agents/${update.id}`
                           }
                           onClick={() => setOpen(false)}
                           className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-surface-2 px-3.5 text-[13px] font-semibold"

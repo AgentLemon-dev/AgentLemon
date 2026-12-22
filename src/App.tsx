@@ -59,7 +59,7 @@ export default function App() {
   }, [redirect, go])
 
   const Page = route.name === 'home' ? null : PAGES[route.name]
-  const pageKey = `${route.name}:${route.params.handle ?? route.params.id ?? ''}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`
+  const pageKey = `${route.name}:${route.name === 'agents' ? '' : (route.params.handle ?? route.params.id ?? '')}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`
 
   return (
     // A column so the footer sits at the bottom of short pages.

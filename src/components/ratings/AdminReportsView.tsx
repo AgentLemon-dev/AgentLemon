@@ -13,7 +13,7 @@ import {
 
 const itemPath = (kind: ReportKind, id: string) =>
   kind === 'agent'
-    ? `/?agent=${id}`
+    ? `/agents/${id}`
     : kind === 'skill'
       ? `/skills/${id}`
       : `/councils/${id}`

@@ -9,6 +9,7 @@ import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
 import { applyItemSeo } from '@/lib/seoTags'
 import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
+import { agentIdAt } from '@/router/routes'
 import { AGENT_CATEGORIES, type AgentManifest } from '@/types/agent'
 
 const AGENT_PARAM = 'agent'
@@ -20,9 +21,23 @@ function readCategoryParam(): CatalogQuery['category'] {
   return AGENT_CATEGORIES.find((category) => category.tag === tag)?.tag ?? null
 }
 
+/** The agent's own address: `/agents/<id>`, with any filters kept as they are. */
+export function agentOpenUrl(href: string, id: string): string {
+  const url = new URL(href)
+  url.pathname = `/agents/${encodeURIComponent(id)}`
+  url.searchParams.delete(AGENT_PARAM)
+  return url.href
+}
+
+/**
+ * The catalog address with the card closed: `/agents`, filters and hash kept.
+ * Handles the older `?agent=<id>` form too. Null when no card is open.
+ */
 export function agentCloseUrl(href: string): string | null {
   const url = new URL(href)
-  if (!url.searchParams.has(AGENT_PARAM)) return null
+  const open = /^\/agents\/[^/]+\/?$/.test(url.pathname)
+  if (!open && !url.searchParams.has(AGENT_PARAM)) return null
+  if (open) url.pathname = '/agents'
   url.searchParams.delete(AGENT_PARAM)
   return url.href
 }
@@ -34,7 +49,8 @@ let cachedQuery: CatalogQuery = DEFAULT_QUERY
 /**
  * The agent catalog: keyword filter, category pills, sort,
  * the cards, and the detail view. Reads `catalog.json` only (invariant 3).
- * `/agents?agent=<id>` opens one agent; `/?agent=<id>` redirects here.
+ * `/agents/<id>` opens one agent's card over the catalog; the older
+ * `/agents?agent=<id>` and `/?agent=<id>` redirect there.
  */
 export default function AgentsPage() {
   const [agents, setAgents] = useState<AgentManifest[]>(
@@ -48,7 +64,7 @@ export default function AgentsPage() {
     return category ? { ...cachedQuery, category } : cachedQuery
   })
   const { location, go } = useRoute()
-  const openId = new URLSearchParams(location.search).get(AGENT_PARAM)
+  const openId = agentIdAt(location.pathname, location.search)
   const closing = useRef(false)
 
   const patchQuery = useCallback((patch: Partial<CatalogQuery>) => {
@@ -80,13 +96,14 @@ export default function AgentsPage() {
 
   const openAgent = useCallback(
     (agent: AgentManifest) => {
-      const url = new URL(window.location.href)
-      const previousId = url.searchParams.get(AGENT_PARAM)
+      const previousId = agentIdAt(
+        window.location.pathname,
+        window.location.search,
+      )
       if (previousId === agent.id) return
 
-      const replace = url.searchParams.has(AGENT_PARAM)
-      url.searchParams.set(AGENT_PARAM, agent.id)
-      go(url.href, { replace })
+      const replace = previousId !== null
+      go(agentOpenUrl(window.location.href, agent.id), { replace })
       void agentRepository.recordView(agent.id).catch(() => {})
     },
     [go],
