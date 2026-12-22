@@ -26,7 +26,7 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-/** Adds the theme's Google Fonts stylesheet once. */
+/** Adds the theme's font stylesheet once. */
 function loadFonts(def: ThemeDef) {
   const href = fontsHref(def)
   for (const link of document.head.querySelectorAll('link[rel="stylesheet"]'))

@@ -208,10 +208,7 @@ test('the pre-paint data covers every theme and the script reads it', () => {
   assert.deepEqual(data.legacy, { light: 't1', dark: 't5' })
   for (const [id, entry] of Object.entries(data.themes)) {
     assert.ok(entry.tokens['--lm-bg'], id)
-    assert.match(
-      entry.fonts,
-      /^https:\/\/fonts\.googleapis\.com\/css2\?family=/,
-    )
+    assert.match(entry.fonts, /^\/assets\/fonts\/v1\/[a-z-]+\.css$/)
   }
   const html = read('index.html')
   assert.match(html, /\/\*__APPEARANCE_THEMES__\*\/ null/)

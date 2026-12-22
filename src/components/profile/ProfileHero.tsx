@@ -4,8 +4,7 @@ import { Link } from '@/router/Router'
 import { linkLabel, safeLink, type ProfileDetails } from '@/lib/profileDetails'
 import { ProfileAvatar, ProfileBanner } from './ProfileVisuals'
 
-const HAND_FONT =
-  'https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap'
+const HAND_FONT = '/assets/fonts/v1/patrick-hand.css'
 
 /** The handwriting font is only needed on profiles, so only they load it. */
 function useHandFont() {
