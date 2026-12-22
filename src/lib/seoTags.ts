@@ -2,7 +2,7 @@
 // pages that need an account, "do not index". The home file index.html is
 // served for every route, so it cannot hold a canonical of its own (it would
 // point every page at the home page). Google renders the page, so it reads
-// what is set here; the pre-built pages under /ai and /academy carry the same
+// what is set here; the pre-built item pages and the Academy carry the same
 // tags in their HTML. Pure part first, DOM part after.
 import { SIGNED_IN_ROUTES } from '../router/routes'
 import type { Route, RouteName } from '../router/routes'
@@ -19,9 +19,6 @@ const NOT_FOR_SEARCH: readonly RouteName[] = [
   'council-member',
 ]
 
-/** Pages that are pre-built as folders, so their address ends in a slash. */
-const FOLDER_ROUTES: readonly RouteName[] = ['academy', 'ai']
-
 export function seoTagsFor(
   route: Route,
   pathname: string,
@@ -30,8 +27,7 @@ export function seoTagsFor(
     return { canonical: null, noindex: true }
   if (route.name === 'home')
     return { canonical: `${SITE_URL}/`, noindex: false }
-  const trimmed = pathname.replace(/\/+$/, '')
-  const path = FOLDER_ROUTES.includes(route.name) ? `${trimmed}/` : trimmed
+  const path = pathname.replace(/\/+$/, '')
   return { canonical: `${SITE_URL}${path}`, noindex: false }
 }
 
@@ -92,8 +88,8 @@ export function applySeoTags(route: Route, pathname: string) {
 // ---------------------------------------------------------------------------
 // The search names file, one small static file like verification.json.
 
-import { readSeoNames, seoUrl } from './seoNames'
-import type { SeoNames } from './seoNames'
+import { pageUrl, readSeoNames } from './seoNames'
+import type { SeoKind, SeoNames } from './seoNames'
 
 let names: Promise<SeoNames | null> | undefined
 
@@ -105,9 +101,41 @@ export function loadSeoNames() {
   return names
 }
 
-/** A skill or agent page points search engines at its search page, if it has one. */
-export async function canonicalForItem(kind: 'skill' | 'agent', id: string) {
-  const all = await loadSeoNames()
-  const slug = all?.[kind][id]?.slug
-  return slug ? seoUrl(slug) : null
+/**
+ * An item's own page keeps the title and description search engines were
+ * given in its HTML (the search name), and its canonical address, after the
+ * app has loaded. Nothing on the page itself changes. Returns a cleanup.
+ */
+export function applyItemSeo(
+  kind: SeoKind,
+  id: string,
+  ownTitle: string,
+): () => void {
+  let active = true
+  const title = document.title
+  const canonical =
+    document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+      ?.href ?? null
+  const description =
+    document.head.querySelector<HTMLMetaElement>('meta[name="description"]')
+      ?.content ?? null
+  // A card opened over a list puts the list's tags back when it closes.
+  const restore = () => {
+    document.title = title
+    setCanonical(canonical)
+    if (description !== null) setDescription(description)
+  }
+  // The card's own address and name at once; the search name when it arrives.
+  document.title = `${ownTitle} · AgentLemon`
+  setCanonical(pageUrl(kind, id))
+  void loadSeoNames().then((all) => {
+    const entry = all?.[kind][id]
+    if (!active || !entry) return
+    document.title = `${entry.title} · AgentLemon`
+    setDescription(entry.description)
+  })
+  return () => {
+    active = false
+    restore()
+  }
 }

@@ -1,9 +1,10 @@
 // Search names for public skills and agents (README section 4, 2026-12-22).
 // A search name is a title written the way people search ("Free AI Humanizer"),
-// with a meta description, and it gives the item its own crawlable page at
-// /ai/<slug>/. It lives in the closed `moderation_state` documents `seo_skill`
-// and `seo_agent`, never on the item itself, and reaches the site as the
-// static file `seo-names.json`. The author's own name is never replaced.
+// with a meta description. It is used only in the hidden parts of an item's
+// own page (the page title and description that search engines read), never
+// shown on the page, and never replaces the author's own name. It lives in the
+// closed `moderation_state` documents `seo_skill` and `seo_agent`, never on
+// the item itself, and reaches the site as the static file `seo-names.json`.
 // Pure code: no network, no Firestore, no DOM, so scripts, pages and tests share it.
 import { getBlockedWordsSync } from './blockedWords'
 
@@ -12,67 +13,26 @@ export const SEO_KINDS = ['skill', 'agent'] as const
 export type SeoKind = (typeof SEO_KINDS)[number]
 
 export interface SeoName {
-  /** What people search for, 3 to 60 characters, shown as the page's h1. */
+  /** What people search for, 3 to 60 characters, used as the page title. */
   title: string
   /** One plain sentence for the search result, at most 155 characters. */
   description: string
-  /** Page address, fixed on first save so a link never moves. */
-  slug: string
 }
 export type SeoNames = Record<SeoKind, Record<string, SeoName>>
 
 export const emptySeoNames = (): SeoNames => ({ skill: {}, agent: {} })
 export const SEO_TITLE_MAX = 60
 export const SEO_DESCRIPTION_MAX = 155
-export const SEO_SLUG_MAX = 60
-/** Paths under /ai that belong to the site, never to an item. */
-const RESERVED_SLUGS = new Set(['index', 'data', 'assets'])
 
 export const seoKey = (kind: SeoKind, id: string) => `${kind}_${id}`
-export const seoPath = (slug: string) => `/ai/${slug}/`
-export const seoUrl = (slug: string) => `${SITE_URL}${seoPath(slug)}`
-
-/** Where the full interactive page of an item lives. */
-export function itemPath(kind: SeoKind, id: string): string {
+/** The address of an item's own page, which is also what the sitemap lists. */
+export function pagePath(kind: SeoKind, id: string): string {
   return kind === 'skill'
     ? `/skills/${encodeURIComponent(id)}`
-    : `/agents?agent=${encodeURIComponent(id)}`
+    : `/agents/${encodeURIComponent(id)}`
 }
-
-export function slugify(text: string): string {
-  const slug = text
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, SEO_SLUG_MAX)
-    .replace(/-+$/g, '')
-  return slug
-}
-
-export function isValidSlug(slug: string): boolean {
-  return (
-    slug.length > 0 &&
-    slug.length <= SEO_SLUG_MAX + 4 &&
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
-    !RESERVED_SLUGS.has(slug)
-  )
-}
-
-/** The first free slug for this title: `title`, then `title-2`, `title-3`... */
-export function uniqueSlug(title: string, taken: ReadonlySet<string>): string {
-  const base = slugify(title) || 'ai-tool'
-  const seed = RESERVED_SLUGS.has(base) ? `${base}-ai` : base
-  if (!taken.has(seed)) return seed
-  for (let n = 2; n < 1000; n++) {
-    const suffix = `-${n}`
-    const candidate = seed.slice(0, SEO_SLUG_MAX + 4 - suffix.length) + suffix
-    if (!taken.has(candidate)) return candidate
-  }
-  return `${seed}-${Date.now().toString(36)}`
-}
+export const pageUrl = (kind: SeoKind, id: string) =>
+  `${SITE_URL}${pagePath(kind, id)}`
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -149,7 +109,6 @@ export function parseNaming(
     return null
   if (!/^[\p{L}\p{N} &+\-/'’.,:()]+$/u.test(title)) return null
   if (unsafeText(title) || unsafeText(description)) return null
-  if (!slugify(title)) return null
   return { title, description }
 }
 
@@ -165,26 +124,11 @@ export function readSeoNames(value: unknown): SeoNames {
       if (
         typeof e?.title === 'string' &&
         typeof e.description === 'string' &&
-        typeof e.slug === 'string' &&
-        isValidSlug(e.slug)
+        e.title.length <= SEO_TITLE_MAX &&
+        e.description.length <= SEO_DESCRIPTION_MAX
       )
-        out[kind][id] = {
-          title: e.title,
-          description: e.description,
-          slug: e.slug,
-        }
+        out[kind][id] = { title: e.title, description: e.description }
     }
   }
   return out
-}
-
-/** slug to item, for a page that arrives with only the address. */
-export function findBySlug(
-  names: SeoNames,
-  slug: string,
-): { kind: SeoKind; id: string; name: SeoName } | null {
-  for (const kind of SEO_KINDS)
-    for (const [id, name] of Object.entries(names[kind]))
-      if (name.slug === slug) return { kind, id, name }
-  return null
 }

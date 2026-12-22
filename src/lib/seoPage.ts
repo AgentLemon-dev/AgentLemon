@@ -8,17 +8,19 @@ export interface SeoBlock {
   text: string
 }
 
+/**
+ * What an item's own page says, as plain data: the same text the card shows
+ * once the app has loaded. The build writes it into the page's HTML (hidden
+ * from view, read by crawlers that do not run the app).
+ */
 export interface SeoPageData {
   kind: SeoKind
   id: string
-  slug: string
-  /** The search name, shown as the page's h1. */
-  title: string
-  /** The search description, shown as the lead and used as the meta description. */
-  description: string
-  /** The author's own name for the item, always shown. */
+  /** The page title and description search engines read (hidden on the page). */
+  searchTitle: string
+  searchDescription: string
+  /** The author's own name and description, as the card shows them. */
   name: string
-  /** The author's own description. */
   summary: string
   authorName: string
   authorHandle: string
@@ -31,13 +33,6 @@ export interface SeoPageData {
   checks: string[]
   /** Agents: tools it expects. */
   tools: string[]
-}
-
-export interface SeoListEntry {
-  kind: SeoKind
-  slug: string
-  title: string
-  description: string
 }
 
 const clip = (text: string, size: number) =>
@@ -105,11 +100,3 @@ export function markdownBlocks(markdown: string, maxChars = 1800): SeoBlock[] {
   while (blocks.length && blocks[blocks.length - 1].t === 'h') blocks.pop()
   return blocks
 }
-
-/** The meta description Google may show: the search description, or the author's. */
-export function pageDescription(data: Pick<SeoPageData, 'description'>) {
-  return data.description
-}
-
-export const kindWord = (kind: SeoKind) =>
-  kind === 'skill' ? 'AI skill' : 'AI agent'

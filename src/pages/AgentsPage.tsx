@@ -7,6 +7,7 @@ import { Reveal } from '@/components/Reveal'
 import { cn, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
+import { applyItemSeo } from '@/lib/seoTags'
 import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
 import { AGENT_CATEGORIES, type AgentManifest } from '@/types/agent'
 
@@ -121,6 +122,17 @@ export default function AgentsPage() {
   const openedAgent = useMemo(
     () => agents.find((agent) => agent.id === openId) ?? null,
     [agents, openId],
+  )
+
+  // Keep the title and description search engines were given for this agent.
+  const openedId = openedAgent?.id
+  const openedName = openedAgent?.name
+  useEffect(
+    () =>
+      openedId && openedName
+        ? applyItemSeo('agent', openedId, openedName)
+        : undefined,
+    [openedId, openedName],
   )
 
   return (

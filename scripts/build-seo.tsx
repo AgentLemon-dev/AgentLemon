@@ -1,7 +1,6 @@
 // Runs after `vite build`. Writes, into dist/, the files search engines read
-// (README section 4, 2026-12-22): one static page per Verified, named public
-// skill and agent at /ai/<slug>/, the list at /ai/, the Academy page with its
-// text in the HTML, and sitemap.xml. The pages hold their text in the HTML, so
+// (README section 4, 2026-12-22): one page per Verified public skill and agent at
+// its own address, the Academy page, and sitemap.xml. The pages hold their text in the HTML, so
 // Google does not need to run the app to read them. Everything comes from the
 // public files the export just wrote, so it can only hold what is already public.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -11,14 +10,10 @@ import { fileURLToPath } from 'node:url'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AcademyFaq } from '../src/components/academy/AcademyFaq'
-import { AiDirectoryView, SeoItemView } from '../src/components/seo/SeoItemView'
+import { ItemPrerender } from '../src/components/seo/Prerender'
 import { academyFaqJsonLd } from '../src/lib/academyFaq'
-import {
-  ACADEMY_PROMISE,
-  ACADEMY_STEPS,
-  ACADEMY_TAGLINE,
-} from '../src/lib/academy'
-import { readSeoNames, SITE_URL } from '../src/lib/seoNames'
+import { readSeoNames } from '../src/lib/seoNames'
+import { pageUrl, SITE_URL } from '../src/lib/seoNames'
 import { buildPages, itemJsonLd, renderPage, renderSitemap } from './seoPages'
 import type { PublicAgentItem, PublicSkillItem } from './seoPages'
 
@@ -40,43 +35,11 @@ async function write(path: string, text: string) {
   await writeFile(path, text)
 }
 
-const AcademyStatic = () => (
-  <main
-    id="seo-page"
-    className="mx-auto w-full max-w-4xl flex-1 space-y-10 px-4 pb-14 pt-8 sm:px-6 sm:pt-12"
-  >
-    <header>
-      <p className="eyebrow text-accent-fg">AgentLemon Academy</p>
-      <h1 className="mt-4 text-balance text-4xl font-semibold tracking-[-0.02em]">
-        AI made simple: what an AI agent and an AI skill are
-      </h1>
-      <p className="mt-4 text-pretty text-base text-fg-muted sm:text-lg">
-        {ACADEMY_TAGLINE}
-      </p>
-      <ul className="mt-4 list-disc space-y-1 pl-5 text-fg-muted">
-        {ACADEMY_PROMISE.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    </header>
+/** The Academy's text, hidden, so a crawler that does not run the app still reads it. */
+const AcademyPrerender = () => (
+  <main id="seo-prerender" className="sr-only">
+    <h1>AI made simple: what an AI agent and an AI skill are</h1>
     <AcademyFaq />
-    <section aria-labelledby="academy-course" className="space-y-4">
-      <h2 id="academy-course" className="text-2xl font-semibold">
-        The course, step by step
-      </h2>
-      <ol className="list-decimal space-y-3 pl-5 text-fg-muted">
-        {ACADEMY_STEPS.map((step) => (
-          <li key={step.id}>
-            <strong className="text-fg">{step.title}.</strong> {step.body[0]}
-          </li>
-        ))}
-      </ol>
-      <p className="text-fg-muted">
-        <a href="/ai/" className="text-accent-fg underline">
-          Browse free AI skills and agents
-        </a>
-      </p>
-    </section>
   </main>
 )
 
@@ -98,10 +61,10 @@ async function main() {
     await readJson<unknown>(resolve(pub, 'seo-names.json'), {}),
   )
 
-  // The SKILL.md of each named skill, read once.
+  // The SKILL.md of each Verified skill, read once.
   const texts = new Map<string, string>()
   for (const skill of skillIndex.skills) {
-    if (!names.skill[skill.id]) continue
+    if (!(verification.v ?? []).includes(`skill_${skill.id}`)) continue
     const file = await readJson<{
       files?: { path: string; content: string }[]
     }>(
@@ -119,7 +82,7 @@ async function main() {
     )
   }
 
-  const { pages, list } = buildPages({
+  const pages = buildPages({
     agents,
     skills: skillIndex.skills,
     skillText: (skill) => texts.get(skill.id) ?? '',
@@ -127,35 +90,25 @@ async function main() {
     names,
   })
 
+  // Each item keeps its own address and gets real HTML there. A file at
+  // skills/<id>/index.html sits beside that skill's version files.
   for (const page of pages) {
-    const dir = resolve(dist, 'ai', page.slug)
+    const dir = resolve(
+      dist,
+      page.kind === 'skill' ? 'skills' : 'agents',
+      page.id,
+    )
     await write(
       resolve(dir, 'index.html'),
       renderPage(template, {
-        title: page.title,
-        description: page.description,
-        canonical: `${SITE_URL}/ai/${page.slug}/`,
+        title: page.searchTitle,
+        description: page.searchDescription,
+        canonical: pageUrl(page.kind, page.id),
         jsonLd: itemJsonLd(page),
-        data: page,
-        bodyHtml: renderToStaticMarkup(<SeoItemView data={page} />),
+        bodyHtml: renderToStaticMarkup(<ItemPrerender data={page} />),
       }),
     )
-    await write(resolve(dir, 'data.json'), JSON.stringify(page))
   }
-
-  await write(
-    resolve(dist, 'ai', 'index.html'),
-    renderPage(template, {
-      title: 'Free AI Skills and AI Agents Registry',
-      description:
-        'Browse free AI skills and AI agents you can load into Claude, ChatGPT or Gemini. An open registry of ready-made AI instructions for everyday jobs.',
-      canonical: `${SITE_URL}/ai/`,
-      jsonLd: [],
-      data: list,
-      bodyHtml: renderToStaticMarkup(<AiDirectoryView entries={list} />),
-    }),
-  )
-  await write(resolve(dist, 'ai', 'list.json'), JSON.stringify(list))
 
   await write(
     resolve(dist, 'academy', 'index.html'),
@@ -163,9 +116,9 @@ async function main() {
       title: 'What Is an AI Skill? AI Agent and Skills Registry',
       description:
         'What is an AI agent? What is an AI skill? Learn in plain words what an AI agent registry and an AI skills registry are, then connect one to your AI in minutes.',
-      canonical: `${SITE_URL}/academy/`,
+      canonical: `${SITE_URL}/academy`,
       jsonLd: [academyFaqJsonLd()],
-      bodyHtml: renderToStaticMarkup(<AcademyStatic />),
+      bodyHtml: renderToStaticMarkup(<AcademyPrerender />),
     }),
   )
 

@@ -3,6 +3,7 @@
     {
       "site": "agentlemon",
       "public": "dist",
+      "trailingSlash": false,
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -190,6 +191,7 @@
     {
       "site": "agentforge-b10db",
       "public": "dist",
+      "trailingSlash": false,
       "ignore": [
         "firebase.json",
         "**/.*",

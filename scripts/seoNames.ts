@@ -1,7 +1,8 @@
 // Writes search names for public items that passed review (README section 4,
 // 2026-12-22). Runs at the end of the scheduled safety review, so a new upload
 // is named in the run that verifies it, and older items are named a few at a
-// time (MAX_PER_RUN) until every public skill and agent has a page. It reads
+// time (MAX_PER_RUN) until every public skill and agent has one. The name is
+// used only in the hidden title and description of the item's own page. It reads
 // only what the public site already shows, and writes only the closed
 // documents moderation_state/seo_skill and moderation_state/seo_agent, so no
 // stored item gains a field and no security rule changes.
@@ -14,7 +15,6 @@ import {
   readSeoNames,
   SEO_KINDS,
   seoKey,
-  uniqueSlug,
 } from '../src/lib/seoNames'
 import type { SeoKind, SeoName, SeoNames } from '../src/lib/seoNames'
 import type { AiResult } from './groqClient'
@@ -76,11 +76,6 @@ export async function nameMissing(
     )
     // People's own uploads first, then the samples.
     .sort((a, b) => Number(a.sample) - Number(b.sample))
-  const taken = new Set(
-    SEO_KINDS.flatMap((kind) =>
-      Object.values(names[kind]).map((entry) => entry.slug),
-    ),
-  )
   for (const [index, c] of todo.entries()) {
     if (summary.named + summary.failed >= max) {
       summary.waiting = todo.length - index
@@ -102,10 +97,8 @@ export async function nameMissing(
       deps.log(`Could not name ${key} (attempt ${count})`)
       continue
     }
-    const slug = uniqueSlug(parsed.title, taken)
-    taken.add(slug)
-    await deps.store.write(c.kind, c.id, { ...parsed, slug }, 0)
-    names[c.kind][c.id] = { ...parsed, slug }
+    await deps.store.write(c.kind, c.id, parsed, 0)
+    names[c.kind][c.id] = parsed
     summary.named += 1
     deps.log(`Named ${key}`)
   }

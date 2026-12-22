@@ -1,14 +1,18 @@
 // The pure parts of the search build (README section 4, 2026-12-22): which
-// items get a page, what each page says, the sitemap, and how a page's HTML
-// head is written. No file or network access, so tests run it directly.
+// items get a pre-built page, what a page's HTML says, and the sitemap. No
+// file or network access, so tests run it directly. Every item keeps its own
+// page address (`/skills/<id>`, `/agents/<id>`) and looks exactly as before;
+// the build only gives that address real HTML, a search title and description,
+// and a canonical tag.
 import {
   displayAuthorHandle,
   displayAuthorName,
 } from '../src/lib/authorBranding'
-import { seoKey, seoUrl, SITE_URL } from '../src/lib/seoNames'
+import { skillTitle } from '../src/lib/itemTitle'
+import { pageUrl, seoKey, SITE_URL } from '../src/lib/seoNames'
 import type { SeoKind, SeoNames } from '../src/lib/seoNames'
 import { markdownBlocks, plainLine } from '../src/lib/seoPage'
-import type { SeoListEntry, SeoPageData } from '../src/lib/seoPage'
+import type { SeoPageData } from '../src/lib/seoPage'
 
 interface Author {
   uid: string
@@ -51,35 +55,29 @@ const clip = (text: string, size: number) =>
   text.length > size ? `${text.slice(0, size - 1).trimEnd()}…` : text
 
 /**
- * One page for every public skill and agent that is Verified and has a search
- * name. Private, friends-only, pending and unverified items never reach this
- * function's output, because it only reads the public export and the Verified list.
+ * One page for every public skill and agent that is Verified. Its search name
+ * is used when it has one, and the author's own name and description until
+ * then. Private, friends-only, pending and unverified items never reach this
+ * function's output, because it only reads the public export and the
+ * Verified list.
  */
-export function buildPages(input: BuildInput): {
-  pages: SeoPageData[]
-  list: SeoListEntry[]
-} {
+export function buildPages(input: BuildInput): SeoPageData[] {
   const pages: SeoPageData[] = []
-  const slugs = new Set<string>()
-  const add = (page: SeoPageData) => {
-    // Two items never share an address: the first one keeps it.
-    if (slugs.has(page.slug)) return
-    slugs.add(page.slug)
-    pages.push(page)
-  }
   const base = (
     kind: SeoKind,
     item: PublicAgentItem | PublicSkillItem,
-  ): Omit<SeoPageData, 'blocks' | 'checks' | 'tools' | 'name'> | null => {
-    const entry = input.names[kind][item.id]
-    if (!entry || !input.verified.has(seoKey(kind, item.id))) return null
+    name: string,
+  ): Omit<SeoPageData, 'blocks' | 'checks' | 'tools'> | null => {
+    if (!input.verified.has(seoKey(kind, item.id))) return null
+    const searchName = input.names[kind][item.id]
+    const summary = clip(plainLine(item.description), 600)
     return {
       kind,
       id: item.id,
-      slug: entry.slug,
-      title: entry.title,
-      description: entry.description,
-      summary: clip(plainLine(item.description), 600),
+      searchTitle: searchName?.title ?? name,
+      searchDescription: searchName?.description ?? clip(summary, 155),
+      name,
+      summary,
       authorName: displayAuthorName(item.author),
       authorHandle: displayAuthorHandle(item.author.handle),
       version: item.version,
@@ -88,11 +86,10 @@ export function buildPages(input: BuildInput): {
     }
   }
   for (const agent of input.agents) {
-    const head = base('agent', agent)
+    const head = base('agent', agent, agent.name)
     if (!head) continue
-    add({
+    pages.push({
       ...head,
-      name: agent.name,
       blocks: (agent.prompt_blueprint?.instructions ?? [])
         .slice(0, 8)
         .map((text) => ({ t: 'li' as const, text: clip(plainLine(text), 300) }))
@@ -105,26 +102,16 @@ export function buildPages(input: BuildInput): {
     })
   }
   for (const skill of input.skills) {
-    const head = base('skill', skill)
+    const head = base('skill', skill, skillTitle(skill))
     if (!head) continue
-    add({
+    pages.push({
       ...head,
-      name: skill.title?.trim() || skill.name,
       blocks: markdownBlocks(input.skillText(skill)),
       checks: [],
       tools: [],
     })
   }
-  pages.sort((a, b) => a.title.localeCompare(b.title, 'en'))
-  return {
-    pages,
-    list: pages.map(({ kind, slug, title, description }) => ({
-      kind,
-      slug,
-      title,
-      description,
-    })),
-  }
+  return pages
 }
 
 /** Pages every visitor can open that belong in a sitemap. */
@@ -133,8 +120,7 @@ export const STATIC_SITEMAP_PATHS = [
   '/agents',
   '/skills',
   '/councils',
-  '/academy/',
-  '/ai/',
+  '/academy',
   '/about',
   '/enterprise',
 ] as const
@@ -153,7 +139,7 @@ export function renderSitemap(pages: readonly SeoPageData[]): string {
       lastmod: '',
     })),
     ...pages.map((page) => ({
-      loc: seoUrl(page.slug),
+      loc: pageUrl(page.kind, page.id),
       lastmod: /^\d{4}-\d{2}-\d{2}/.test(page.updated)
         ? page.updated.slice(0, 10)
         : '',
@@ -180,8 +166,6 @@ export interface HeadInput {
   description: string
   canonical: string
   jsonLd: readonly object[]
-  /** Data the page reads when the app starts, written outside #root. */
-  data?: unknown
   bodyHtml: string
 }
 
@@ -191,7 +175,7 @@ const safeJson = (value: unknown) =>
     .replace(/</g, '\\u003c')
     .replace(/\u2028|\u2029/g, '')
 
-/** Turns the built index.html into one search page: tags in the head, text in #root. */
+/** Turns the built index.html into one page: tags in the head, text in #root. */
 export function renderPage(template: string, input: HeadInput): string {
   const title = `${input.title} · AgentLemon`
   const head = [
@@ -206,7 +190,7 @@ export function renderPage(template: string, input: HeadInput): string {
       (ld) => `<script type="application/ld+json">${safeJson(ld)}</script>`,
     ),
   ].join('\n    ')
-  let html = template
+  const html = template
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${xml(title)}</title>`)
     .replace(
       /<meta name="description"[^>]*\/?>/,
@@ -215,48 +199,29 @@ export function renderPage(template: string, input: HeadInput): string {
     .replace('</head>', `    ${head}\n  </head>`)
   const root = '<div id="root"></div>'
   if (!html.includes(root)) throw new Error('index.html has no empty #root')
-  html = html.replace(
-    root,
-    `<div id="root">${input.bodyHtml}</div>${
-      input.data === undefined
-        ? ''
-        : `\n    <script type="application/json" id="seo-data">${safeJson(input.data)}</script>`
-    }`,
-  )
-  return html
+  return html.replace(root, `<div id="root">${input.bodyHtml}</div>`)
 }
 
+/**
+ * Structured data that matches what the card shows: the author's own name and
+ * description, and the search name as an alternate name, because the card
+ * shows it as a line under the author's name (Google asks that markup
+ * describe only what a reader can see).
+ */
 export function itemJsonLd(page: SeoPageData): object[] {
-  const url = seoUrl(page.slug)
   return [
     {
       '@context': 'https://schema.org',
       '@type': 'WebPage',
-      name: page.title,
-      description: page.description,
-      url,
+      name: page.name,
+      ...(page.searchTitle !== page.name
+        ? { alternateName: page.searchTitle }
+        : {}),
+      description: page.summary,
+      url: pageUrl(page.kind, page.id),
       ...(page.updated ? { dateModified: page.updated } : {}),
       author: { '@type': 'Person', name: page.authorName },
       isPartOf: { '@type': 'WebSite', name: 'AgentLemon', url: `${SITE_URL}/` },
-    },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        {
-          '@type': 'ListItem',
-          position: 1,
-          name: 'AgentLemon',
-          item: `${SITE_URL}/`,
-        },
-        {
-          '@type': 'ListItem',
-          position: 2,
-          name: 'Free AI skills and agents',
-          item: `${SITE_URL}/ai/`,
-        },
-        { '@type': 'ListItem', position: 3, name: page.title, item: url },
-      ],
     },
   ]
 }

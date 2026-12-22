@@ -39,12 +39,11 @@ export type RouteName =
   | 'bug-reports'
   | 'suggestions'
   | 'academy'
-  | 'ai'
   | 'not-found'
 
 export interface Route {
   name: RouteName
-  /** `handle` for `profile`, `id` for `skill`, `slug` for `ai`. Empty for every other route. */
+  /** `handle` for `profile`, `id` for `skill`. Empty for every other route. */
   params: Record<string, string>
 }
 
@@ -91,8 +90,6 @@ const STATIC: Record<string, RouteName> = {
   '/skills/new': 'skill-upload',
   '/suggestions': 'suggestions',
   '/academy': 'academy',
-  // The search pages: /ai lists them, /ai/<slug> is one skill or agent.
-  '/ai': 'ai',
   '/enterprise': 'enterprise',
   '/admin/demo-requests': 'demo-requests',
   '/report-bug': 'bug-report',
@@ -152,8 +149,16 @@ export function matchRoute(pathname: string): Route {
     return notFound()
   }
 
-  const seo = /^\/ai\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path)
-  if (seo) return { name: 'ai', params: { slug: seo[1] } }
+  // An agent's own address, `/agents/<id>`, opens the same card as
+  // `/agents?agent=<id>`. Search engines are given this address; the app moves
+  // a visitor on it to the query form (see legacyRedirect).
+  const agent = /^\/agents\/([^/]+)$/.exec(path)
+  if (agent) {
+    const id = decodeSegment(agent[1])
+    if (id !== null && agentIdSchema.safeParse(id).success)
+      return { name: 'agents', params: { id } }
+    return notFound()
+  }
 
   const profile = /^\/u\/([^/]+)$/.exec(path)
   if (profile) {
@@ -180,7 +185,13 @@ export function legacyRedirect(
   search: string,
   hash = '',
 ): string | null {
-  if (matchRoute(pathname).name !== 'home') return null
+  const route = matchRoute(pathname)
+  if (route.name === 'agents' && route.params.id) {
+    const params = new URLSearchParams(search)
+    params.set('agent', route.params.id)
+    return `/agents?${params}${hash}`
+  }
+  if (route.name !== 'home') return null
   const params = new URLSearchParams(search)
   if (!params.has('agent')) return null
   return `/agents${search}${hash}`
@@ -257,10 +268,6 @@ export function routeTitle(route: Route): string {
       return `Suggestions · ${SITE}`
     case 'academy':
       return `What Is an AI Skill? AI Agent and Skills Registry · ${SITE}`
-    case 'ai':
-      return route.params.slug
-        ? `${route.params.slug} · ${SITE}`
-        : `Free AI skills and agents · ${SITE}`
     case 'not-found':
       return `Page not found · ${SITE}`
   }

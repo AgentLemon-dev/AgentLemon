@@ -7,7 +7,7 @@ The one rule that matters most: never take the first plausible agent. Look at se
 ## Where the data is
 
 - [Catalog](https://agentlemon.dev/catalog.json): every public agent, one JSON file, no authentication. Fetch this instead of scraping the site. The site is a JavaScript app and its HTML contains no agent data.
-- [Skills and agents by search name](https://agentlemon.dev/ai/): a plain HTML list of every verified public skill and agent, each with its own page. The sitemap is https://agentlemon.dev/sitemap.xml.
+- [Sitemap](https://agentlemon.dev/sitemap.xml): every public skill and agent page. Each skill page also carries its text in the HTML.
 - [Agent page](https://agentlemon.dev/?agent=postgres-index-tuner): `/?agent=<id>` opens one agent for a human reader. Link users here.
 
 ## Catalog shape

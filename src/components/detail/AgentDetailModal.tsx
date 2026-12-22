@@ -25,6 +25,7 @@ import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { fetchRatings, type RatingData } from '@/services/ratings'
 import { AuthorLink, cn, CopyButton } from '../ui'
 import { ownerScopedId } from '@/lib/itemTitle'
+import { SearchNameLine } from '@/components/seo/SearchNameLine'
 import { agentInstallText } from '@/lib/installText'
 import { InstallDialog } from './InstallDialog'
 import { SchemaViewer } from './SchemaViewer'
@@ -191,6 +192,7 @@ export function AgentDetailModal({
               <h2 id={titleId} className="mt-2 text-lg font-semibold tracking-normal">
                 {agent.name}
               </h2>
+              <SearchNameLine kind="agent" id={agent.id} className="mt-1" />
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
                 <AuthorLink author={agent.author} />
                 <VoteButtons

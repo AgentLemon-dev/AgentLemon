@@ -40,86 +40,75 @@ const names = (): SeoNames => ({
     humanizer: {
       title: 'Free AI Humanizer',
       description: 'Makes AI text sound human.',
-      slug: 'free-ai-humanizer',
-    },
-    pending: {
-      title: 'Free Pending Skill',
-      description: 'Not reviewed yet.',
-      slug: 'free-pending-skill',
     },
   },
   agent: {
-    coach: {
-      title: 'Free AI Study Coach',
-      description: 'Plans your study.',
-      slug: 'free-ai-study-coach',
-    },
-    clash: {
-      title: 'Free AI Humanizer',
-      description: 'Same name.',
-      slug: 'free-ai-humanizer',
-    },
+    coach: { title: 'Free AI Study Coach', description: 'Plans your study.' },
   },
 })
 
-test('only Verified, named public items get a page', () => {
-  const { pages, list } = buildPages({
-    agents: [agent('coach'), agent('clash'), agent('unnamed')],
-    skills: [skill('humanizer'), skill('pending'), skill('unlisted')],
+test('every Verified public item gets a page; the search name is the page title', () => {
+  const pages = buildPages({
+    agents: [agent('coach'), agent('unnamed')],
+    skills: [skill('humanizer'), skill('pending')],
     skillText: () => '# Humanize\n\nRewrite it.',
-    verified: new Set([
-      'skill_humanizer',
-      'agent_coach',
-      'agent_clash',
-      'agent_unnamed',
-      'skill_unlisted',
-    ]),
+    verified: new Set(['skill_humanizer', 'agent_coach', 'agent_unnamed']),
     names: names(),
   })
-  // pending is not Verified, unnamed and unlisted have no name, and the agent
-  // clash and the skill humanizer share an address (the naming job never
-  // allows that), so only the first one built keeps it.
+  // `pending` is not Verified, so it has no page.
   assert.deepEqual(
-    pages.map((p) => p.slug),
-    ['free-ai-humanizer', 'free-ai-study-coach'],
+    pages.map((p) => `${p.kind}_${p.id}`),
+    ['agent_coach', 'agent_unnamed', 'skill_humanizer'],
   )
-  assert.equal(list.length, 2)
-  const page = pages.find((p) => p.kind === 'agent' && p.id === 'clash')!
-  assert.equal(page.name, 'Agent clash', "the author's own name is kept")
-  assert.equal(page.authorName, 'Dana')
+  const named = pages.find((p) => p.id === 'humanizer')!
+  assert.equal(named.searchTitle, 'Free AI Humanizer')
+  assert.equal(
+    named.name,
+    'Humanizer',
+    "the author's own name is what the card shows",
+  )
+  const unnamed = pages.find((p) => p.id === 'unnamed')!
+  assert.equal(
+    unnamed.searchTitle,
+    'Agent unnamed',
+    'falls back to the author name until named',
+  )
+  assert.equal(named.authorName, 'Dana')
 })
 
 test('a private item cannot appear: with no Verified entry nothing is built', () => {
-  const { pages } = buildPages({
-    agents: [],
-    skills: [skill('humanizer')],
-    skillText: () => '',
-    verified: new Set(),
-    names: names(),
-  })
-  assert.deepEqual(pages, [])
+  assert.deepEqual(
+    buildPages({
+      agents: [],
+      skills: [skill('humanizer')],
+      skillText: () => '',
+      verified: new Set(),
+      names: names(),
+    }),
+    [],
+  )
 })
 
-test('the sitemap lists the fixed pages and every item page, with a date', () => {
-  const { pages } = buildPages({
-    agents: [],
+test('the sitemap lists the fixed pages and every item at its own address, with a date', () => {
+  const pages = buildPages({
+    agents: [agent('coach')],
     skills: [skill('humanizer')],
     skillText: () => '',
-    verified: new Set(['skill_humanizer']),
+    verified: new Set(['skill_humanizer', 'agent_coach']),
     names: names(),
   })
   const xml = renderSitemap(pages)
   assert.match(xml, /<loc>https:\/\/agentlemon\.dev\/<\/loc>/)
-  assert.match(xml, /<loc>https:\/\/agentlemon\.dev\/academy\/<\/loc>/)
+  assert.match(xml, /<loc>https:\/\/agentlemon\.dev\/academy<\/loc>/)
   assert.match(
     xml,
-    /<loc>https:\/\/agentlemon\.dev\/ai\/free-ai-humanizer\/<\/loc><lastmod>2026-12-20<\/lastmod>/,
+    /<loc>https:\/\/agentlemon\.dev\/skills\/humanizer<\/loc><lastmod>2026-12-20<\/lastmod>/,
   )
-  assert.doesNotMatch(xml, /web\.app/)
-  assert.doesNotMatch(xml, /free-pending-skill/)
+  assert.match(xml, /<loc>https:\/\/agentlemon\.dev\/agents\/coach<\/loc>/)
+  assert.doesNotMatch(xml, /web\.app|\/ai\//)
 })
 
-test('renderPage writes the tags and the text into the HTML and escapes the data', () => {
+test('renderPage writes the tags and the text into the HTML and escapes them', () => {
   const template = readFileSync(
     new URL('../index.html', import.meta.url),
     'utf8',
@@ -127,9 +116,8 @@ test('renderPage writes the tags and the text into the HTML and escapes the data
   const html = renderPage(template, {
     title: 'Free "AI" <Humanizer>',
     description: 'Tom & Jerry </script><script>alert(1)</script>',
-    canonical: 'https://agentlemon.dev/ai/x/',
+    canonical: 'https://agentlemon.dev/skills/x',
     jsonLd: [{ name: '</script><b>' }],
-    data: { text: '</script><script>alert(1)</script>' },
     bodyHtml: '<main><h1>Hello</h1></main>',
   })
   assert.match(
@@ -138,28 +126,25 @@ test('renderPage writes the tags and the text into the HTML and escapes the data
   )
   assert.match(
     html,
-    /<link rel="canonical" href="https:\/\/agentlemon\.dev\/ai\/x\/" \/>/,
+    /<link rel="canonical" href="https:\/\/agentlemon\.dev\/skills\/x" \/>/,
   )
   assert.match(html, /<div id="root"><main><h1>Hello<\/h1><\/main><\/div>/)
-  assert.equal(
-    html.match(/<script type="application\/json" id="seo-data">/g)?.length,
-    1,
-  )
   assert.doesNotMatch(html, /<script>alert\(1\)/)
   assert.doesNotMatch(html, /<\/script><b>/)
 })
 
-test('item JSON-LD names the page and its place in the site', () => {
-  const { pages } = buildPages({
+test('structured data carries the author name and, as an alternate name, the search name the card shows', () => {
+  const [page] = buildPages({
     agents: [],
     skills: [skill('humanizer')],
     skillText: () => '',
     verified: new Set(['skill_humanizer']),
     names: names(),
   })
-  const [page, crumbs] = itemJsonLd(pages[0]) as Record<string, unknown>[]
-  assert.equal(page.url, 'https://agentlemon.dev/ai/free-ai-humanizer/')
-  assert.equal(crumbs['@type'], 'BreadcrumbList')
+  const [ld] = itemJsonLd(page) as Record<string, unknown>[]
+  assert.equal(ld.url, 'https://agentlemon.dev/skills/humanizer')
+  assert.equal(ld.name, 'Humanizer')
+  assert.equal(ld.alternateName, 'Free AI Humanizer')
 })
 
 // ---- the naming job -------------------------------------------------------
@@ -199,7 +184,7 @@ const good = (title: string) => ({
   }),
 })
 
-test('naming: people first, small batches, unique addresses', async () => {
+test('naming: people first, in small batches', async () => {
   const { store, names } = memoryStore()
   const asked: string[] = []
   const summary = await nameMissing(
@@ -220,8 +205,8 @@ test('naming: people first, small batches, unique addresses', async () => {
   )
   assert.deepEqual(summary, { named: 2, failed: 0, waiting: 1 })
   assert.ok(asked[0].includes('mine') && !asked[0].includes('sample-a'))
-  assert.equal(names.skill.mine.slug, 'free-ai-writer')
-  assert.equal(names.agent.mine2.slug, 'free-ai-writer-2')
+  assert.equal(names.skill.mine.title, 'Free AI Writer')
+  assert.equal(names.agent.mine2.title, 'Free AI Writer')
   assert.equal(names.skill['sample-a'], undefined)
 })
 
