@@ -9,7 +9,7 @@ import { SITE_LINKS } from './nav/siteLinks'
 import { cn } from './ui'
 
 const navButton =
-  'inline-flex h-10 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg lg:px-3.5'
+  'inline-flex h-10 items-center whitespace-nowrap rounded-full px-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg lg:px-3.5'
 
 /**
  * The top bar. Left to right: the logo and the "AgentLemon" wordmark, the
@@ -44,7 +44,7 @@ export function TopNav() {
           data-r="control"
           className="hidden shrink-0 items-center md:flex lg:gap-1"
         >
-          {SITE_LINKS.map(({ to, label, labelPrefix, routes }) => {
+          {SITE_LINKS.map(({ to, label, routes }) => {
             const current = routes.includes(route.name)
             return (
               <Link
@@ -52,7 +52,6 @@ export function TopNav() {
                 to={to}
                 data-r="control"
                 aria-current={current ? 'page' : undefined}
-                aria-label={labelPrefix ? `${labelPrefix}${label}` : undefined}
                 className={cn(
                   navButton,
                   current
@@ -60,11 +59,6 @@ export function TopNav() {
                     : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
                 )}
               >
-                {labelPrefix && (
-                  <span aria-hidden="true" className="hidden xl:inline">
-                    {labelPrefix}
-                  </span>
-                )}
                 {label}
               </Link>
             )
