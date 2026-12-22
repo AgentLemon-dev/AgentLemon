@@ -24,14 +24,28 @@ export function AgentCard({ agent, onOpen }: AgentCardProps) {
       </div>
 
       <h3 className="mt-4 text-lg font-semibold tracking-normal">
-        {/* The stretched button makes the whole card one click target. */}
-        <button
-          type="button"
-          onClick={() => onOpen(agent)}
+        {/* A real link, so search engines and new tabs can follow it. A plain
+            click opens the card over the list, as before; the stretched link
+            makes the whole card one click target. */}
+        <a
+          href={`/agents/${encodeURIComponent(agent.id)}`}
+          onClick={(event) => {
+            if (
+              event.defaultPrevented ||
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return
+            event.preventDefault()
+            onOpen(agent)
+          }}
           className="text-left after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent-fg"
         >
           {agent.name}
-        </button>
+        </a>
         <span className="ml-2 font-mono text-xs font-normal text-fg-muted">v{agent.version}</span>
       </h3>
       <p className="mt-0.5 break-all font-mono text-xs text-fg-muted">

@@ -5,6 +5,8 @@ import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { SkillBadge } from '@/components/skills/parts'
 import { SkillDetail } from '@/components/skills/SkillDetail'
 import { textLink } from '@/components/studio/parts'
+import { SearchNameLine } from '@/components/seo/SearchNameLine'
+import { applyItemSeo } from '@/lib/seoTags'
 import { skillRepository, type SkillIndexResult } from '@/lib/skillRepository'
 import { closeDetail, Link, useRoute } from '@/router/Router'
 
@@ -21,6 +23,14 @@ export default function SkillPage() {
       active = false
     }
   }, [])
+
+  // Keep the title and description search engines were given for this skill.
+  const found = index?.skills.find((s) => s.id === id)
+  const ownTitle = found ? skillTitle(found) : null
+  useEffect(
+    () => (ownTitle ? applyItemSeo('skill', id, ownTitle) : undefined),
+    [id, ownTitle],
+  )
 
   if (!index) return <PageHold />
   const skill = index.skills.find((s) => s.id === id)
@@ -48,6 +58,7 @@ export default function SkillPage() {
       title={skillTitle(skill)}
       onClose={() => closeDetail(go, '/skills')}
     >
+      <SearchNameLine kind="skill" id={skill.id} className="-mt-1 mb-2" />
       <div className="-mt-1 mb-5 flex flex-wrap items-center gap-x-4 gap-y-1">
         <SkillBadge />
         <code className="break-all font-mono text-xs text-fg-muted">

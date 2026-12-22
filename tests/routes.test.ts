@@ -128,7 +128,7 @@ test('every route has a title and the gated set is exact', () => {
   )
   assert.equal(
     routeTitle(matchRoute('/academy')),
-    'AI made simple · AgentLemon',
+    'What Is an AI Skill? AI Agent and Skills Registry · AgentLemon',
   )
   assert.deepEqual([...SIGNED_IN_ROUTES].sort(), [
     'bug-reports',

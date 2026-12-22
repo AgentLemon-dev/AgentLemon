@@ -93,7 +93,7 @@ test('the shipped guide is an exact copy of docs/AI_GUIDE.md and covers every re
 test('llms.txt points at the live catalog and carries the same rules', async () => {
   const llms = await readFile('public/llms.txt', 'utf8')
   assert.match(llms, /^# AgentLemon\r?\n/)
-  assert.ok(llms.includes('https://agentlemon.web.app/catalog.json'))
+  assert.ok(llms.includes('https://agentlemon.dev/catalog.json'))
   for (const field of [
     'tools_required',
     'input_schema',

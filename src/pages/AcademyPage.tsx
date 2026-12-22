@@ -10,6 +10,7 @@ import {
 } from '@/lib/academy'
 import { readAcademyDone, writeAcademyDone } from '@/lib/academyProgress'
 import { useAuth } from '@/auth/AuthProvider'
+import { AcademyFaq } from '@/components/academy/AcademyFaq'
 import { CodeBlock, primaryButtonClass, ArrowIcon } from '@/components/ui'
 import { PreferencesStep } from '@/components/welcome/PreferencesStep'
 import { Link } from '@/router/Router'
@@ -266,6 +267,7 @@ export default function AcademyPage() {
           </div>
         )}
       </section>
+      <AcademyFaq />
     </main>
   )
 }

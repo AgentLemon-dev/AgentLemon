@@ -149,6 +149,17 @@ export function matchRoute(pathname: string): Route {
     return notFound()
   }
 
+  // An agent's own address, `/agents/<id>`, opens the same card as
+  // `/agents?agent=<id>`. Search engines are given this address; the app moves
+  // a visitor on it to the query form (see legacyRedirect).
+  const agent = /^\/agents\/([^/]+)$/.exec(path)
+  if (agent) {
+    const id = decodeSegment(agent[1])
+    if (id !== null && agentIdSchema.safeParse(id).success)
+      return { name: 'agents', params: { id } }
+    return notFound()
+  }
+
   const profile = /^\/u\/([^/]+)$/.exec(path)
   if (profile) {
     let handle: string
@@ -174,7 +185,13 @@ export function legacyRedirect(
   search: string,
   hash = '',
 ): string | null {
-  if (matchRoute(pathname).name !== 'home') return null
+  const route = matchRoute(pathname)
+  if (route.name === 'agents' && route.params.id) {
+    const params = new URLSearchParams(search)
+    params.set('agent', route.params.id)
+    return `/agents?${params}${hash}`
+  }
+  if (route.name !== 'home') return null
   const params = new URLSearchParams(search)
   if (!params.has('agent')) return null
   return `/agents${search}${hash}`
@@ -250,7 +267,7 @@ export function routeTitle(route: Route): string {
     case 'suggestions':
       return `Suggestions · ${SITE}`
     case 'academy':
-      return `AI made simple · ${SITE}`
+      return `What Is an AI Skill? AI Agent and Skills Registry · ${SITE}`
     case 'not-found':
       return `Page not found · ${SITE}`
   }
