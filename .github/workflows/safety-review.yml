@@ -55,9 +55,18 @@ jobs:
           else
             echo "::warning::FIREBASE_SERVICE_ACCOUNT or GROQ_API_KEY is not set. Skipping."
           fi
+      # The billing limiter sets config/spending.paused at the pause level.
+      # While it is true, the two steps below that call the AI wait.
+      - name: Check the spending pause
+        id: pause
+        if: steps.creds.outputs.present == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+        run: npx tsx scripts/spendingPause.ts
       - name: Review waiting items
         id: review
-        if: steps.creds.outputs.present == 'true'
+        if: steps.creds.outputs.present == 'true' && steps.pause.outputs.paused != 'true'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
@@ -65,7 +74,7 @@ jobs:
         run: npx tsx scripts/safetyReview.ts
       # A public stack shows only its name, so the name gets the same check.
       - name: Screen public stack names
-        if: steps.creds.outputs.present == 'true'
+        if: steps.creds.outputs.present == 'true' && steps.pause.outputs.paused != 'true'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
