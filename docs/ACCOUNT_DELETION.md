@@ -8,113 +8,133 @@ decided yet. Decision row: README section 4, 2026-12-27 (proposed).
 
 1. The person types `DELETE` and confirms. They must have signed in within the
    last 10 minutes, so a borrowed, still-open session cannot erase an account.
-   The security rules check the same thing (`auth_time`).
+   The security rules check the same thing (`auth_time`). Admin accounts cannot
+   ask (the rules refuse, the button is hidden, and the job refuses too).
 2. The browser writes one document, `account_deletions/<account id>`, holding
    only `requested_at`, then signs the person out and clears this browser's
    memory of them. It deletes nothing itself.
-3. `.github/workflows/account-deletion.yml` runs every 15 minutes with the
-   service account. `scripts/processAccountDeletions.ts` takes up to 10
-   requests per run and calls `eraseAccount` (`scripts/accountErasure.ts`).
-4. When every step worked, the sign-in account is deleted last and the request
-   document is removed. If any step failed, the request stays and the next run
-   repeats it. Every step is safe to repeat.
+3. `.github/workflows/account-deletion.yml` runs on GitHub's timer (set to every
+   15 minutes; **in this repository GitHub in practice runs it only every few
+   hours**, so the page promises "within a day"). Each run handles up to 10
+   requests, oldest first. A request that fails is retried an hour later and
+   never blocks the others.
+4. **Pass 1.** Before anything is erased the job runs every query it needs
+   read-only, then disables the sign-in and revokes its tokens. If either
+   fails it stops with nothing erased. Then it erases the data and marks the
+   request `erased_at`. The request stays.
+5. **Pass 2**, at least 65 minutes later: a sign-in token stays valid up to an
+   hour after the account is disabled and could still write, so the job erases
+   again, deletes the sign-in, and removes the request.
+
+Every step is safe to repeat. The repository is public, so job logs carry step
+names and error codes only.
 
 Why a job and not the browser: the security rules rightly stop a browser from
 deleting other people's copies of a person's votes, follows and comments, from
 reading or deleting old version snapshots, and from deleting connector grants.
-Loosening those rules to let the browser do it would weaken them for everyone.
-The job reads and writes with Admin access, so the rules stay as they are.
+Loosening them would weaken them for everyone. The job uses Admin access.
 
 ## What is erased
 
-- The sign-in account (email, name, photo link), the profile, the username,
-  profile details, privacy setting, bookmarks, public stacks, private settings,
-  stacks, bell and categories.
-- Every agent, skill and council they own, with its pending edit, its old
-  version snapshots, its votes, comments, reports and roster checks, its
-  safety-review notes, review requests, report holds and search name. A live
-  public item is marked so the next catalog export drops it.
-- Their votes and old stars on other people's items (the item's counters go
-  down by one), their reports on items, and their comments on other people's
-  items (the whole comment, not only its text).
+- The sign-in account (email, name, photo link), the profile, the username (only
+  if it is still theirs, deleted in the same write as the profile), profile
+  details, privacy setting, bookmarks, public stacks, private settings (stacks,
+  bell, categories, saved Terms agreement), connected AI apps.
+- Every agent, skill and council they own, with its pending edit, old version
+  snapshots, votes, comments, reports, roster checks, safety-review notes,
+  review requests, report holds, Verified/Unverified list entry and search
+  name. The item and its export marker are written in one batch, so the next
+  catalog export drops a live public item. Review notes for items they deleted
+  earlier, and for their stack names, go too.
+- Their votes and old stars on other items (counters go down by one, in a
+  transaction), their reports on items, their comments on other people's items
+  (the whole comment).
 - Their room messages, room reports, mutes, bans and rate records.
 - Follows in both directions, blocks other people made of them, old friend
-  links, their connected AI apps, bug reports they filed, and their company
-  workspace membership and join requests.
+  links, bug reports they filed.
+- Content reports from the report form: a report they filed stays, because it
+  may be a legal notice, but their account id and contact email are removed from
+  it, and their rate record is deleted. A report about their content stays as
+  written.
+- Company workspaces: their membership and join requests, their own demo
+  workspace with its files and invites, invites sent to their email, and a test
+  account entry for their email.
 
-- The saved Terms agreement (`users/<uid>/private/terms_agreement`) goes with the
-  rest of the person's private documents.
-- Content reports (from the report form): a report they filed stays, because it
-  may be a legal notice, but their account id and contact email are removed
-  from it. Their report rate record is deleted. A report about their content
-  is kept as it is; it holds only what the reporter wrote.
+Other people's votes, comments and items are never touched.
 
-Other people's own votes, comments and items are never touched.
-
-Not done by the job, on purpose: items that other people made from a copy of
-theirs, councils of other people that name one of their items (the member shows
-as missing, as after any deletion today), and files added to a company
-workspace (open question 1).
+**Kept on purpose.** Files someone added to a company library
+(`enterprise_orgs/*/items`) stay with the company. Their `creator` field can hold
+the person's email. The page tells the person so. See open question 1. Also kept:
+items other people made from a copy of theirs, and councils of other people that
+name one of their items (the member shows as missing, as after any deletion).
+Search names of the sample items are never touched (they are not in the database).
 
 ## One item or comment at a time
 
 - A deleted comment now loses its text as well as being hidden (rules: the
   update must set `deleted: true` and `body: ''`).
-- Old versions of a deleted item cannot be removed by the browser. The daily
-  sweep (03:17 UTC, same workflow, **off until the owner sets the repository
-  variable `ACCOUNT_SWEEP` to `on`**, because its first run also erases the
-  leftovers of items deleted before launch, which is the one-time cleanup) deletes version snapshots whose item is
-  gone or now belongs to someone else, orphaned comments, votes and reports
-  under a deleted item, review notes of deleted items, and the text of comments
-  that were only hidden.
+- Old versions of a deleted item cannot be removed by the browser. The **sweep**
+  (`scripts/purgeDeleted.ts`, run through the same workflow by hand with
+  `sweep` ticked) deletes version snapshots whose item is gone or now belongs
+  to someone else, orphaned comments, votes and reports under a deleted item,
+  review notes of deleted items, and the text of comments that were only hidden.
+  Each deletion re-checks inside a transaction, so an item published during the
+  sweep keeps its snapshot.
+- **The sweep never runs on a timer.** Its first run would also erase leftovers
+  of items deleted before launch, which is the one-time cleanup and needs
+  Aidan's OK. A manual run is a dry run unless `dry_run` is unticked. Until it
+  is run, the old versions of an item someone deletes themselves stay.
 
 ## The one-time cleanup
 
-`npx tsx scripts/purgeDeleted.ts` counts, and changes nothing, unless it is
-given `--apply`. Against the live database it also needs `--really`. It was
-written and tested on the emulator only and has **not** been run on real data.
-Run the dry run first and read the counts. The daily sweep does the same work,
-so the one-time run is only needed if the leftovers should go before the first
-daily sweep after launch.
+`npx tsx scripts/purgeDeleted.ts` counts, and changes nothing, unless given
+`--apply`. Against the live database it also needs `--really`. Written and
+tested on the emulator only; **not run on real data.**
 
 ## Indexes
 
 The job asks for comments by `author_uid` and `deleted`, room messages by
 `author_uid`, and follows by `follower_uid` across all collections. These need
 single-field indexes (added to `firestore.indexes.json`). The emulator does not
-enforce indexes, so the first real run is the first proof. Failing for a
-missing index is loud (the request stays) and harmless.
+enforce indexes, so the first real run is the first proof. The job checks every
+query read-only before it erases anything, so a missing index stops the request
+with nothing erased and the request retries. It stays stuck until the index
+exists. Deploy the indexes first and wait for them to build.
 
 ## Cost and scale
 
-Erasing one account reads every item once (votes, stars and reports are found
-by account id inside each item), every profile once (blocks and old friend
-links), and every chat report once. That is a few hundred reads at today's size
-and grows with the number of items and people. If it ever gets heavy, give
-votes and reports a searchable `uid` field in a later change.
+Erasing one account reads every item once (votes, stars and reports are found by
+account id inside each item), every profile once, every company workspace
+once, and every chat report once. A few hundred reads today, growing with the
+number of items and people.
 
 ## Open questions for Aidan
 
-1. **Company workspaces.** Files someone added to an Enterprise workspace stay
-   with the company today. Options: keep them (the company owns its library),
-   or delete the ones that person added, or keep them but remove the person's
-   name from them. Keeping is the default here.
+1. **Company files.** Files someone added to an Enterprise workspace stay with
+   the company (kept by default). Options: keep them, delete the ones that
+   person added, or keep them and blank the `creator` email.
 2. **Backups.** A weekly backup lives up to 30 days and still holds a deleted
-   account. Restoring one would bring that account back. Options: (a) say in the
-   policy that backups expire within 30 days and accept the risk of a restore
-   inside that window; (b) keep a list of erased account ids (ids only, no
-   personal detail) and make the restore script erase them again right after
-   a restore; (c) both, which is what a regulator expects most. (b) changes the
-   backups repository (`restore.mjs`) and needs a place to keep the list.
-3. **A banned person deleting their account** removes their ban record. They
-   get a new account id if they sign up again, so a ban never followed the
-   person. Say so if a ban should survive, and the list in question 2 can hold it.
-4. **Timing.** The page says "within about 15 minutes". GitHub can run
-   scheduled jobs late. The Cloudflare timer that already starts the safety
-   review could start this job each minute too, if it should be faster.
+   account. Restoring one would bring it back. Options: (a) say in the policy
+   that backups expire within 30 days and accept the risk of a restore in that
+   window; (b) keep a list of erased account ids (ids only) and make the restore
+   script erase them again right after a restore; (c) both. (b) changes the
+   backups repository (`restore.mjs`).
+3. **Bans.** Deleting an account erases its ban, and the same email gets a new
+   account id on sign-up, so the ban does not follow the person. A tested option
+   (not built): when a ban is active, copy it to `chat_bans/<sha256 of the
+lower-case email>` and add one line to the post rule that checks it. Needs
+   Aidan's call.
+4. **Speed.** GitHub's timer is slow here. For "within about an hour", have the
+   connector's Cloudflare timer start this workflow with `dry_run=false` sent
+   explicitly, and let the catalog rebuild step run for that trigger.
+5. **Narrower key.** The job uses the whole-project deploy key (as the other
+   jobs do). A key limited to this job is a follow-up.
+6. **Content reports** (PR 228): a filed report is kept and made anonymous.
+   Say if reports should be erased instead.
 
 ## Protected files this change touches
 
 `firestore.rules`, `firestore.indexes.json`, `.github/workflows/account-deletion.yml`,
 README section 4. These need Aidan's or Tommy's agreement, recorded in
-section 4, before merge.
+section 4, before merge. Likely conflicts with draft PR 228: `firestore.rules`,
+README, Settings, Account.

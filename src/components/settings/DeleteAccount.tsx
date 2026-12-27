@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import {
   CONFIRM_WORD,
@@ -15,14 +15,29 @@ type Phase = 'idle' | 'confirming' | 'working'
 /**
  * The Delete account block of Settings, Account. Nothing is removed in the
  * browser: it files one request and signs out, and a scheduled job erases the
- * account within about 15 minutes.
+ * account within a day.
  */
 export function DeleteAccount() {
   const { user, signOut } = useAuth()
   const [phase, setPhase] = useState<Phase>('idle')
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
-  if (!user) return null
+  // Admin accounts cannot be erased from here (the job and the rules refuse
+  // them too). Hidden until we know, so it never flashes up for an admin.
+  const [admin, setAdmin] = useState<boolean | null>(null)
+  const uid = user?.uid ?? null
+  useEffect(() => {
+    if (!uid) return
+    let active = true
+    import('@/services/agents')
+      .then((m) => m.isCurrentUserAdmin())
+      .then((value) => active && setAdmin(value))
+      .catch(() => active && setAdmin(false))
+    return () => {
+      active = false
+    }
+  }, [uid])
+  if (!user || admin !== false) return null
 
   const fresh = signedInRecently(user.signedInAt)
 
@@ -66,8 +81,9 @@ export function DeleteAccount() {
         follows and connected AI apps. There is no way to get it back.
       </p>
       <p className="mt-2 text-fg-muted">
-        It finishes within about 15 minutes. Copies in our weekly backups are
-        removed within 30 days.
+        It finishes within a day. Copies in our weekly backups are removed
+        within 30 days. Files you added to a company workspace stay with the
+        company.
       </p>
 
       {phase === 'idle' && (

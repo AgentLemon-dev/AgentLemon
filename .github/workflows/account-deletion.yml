@@ -3,12 +3,12 @@ name: Account deletion
 # Finishes the account deletions people ask for in Settings, Account
 # (docs/ACCOUNT_DELETION.md). Each request is the document
 # `account_deletions/<account id>`. The job erases that person's data and
-# sign-in, then removes the request. Once a day, only when the owner turns it on, it also sweeps up what single
-# deletions leave behind (old versions of deleted items, hidden comment text).
+# sign-in and, an hour later, finishes and removes the request. The sweep of
+# what single deletions leave behind (old versions of deleted items, hidden
+# comment text) runs only when a person starts it by hand.
 on:
   schedule:
     - cron: '*/15 * * * *'
-    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -62,15 +62,18 @@ jobs:
           # A timer run really erases. Only a person starting it by hand can
           # choose a dry run, and a manual run defaults to one.
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
-          # The daily sweep also erases leftovers of items deleted before this
-          # shipped, so it stays off until the owner sets the repository
-          # variable ACCOUNT_SWEEP to on. A manual run can still choose it.
-          SWEEP: ${{ (github.event_name == 'schedule' && github.event.schedule == '17 3 * * *' && vars.ACCOUNT_SWEEP == 'on') || (github.event_name == 'workflow_dispatch' && inputs.sweep) }}
+          # The sweep also erases leftovers of items deleted before this
+          # shipped, so it never runs on a timer. Only a person starting a
+          # manual run can choose it, and that run is a dry run by default.
+          SWEEP: ${{ github.event_name == 'workflow_dispatch' && inputs.sweep }}
         run: npx tsx scripts/processAccountDeletions.ts
       # Starts the export now so an erased public item leaves the catalog
       # without waiting for the next hourly run.
       - name: Rebuild the catalog
-        if: steps.erase.outputs.finished != '' && steps.erase.outputs.finished != '0' && github.event_name == 'schedule'
+        if: ${{ !cancelled() && steps.erase.outputs.finished != '' && steps.erase.outputs.finished != '0' && github.event_name == 'schedule' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run ci.yml --ref main -f scheduled=true
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

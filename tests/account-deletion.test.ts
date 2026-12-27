@@ -29,9 +29,23 @@ test('the Delete account page writes only the request document', async () => {
   assert.doesNotMatch(service, /deleteDoc|recursiveDelete|deleteUser/)
 })
 
-test('the scheduled job runs every 15 minutes and sweeps once a day', async () => {
+test('the job runs on a timer, never sweeps on one, and keeps no key afterwards', async () => {
   const flow = await readFile('.github/workflows/account-deletion.yml', 'utf8')
   assert.match(flow, /\*\/15 \* \* \* \*/)
   assert.match(flow, /scripts\/processAccountDeletions\.ts/)
-  assert.match(flow, /SWEEP/)
+  // The first sweep is the one-time cleanup, which needs the owner's OK.
+  assert.doesNotMatch(flow, /cron: '[^']*3 \* \* \*'/)
+  assert.match(flow, /SWEEP: \$\{\{ github\.event_name == 'workflow_dispatch'/)
+  assert.match(flow, /rm -f "\$RUNNER_TEMP\/sa\.json"/)
+  assert.match(flow, /if: always\(\)/)
+})
+
+test('the erasing code never logs an error message', async () => {
+  for (const file of [
+    'scripts/accountErasure.ts',
+    'scripts/processAccountDeletions.ts',
+  ]) {
+    const source = await readFile(file, 'utf8')
+    assert.doesNotMatch(source, /\.message/, file)
+  }
 })

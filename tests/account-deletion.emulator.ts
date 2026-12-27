@@ -8,7 +8,11 @@ import {
 } from '@firebase/rules-unit-testing'
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { getFirestore, type Firestore } from 'firebase-admin/firestore'
+import {
+  getFirestore,
+  Timestamp,
+  type Firestore,
+} from 'firebase-admin/firestore'
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { eraseAccount } from '../scripts/accountErasure'
 import { processDeletions } from '../scripts/processAccountDeletions'
@@ -133,7 +137,35 @@ async function seed(db: Firestore, app: App) {
     status: 'new',
   })
   await put(`content_report_rate_limits/${ME}`, { count: 1 })
-  await put(`account_deletions/${ME}`, {})
+  await put('safety_reviews/skill_deleted-before', {
+    owner_uid: ME,
+    kind: 'skill',
+    item_id: 'deleted-before',
+  })
+  await put(`safety_reviews/stack_${ME}_s1`, { owner_uid: ME })
+  await put('review_requests/skill_deleted-before', { owner_uid: ME })
+  await put('moderation_holds/skill_deleted-before', { owner_uid: ME })
+  await put('moderation_state/verification', {
+    verified: [
+      'skill_my-skill',
+      'skill_deleted-before',
+      `stack_${ME}_s1`,
+      'skill_their-skill',
+    ],
+    unverified: [],
+  })
+  await put('test_accounts/me@example.com', { mode: 'once' })
+  await put(`enterprise_demos/${ME}`, { owner: ME })
+  await put(`enterprise_demos/${ME}/items/i`, { name: 'x' })
+  await put(`enterprise_demos/${OTHER}`, { owner: OTHER })
+  await put('enterprise_demos/other-uid/invites/me@example.com', {
+    email: 'me@example.com',
+  })
+  await put('councils/other-council', live(OTHER))
+  await put(`councils/other-council/member_checks/${ME}/groups/0`, { n: 1 })
+  await put(`account_deletions/${ME}`, {
+    requested_at: Timestamp.fromMillis(1000),
+  })
   await getAuth(app).createUser({ uid: ME, email: 'me@example.com' })
   await getAuth(app).createUser({ uid: OTHER, email: 'other@example.com' })
 }
@@ -153,9 +185,28 @@ test('an account request erases the person and leaves everyone else alone', asyn
     assert.ok(await exists(db, 'skills/my-skill'))
     assert.ok(await exists(db, 'users/me-uid'))
 
-    const result = await processDeletions(db, auth)
+    const t0 = Date.now()
+    const pass1 = await processDeletions(db, auth, { now: () => t0 })
+    assert.equal(pass1.erased, 1)
+    assert.equal(pass1.finished, 0)
+    assert.equal(pass1.failed, 0)
+    // First pass: the sign-in is disabled, not yet deleted, and the request stays.
+    assert.equal((await auth.getUser(ME)).disabled, true)
+    assert.ok((await db.doc(`account_deletions/${ME}`).get()).get('erased_at'))
+    // A token that still works for an hour writes something new in that hour.
+    await db.doc('skills/revived').set(live(ME))
+    // Too early for the second pass: nothing happens.
+    const early = await processDeletions(db, auth, {
+      now: () => t0 + 10 * 60_000,
+    })
+    assert.equal(early.finished + early.erased, 0)
+    assert.ok(await exists(db, 'skills/revived'))
+    const result = await processDeletions(db, auth, {
+      now: () => t0 + 66 * 60_000,
+    })
     assert.equal(result.finished, 1)
     assert.equal(result.failed, 0)
+    assert.equal(await exists(db, 'skills/revived'), false)
 
     // Gone: the sign-in, the profile, the username, items with every old version.
     await assert.rejects(auth.getUser(ME))
@@ -213,6 +264,11 @@ test('an account request erases the person and leaves everyone else alone', asyn
       OTHER,
     )
 
+    const verification = (
+      await db.doc('moderation_state/verification').get()
+    ).get('verified')
+    assert.deepEqual(verification, ['skill_their-skill'])
+
     // My vote no longer counts.
     assert.deepEqual((await db.doc('skills/their-skill').get()).get('stats'), {
       thumbs_up: 1,
@@ -235,6 +291,62 @@ test('an account request erases the person and leaves everyone else alone', asyn
     // Running it again changes nothing and does not fail.
     const again = await eraseAccount(db, auth, ME)
     assert.deepEqual(again.problems, [])
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('nothing is erased when the checks fail, admins are refused, and a taken username is left alone', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-guards' }, 'guards')
+  const db = getFirestore(app)
+  const auth = getAuth(app)
+  try {
+    const put = (path: string, data: object = {}) => db.doc(path).set(data)
+    await getAuth(app).createUser({ uid: 'p1', email: 'p1@example.com' })
+    await put('users/p1', { handle: 'p1-handle' })
+    await put('handles/p1-handle', { uid: 'someone-else' })
+    await put('skills/p1-skill', live('p1'))
+    // The job may not be allowed to disable sign-ins: then it stops before any delete.
+    const broken = {
+      ...auth,
+      getUser: auth.getUser.bind(auth),
+      updateUser: async () => {
+        throw Object.assign(new Error('secret detail'), {
+          code: 'auth/insufficient-permission',
+        })
+      },
+      revokeRefreshTokens: async () => {},
+    } as unknown as typeof auth
+    const stopped = await eraseAccount(db, broken, 'p1')
+    assert.deepEqual(stopped.problems, [
+      'sign-in check: auth/insufficient-permission',
+    ])
+    assert.ok(await exists(db, 'skills/p1-skill'))
+    assert.ok(await exists(db, 'users/p1'))
+
+    // With the permission, a username that is no longer theirs stays.
+    const ok = await eraseAccount(db, auth, 'p1')
+    assert.deepEqual(ok.problems, [])
+    assert.equal(await exists(db, 'users/p1'), false)
+    assert.ok(await exists(db, 'handles/p1-handle'))
+
+    // An admin is refused, whoever asks.
+    await put('admins/boss', {})
+    await getAuth(app).createUser({ uid: 'boss', email: 'boss@example.com' })
+    await put('users/boss', { handle: 'boss' })
+    await put('account_deletions/boss', { requested_at: Timestamp.now() })
+    await put('account_deletions/p-stuck', {
+      requested_at: Timestamp.fromMillis(1),
+      failed_at: Timestamp.now(),
+    })
+    const result = await processDeletions(db, auth)
+    assert.equal(result.failed, 0)
+    assert.ok(await exists(db, 'users/boss'))
+    assert.equal(
+      (await db.doc('account_deletions/boss').get()).get('refused'),
+      true,
+    )
+    assert.equal((await auth.getUser('boss')).disabled, false)
   } finally {
     await deleteApp(app)
   }
@@ -337,6 +449,15 @@ test('rules: one recent request per person; a deleted comment loses its words', 
     await assertFails(
       setDoc(doc(as('x2', now), 'account_deletions/x2'), {
         requested_at: new Date(),
+      }),
+    )
+
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'admins/boss'), {})
+    })
+    await assertFails(
+      setDoc(doc(as('boss', now), 'account_deletions/boss'), {
+        requested_at: serverTimestamp(),
       }),
     )
 

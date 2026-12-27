@@ -174,13 +174,14 @@ service cloud.firestore {
     // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.
     // A person's request to erase their account (README section 4, 2026-12-27).
     // Only the scheduled job reads, changes or removes it, with Admin access. A
-    // person can ask once, and only within 10 minutes of signing in, so a
-    // borrowed, still-open session cannot erase an account.
+    // person can ask once, never an admin account, and only within 10 minutes of
+    // signing in, so a borrowed, still-open session cannot erase an account.
     match /account_deletions/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['requested_at'])
         && request.resource.data.requested_at == request.time
+        && !exists(/databases/$(database)/documents/admins/$(uid))
         && request.auth.token.auth_time * 1000 > request.time.toMillis() - 600000;
       allow list, update, delete: if false;
     }

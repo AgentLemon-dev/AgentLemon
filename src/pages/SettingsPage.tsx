@@ -109,8 +109,8 @@ export default function SettingsPage() {
                   role="status"
                   className="mb-4 rounded-2xl bg-surface-2 p-4 text-fg"
                 >
-                  Your account is being deleted. It finishes within about 15
-                  minutes, and you are signed out.
+                  Your account is being deleted. It finishes within a day, and
+                  you are signed out.
                 </p>
               )}
               <p>

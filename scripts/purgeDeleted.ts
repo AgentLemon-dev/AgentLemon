@@ -7,8 +7,11 @@
 // repository runs it with --apply; a person starts it by hand after reading
 // the dry-run counts. Running it twice is harmless.
 import { pathToFileURL } from 'node:url'
-import { FieldValue, type Firestore } from 'firebase-admin/firestore'
+import { type Firestore } from 'firebase-admin/firestore'
 import { ITEM_COLLECTIONS, VERSIONS, type Report } from './accountErasure'
+
+const itemRef = (db: Firestore, collection: string, id: string) =>
+  db.doc(`${collection}/${id}`)
 
 const KIND = { agents: 'agent', skills: 'skill', councils: 'council' } as const
 
@@ -32,24 +35,35 @@ export async function purgeDeleted(
       else {
         // A ghost: no document, but comments, votes or reports still hang under it.
         bump(`${collection} subcollections of deleted items`)
-        if (options.apply) await db.recursiveDelete(ref)
+        // Look again just before deleting: an item published a moment ago is not a ghost.
+        if (options.apply && !(await ref.get()).exists)
+          await db.recursiveDelete(ref)
       }
     }
   }
 
-  // Old version snapshots of an item that is gone, or that someone else now owns.
+  // Old version snapshots of an item that is gone, or that someone else now
+  // owns. The decision is made again inside a transaction right before the
+  // delete, so an item published during the sweep never loses its snapshot.
   for (const collection of ITEM_COLLECTIONS) {
     for (const ref of await db
       .collection(VERSIONS[collection])
       .listDocuments()) {
-      const itemId = ref.id.slice(0, ref.id.lastIndexOf('@'))
-      const live = owners.get(`${collection}/${itemId}`)
-      const snap = await ref.get()
-      if (!snap.exists) continue
-      if (live !== undefined && live === snap.get('owner_uid')) continue
-      if (owners.has(`${collection}/${itemId}`) && live === undefined) continue
-      bump(VERSIONS[collection])
-      if (options.apply) await ref.delete()
+      const itemRef = db.doc(
+        `${collection}/${ref.id.slice(0, ref.id.lastIndexOf('@'))}`,
+      )
+      const doomed = await db.runTransaction(async (tx) => {
+        const [version, item] = await Promise.all([
+          tx.get(ref),
+          tx.get(itemRef),
+        ])
+        if (!version.exists) return false
+        if (item.exists && item.get('owner_uid') === version.get('owner_uid'))
+          return false
+        if (options.apply) tx.delete(ref)
+        return true
+      })
+      if (doomed) bump(VERSIONS[collection])
     }
   }
 
@@ -63,27 +77,19 @@ export async function purgeDeleted(
       const [kind, ...rest] = ref.id.split('_')
       const collection = ITEM_COLLECTIONS.find((c) => KIND[c] === kind)
       if (!collection || owners.has(`${collection}/${rest.join('_')}`)) continue
+      if (
+        await itemRef(db, collection, rest.join('_'))
+          .get()
+          .then((x) => x.exists)
+      )
+        continue
       bump(name)
       if (options.apply) await ref.delete()
     }
   }
 
-  // Search names made from the text of items that are gone.
-  for (const collection of ['skills', 'agents'] as const) {
-    const ref = db.doc(`moderation_state/seo_${KIND[collection]}`)
-    const data = (await ref.get()).data() ?? {}
-    for (const field of ['items', 'failures']) {
-      for (const id of Object.keys((data[field] as object | undefined) ?? {})) {
-        if (owners.has(`${collection}/${id}`)) continue
-        bump(`search names of deleted ${KIND[collection]}s`)
-        if (options.apply)
-          await ref.set(
-            { [field]: { [id]: FieldValue.delete() } },
-            { merge: true },
-          )
-      }
-    }
-  }
+  // Search names are not touched here: the sample items have names too and
+  // are not in the database, so a name cannot be told apart from a leftover.
 
   // Comments that were "deleted" by hiding them keep their words.
   const hidden = await db
@@ -93,7 +99,12 @@ export async function purgeDeleted(
   for (const row of hidden.docs) {
     if (row.get('body') === '') continue
     bump('hidden comments that still hold text')
-    if (options.apply) await row.ref.update({ body: '' })
+    if (options.apply)
+      await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(row.ref)
+        if (fresh.exists && fresh.get('deleted') === true)
+          tx.update(row.ref, { body: '' })
+      })
   }
 
   for (const [what, n] of Object.entries(report))

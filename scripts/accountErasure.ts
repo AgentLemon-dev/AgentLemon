@@ -3,8 +3,16 @@
 // rules (rightly) stop a person from deleting other people's copies of their
 // votes, comments, old versions and follows. Every step is safe to repeat: a
 // run that stops half way is finished by the next one.
+//
+// The repository is public and so are its job logs: log step names and error
+// codes only, never an error message (it can hold account ids and paths).
 import { randomUUID } from 'node:crypto'
-import { FieldValue, type Firestore } from 'firebase-admin/firestore'
+import {
+  FieldPath,
+  FieldValue,
+  type DocumentReference,
+  type Firestore,
+} from 'firebase-admin/firestore'
 import type { Auth } from 'firebase-admin/auth'
 
 export type ItemCollection = 'agents' | 'skills' | 'councils'
@@ -34,6 +42,8 @@ export type Report = Record<string, number>
 export interface EraseOptions {
   /** Count what would go and change nothing. */
   dryRun?: boolean
+  /** The last pass: also delete the sign-in account. */
+  final?: boolean
   log?: (line: string) => void
 }
 
@@ -45,8 +55,14 @@ function chunks<T>(rows: T[], size = CHUNK): T[][] {
   return out
 }
 
+/** What may be logged about a failure: a short code, never the message. */
+export function errorCode(error: unknown): string {
+  const e = error as { code?: unknown; name?: unknown }
+  return String(e?.code ?? e?.name ?? 'error').slice(0, 60)
+}
+
 /** The marker the exporter reads, so the public files and catalog drop the change. */
-function marker(db: Firestore, source: string, id: string) {
+export function marker(db: Firestore, source: string, id: string) {
   return {
     ref: db.doc(`export_sources/${source}/changes/${id}`),
     data:
@@ -56,12 +72,12 @@ function marker(db: Firestore, source: string, id: string) {
   }
 }
 
-function isLive(data: FirebaseFirestore.DocumentData | undefined) {
+export function isLive(data: FirebaseFirestore.DocumentData | undefined) {
   return data?.visibility === 'public' && data?.review_status === 'approved'
 }
 
 /** The collection of an item's parent: `agents/x/comments/y` is `agents`. */
-function itemOf(ref: FirebaseFirestore.DocumentReference) {
+function itemOf(ref: DocumentReference) {
   const item = ref.parent.parent
   if (!item || !ITEM_COLLECTIONS.includes(item.parent.id as ItemCollection))
     return null
@@ -77,7 +93,7 @@ export async function listItemRefs(db: Firestore) {
   const rows: {
     collection: ItemCollection
     id: string
-    ref: FirebaseFirestore.DocumentReference
+    ref: DocumentReference
   }[] = []
   for (const collection of ITEM_COLLECTIONS)
     for (const ref of await db.collection(collection).listDocuments())
@@ -85,12 +101,33 @@ export async function listItemRefs(db: Firestore) {
   return rows
 }
 
+/** Queries the job relies on. Run read-only before anything is erased. */
+function probes(db: Firestore, uid: string) {
+  const queries = [
+    ...ITEM_COLLECTIONS.flatMap((c) => [
+      db.collection(c).where('owner_uid', '==', uid),
+      db.collection(EDITS[c]).where('owner_uid', '==', uid),
+      db.collection(VERSIONS[c]).where('owner_uid', '==', uid),
+    ]),
+    db.collectionGroup('comments').where('author_uid', '==', uid),
+    db.collectionGroup('messages').where('author_uid', '==', uid),
+    db.collectionGroup('followers').where('follower_uid', '==', uid),
+    db.collection('bug_reports').where('uid', '==', uid),
+    db.collection('content_reports').where('uid', '==', uid),
+    db.collection('handles').where('uid', '==', uid),
+    db.collection('safety_reviews').where('owner_uid', '==', uid),
+    db.collection('review_requests').where('owner_uid', '==', uid),
+    db.collection('moderation_holds').where('owner_uid', '==', uid),
+  ]
+  return queries.map((q) => q.limit(1).get())
+}
+
 export async function eraseAccount(
   db: Firestore,
   auth: Auth,
   uid: string,
   options: EraseOptions = {},
-): Promise<{ report: Report; problems: string[] }> {
+): Promise<{ report: Report; problems: string[]; refused?: boolean }> {
   const dry = options.dryRun === true
   const log = options.log ?? (() => {})
   const report: Report = {}
@@ -102,16 +139,43 @@ export async function eraseAccount(
     try {
       await run()
     } catch (error) {
-      problems.push(`${name}: ${(error as Error).message}`)
-      log(`Step failed: ${name}: ${(error as Error).message}`)
+      problems.push(`${name}: ${errorCode(error)}`)
+      log(`Step failed: ${name}: ${errorCode(error)}`)
     }
   }
-  async function remove(
-    what: string,
-    ref: FirebaseFirestore.DocumentReference,
-  ) {
+  async function remove(what: string, ref: DocumentReference) {
     count(what)
     if (!dry) await ref.delete()
+  }
+
+  // Admin accounts are never erased by this job, whoever asks.
+  if ((await db.doc(`admins/${uid}`).get()).exists) {
+    log('Refused: this is an admin account.')
+    return { report, problems: [], refused: true }
+  }
+
+  // Before anything is erased: every query the job needs must work, and the
+  // job must be allowed to disable the sign-in. A person whose data was
+  // erased but whose sign-in stays is worse off than one who waits.
+  let email: string | undefined
+  try {
+    await Promise.all(probes(db, uid))
+  } catch (error) {
+    problems.push(`checks before erasing: ${errorCode(error)}`)
+    return { report, problems }
+  }
+  try {
+    const user = await auth.getUser(uid)
+    email = user.email?.toLowerCase()
+    if (!dry) {
+      await auth.updateUser(uid, { disabled: true })
+      await auth.revokeRefreshTokens(uid)
+    }
+  } catch (error) {
+    if (errorCode(error) !== 'auth/user-not-found') {
+      problems.push(`sign-in check: ${errorCode(error)}`)
+      return { report, problems }
+    }
   }
 
   const profile = await db.doc(`users/${uid}`).get()
@@ -130,7 +194,10 @@ export async function eraseAccount(
         const id = item.id
         count(collection)
         if (dry) continue
+        // The item and its export marker change together, so an export that
+        // runs in between cannot see the item gone with no marker left.
         const batch = db.batch()
+        batch.delete(item.ref)
         if (isLive(item.data())) {
           const m = marker(db, collection, id)
           batch.set(m.ref, m.data)
@@ -147,18 +214,21 @@ export async function eraseAccount(
           `moderation_holds/${KIND[collection]}_${id}`,
         ])
           await db.doc(extra).delete()
-        for (const seo of [
-          'moderation_state/seo_skill',
-          'moderation_state/seo_agent',
-        ])
-          if (seo.endsWith(KIND[collection]))
-            await db.doc(seo).set(
-              {
-                items: { [id]: FieldValue.delete() },
-                failures: { [id]: FieldValue.delete() },
-              },
-              { merge: true },
-            )
+        await db.doc('moderation_state/verification').set(
+          {
+            verified: FieldValue.arrayRemove(`${KIND[collection]}_${id}`),
+            unverified: FieldValue.arrayRemove(`${KIND[collection]}_${id}`),
+          },
+          { merge: true },
+        )
+        if (collection !== 'councils')
+          await db.doc(`moderation_state/seo_${KIND[collection]}`).set(
+            {
+              items: { [id]: FieldValue.delete() },
+              failures: { [id]: FieldValue.delete() },
+            },
+            { merge: true },
+          )
       }
       // Edits and snapshots that outlived their item, or never had a live one.
       for (const name of [EDITS[collection], VERSIONS[collection]]) {
@@ -170,61 +240,103 @@ export async function eraseAccount(
       }
     })
   }
+  // Review notes, requests and holds that name this owner, including ones for
+  // items deleted earlier and for stack names (`stack_<uid>_<id>`).
+  await step('review notes', async () => {
+    const keys = new Set<string>()
+    const rows: DocumentReference[] = []
+    for (const name of [
+      'safety_reviews',
+      'review_requests',
+      'moderation_holds',
+    ]) {
+      for (const row of (
+        await db.collection(name).where('owner_uid', '==', uid).get()
+      ).docs) {
+        rows.push(row.ref)
+        keys.add(row.id)
+      }
+    }
+    const prefix = `stack_${uid}_`
+    const stacks = await db
+      .collection('safety_reviews')
+      .where(FieldPath.documentId(), '>=', prefix)
+      .where(FieldPath.documentId(), '<', `${prefix}\uf8ff`)
+      .get()
+    for (const row of stacks.docs) {
+      rows.push(row.ref)
+      keys.add(row.id)
+    }
+    for (const ref of rows) await remove('review notes', ref)
+    if (!dry && keys.size > 0)
+      await db.doc('moderation_state/verification').set(
+        {
+          verified: FieldValue.arrayRemove(...keys),
+          unverified: FieldValue.arrayRemove(...keys),
+        },
+        { merge: true },
+      )
+  })
 
-  // 2. This person's votes, stars and reports on other people's items.
+  // 2. This person's votes, stars and reports on other people's items. Each
+  // item is fixed in a transaction, so a vote cast by someone else at the same
+  // moment is never lost from the counter.
   await step('votes and reports on other items', async () => {
     const items = await listItemRefs(db)
-    for (const group of chunks(items, 50)) {
-      const refs = group.flatMap((i) => [
-        i.ref.collection('votes').doc(uid),
-        i.ref.collection('stars').doc(uid),
-        i.ref.collection('reports').doc(uid),
-      ])
-      const snaps = await db.getAll(...refs)
-      for (let n = 0; n < group.length; n += 1) {
-        const item = group[n]!
-        const [vote, star, reportDoc] = [
-          snaps[n * 3]!,
-          snaps[n * 3 + 1]!,
-          snaps[n * 3 + 2]!,
-        ]
-        if (!vote.exists && !star.exists && !reportDoc.exists) continue
-        // Counters that the removed vote or star had added, to take back.
+    for (const item of items) {
+      const votePath = item.ref.collection('votes').doc(uid)
+      const starPath = item.ref.collection('stars').doc(uid)
+      const reportPath = item.ref.collection('reports').doc(uid)
+      const checkPath = item.ref.collection('member_checks').doc(uid)
+      const [vote, star, reportDoc] = await db.getAll(
+        votePath,
+        starPath,
+        reportPath,
+      )
+      if (item.collection === 'councils') {
+        count('council roster checks', 0)
+        if (!dry) await db.recursiveDelete(checkPath)
+      }
+      if (!vote!.exists && !star!.exists && !reportDoc!.exists) continue
+      if (dry) {
+        if (vote!.exists) count('votes')
+        if (star!.exists) count('stars')
+        if (reportDoc!.exists) count('item reports')
+        continue
+      }
+      await db.runTransaction(async (tx) => {
+        const [snap, v, s, r] = await Promise.all([
+          tx.get(item.ref),
+          tx.get(votePath),
+          tx.get(starPath),
+          tx.get(reportPath),
+        ])
         const take: Record<string, number> = {}
-        const batch = db.batch()
-        if (vote.exists) {
-          count('votes')
-          if (item.collection === 'agents' && vote.get('value') === 'up')
+        if (v.exists) {
+          if (item.collection === 'agents' && v.get('value') === 'up')
             take.stars = (take.stars ?? 0) + 1
           if (item.collection === 'skills')
-            take[vote.get('value') === 'up' ? 'thumbs_up' : 'thumbs_down'] = 1
-          batch.delete(vote.ref)
+            take[v.get('value') === 'up' ? 'thumbs_up' : 'thumbs_down'] = 1
         }
-        if (star.exists) {
-          count('stars')
-          take.stars = (take.stars ?? 0) + 1
-          batch.delete(star.ref)
-        }
-        if (reportDoc.exists) {
-          count('item reports')
-          batch.delete(reportDoc.ref)
-        }
-        if (dry) continue
-        const snap = await item.ref.get()
-        // A vote on a vanished item has no counter left to correct.
+        if (s.exists) take.stars = (take.stars ?? 0) + 1
         if (snap.exists && Object.keys(take).length > 0) {
           const current = (snap.get('stats') ?? {}) as Record<string, number>
           const fixed: Record<string, number> = {}
           for (const [key, by] of Object.entries(take))
             fixed[`stats.${key}`] = Math.max(0, (current[key] ?? 0) - by)
-          batch.update(item.ref, fixed)
+          tx.update(item.ref, fixed)
         }
-        if (isLive(snap.data())) {
+        if (snap.exists && isLive(snap.data())) {
           const m = marker(db, 'votes', `${item.collection}_${item.id}`)
-          batch.set(m.ref, m.data)
+          tx.set(m.ref, m.data)
         }
-        await batch.commit()
-      }
+        if (v.exists) tx.delete(votePath)
+        if (s.exists) tx.delete(starPath)
+        if (r.exists) tx.delete(reportPath)
+        if (v.exists) count('votes')
+        if (s.exists) count('stars')
+        if (r.exists) count('item reports')
+      })
     }
   })
 
@@ -288,7 +400,7 @@ export async function eraseAccount(
     }
   })
 
-  // 6. Other writings: bug reports, company workspace membership, requests.
+  // 6. Other writings: bug reports, content reports, company workspaces.
   await step('bug reports', async () => {
     const rows = await db
       .collection('bug_reports')
@@ -316,15 +428,27 @@ export async function eraseAccount(
   })
   await step('company workspaces', async () => {
     for (const parent of ['enterprise_orgs', 'enterprise_demos'])
-      for (const org of await db.collection(parent).listDocuments())
+      for (const org of await db.collection(parent).listDocuments()) {
         for (const sub of ['members', 'requests'])
           await remove('company memberships', org.collection(sub).doc(uid))
+        if (parent === 'enterprise_demos' && email)
+          await remove(
+            'company memberships',
+            org.collection('invites').doc(email),
+          )
+      }
+    // Their own demo workspace, with its files and invites.
+    count('own demo workspace')
+    if (!dry) await db.recursiveDelete(db.doc(`enterprise_demos/${uid}`))
     await remove(
       'company memberships',
       db.doc(`enterprise_registrations/${uid}`),
     )
-    // Files someone added to a company workspace stay with the company until
-    // the owner decides otherwise (docs/ACCOUNT_DELETION.md, open question).
+    // Files someone added to a company library stay with the company, and
+    // their `creator` field can hold the person's email, until the owner
+    // decides (docs/ACCOUNT_DELETION.md, open question 1).
+    if (email)
+      await remove('test account entry', db.doc(`test_accounts/${email}`))
   })
 
   // 7. Profile, settings and the username, then the sign-in itself.
@@ -337,24 +461,40 @@ export async function eraseAccount(
       `connector_grants/${uid}`,
     ])
       await remove('profile records', db.doc(path))
+    // The username goes only if it is still this person's, and in the same
+    // write as the profile, so a failed run cannot free the name and then,
+    // on retry, delete someone else's record of it.
+    const names = new Set<string>()
+    if (handle) names.add(handle)
     for (const row of (
       await db.collection('handles').where('uid', '==', uid).get()
     ).docs)
-      await remove('usernames', row.ref)
-    if (handle) await remove('usernames', db.doc(`handles/${handle}`))
+      names.add(row.id)
     count('profile')
-    if (!dry) await db.recursiveDelete(db.doc(`users/${uid}`))
+    if (!dry) {
+      await db.runTransaction(async (tx) => {
+        const refs = [...names].map((n) => db.doc(`handles/${n}`))
+        const snaps = await Promise.all(refs.map((r) => tx.get(r)))
+        snaps.forEach((snap, i) => {
+          if (snap.exists && snap.get('uid') === uid) {
+            tx.delete(refs[i]!)
+            count('usernames')
+          }
+        })
+        tx.delete(db.doc(`users/${uid}`))
+      })
+      await db.recursiveDelete(db.doc(`users/${uid}`))
+    }
   })
 
-  if (problems.length === 0) {
+  if (options.final && problems.length === 0) {
     await step('sign-in account', async () => {
       count('sign-in account')
       if (dry) return
       try {
         await auth.deleteUser(uid)
       } catch (error) {
-        if ((error as { code?: string }).code !== 'auth/user-not-found')
-          throw error
+        if (errorCode(error) !== 'auth/user-not-found') throw error
       }
     })
   }
