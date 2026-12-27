@@ -117,6 +117,22 @@ async function seed(db: Firestore, app: App) {
     name: 'Company file',
     creator: 'someone',
   })
+  await put(`users/${ME}/private/terms_agreement`, { version: '1' })
+  await put('content_reports/ABCD2345', {
+    uid: ME,
+    contactEmail: 'me@example.com',
+    location: '/skills/their-skill',
+    details: 'bad',
+    status: 'new',
+  })
+  await put('content_reports/WXYZ2345', {
+    uid: OTHER,
+    contactEmail: '',
+    location: '/skills/my-skill',
+    details: 'about me',
+    status: 'new',
+  })
+  await put(`content_report_rate_limits/${ME}`, { count: 1 })
   await put(`account_deletions/${ME}`, {})
   await getAuth(app).createUser({ uid: ME, email: 'me@example.com' })
   await getAuth(app).createUser({ uid: OTHER, email: 'other@example.com' })
@@ -186,6 +202,16 @@ test('an account request erases the person and leaves everyone else alone', asyn
     ])
       assert.ok(await exists(db, path), `${path} should stay`)
     await auth.getUser(OTHER)
+
+    // A report I filed stays, without me. A report about my item stays as it was.
+    const mine = await db.doc('content_reports/ABCD2345').get()
+    assert.equal(mine.get('uid'), undefined)
+    assert.equal(mine.get('contactEmail'), '')
+    assert.equal(mine.get('details'), 'bad')
+    assert.equal(
+      (await db.doc('content_reports/WXYZ2345').get()).get('uid'),
+      OTHER,
+    )
 
     // My vote no longer counts.
     assert.deepEqual((await db.doc('skills/their-skill').get()).get('stats'), {

@@ -42,6 +42,13 @@ The job reads and writes with Admin access, so the rules stay as they are.
   links, their connected AI apps, bug reports they filed, and their company
   workspace membership and join requests.
 
+- The saved Terms agreement (`users/<uid>/private/terms_agreement`) goes with the
+  rest of the person's private documents.
+- Content reports (from the report form): a report they filed stays, because it
+  may be a legal notice, but their account id and contact email are removed
+  from it. Their report rate record is deleted. A report about their content
+  is kept as it is; it holds only what the reporter wrote.
+
 Other people's own votes, comments and items are never touched.
 
 Not done by the job, on purpose: items that other people made from a copy of
@@ -54,7 +61,9 @@ workspace (open question 1).
 - A deleted comment now loses its text as well as being hidden (rules: the
   update must set `deleted: true` and `body: ''`).
 - Old versions of a deleted item cannot be removed by the browser. The daily
-  sweep (03:17 UTC, same workflow) deletes version snapshots whose item is
+  sweep (03:17 UTC, same workflow, **off until the owner sets the repository
+  variable `ACCOUNT_SWEEP` to `on`**, because its first run also erases the
+  leftovers of items deleted before launch, which is the one-time cleanup) deletes version snapshots whose item is
   gone or now belongs to someone else, orphaned comments, votes and reports
   under a deleted item, review notes of deleted items, and the text of comments
   that were only hidden.

@@ -297,6 +297,23 @@ export async function eraseAccount(
     for (const row of rows.docs) await remove('bug reports', row.ref)
     await remove('bug reports', db.doc(`bug_report_rate_limits/${uid}`))
   })
+  await step('content reports', async () => {
+    // A report is a notice the operators may need to keep, so its text stays.
+    // Only the reporter is removed from it: their account id and contact email.
+    const filed = await db
+      .collection('content_reports')
+      .where('uid', '==', uid)
+      .get()
+    for (const row of filed.docs) {
+      count('content reports made (made anonymous)')
+      if (!dry)
+        await row.ref.update({ uid: FieldValue.delete(), contactEmail: '' })
+    }
+    await remove(
+      'content reports made (made anonymous)',
+      db.doc(`content_report_rate_limits/${uid}`),
+    )
+  })
   await step('company workspaces', async () => {
     for (const parent of ['enterprise_orgs', 'enterprise_demos'])
       for (const org of await db.collection(parent).listDocuments())
