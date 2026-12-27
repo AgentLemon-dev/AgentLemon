@@ -564,22 +564,16 @@ test('phase 1 chat rules', async (t) => {
               avatar_url: null,
               created_at: Timestamp.now(),
             })
-          await setDoc(
-            doc(db, `chat_ban_emails/${sha('banned@example.com')}`),
-            {
-              ends_at: null,
-              created_at: Timestamp.now(),
-              created_by: 'account-deletion',
-            },
-          )
-          await setDoc(
-            doc(db, `chat_ban_emails/${sha('expired@example.com')}`),
-            {
-              ends_at: Timestamp.fromMillis(Date.now() - 1000),
-              created_at: Timestamp.now(),
-              created_by: 'account-deletion',
-            },
-          )
+          await setDoc(doc(db, `chat_bans/${sha('banned@example.com')}`), {
+            ends_at: null,
+            created_at: Timestamp.now(),
+            created_by: 'account-deletion',
+          })
+          await setDoc(doc(db, `chat_bans/${sha('expired@example.com')}`), {
+            ends_at: Timestamp.fromMillis(Date.now() - 1000),
+            created_at: Timestamp.now(),
+            created_by: 'account-deletion',
+          })
         })
         const as = (uid: string, email: string) =>
           env
@@ -596,14 +590,12 @@ test('phase 1 chat rules', async (t) => {
         await assertSucceeds(
           post(as('chat-erin', 'expired@example.com'), 'chat-erin'),
         )
-        // Nobody can read or write the list from a browser.
-        await assertFails(
-          getDoc(doc(admin, `chat_ban_emails/${sha('banned@example.com')}`)),
+        // An admin lifts the copy like any ban, and the person can post.
+        await assertSucceeds(
+          deleteDoc(doc(admin, `chat_bans/${sha('banned@example.com')}`)),
         )
-        await assertFails(
-          setDoc(doc(admin, `chat_ban_emails/${sha('x@example.com')}`), {
-            ends_at: null,
-          }),
+        await assertSucceeds(
+          post(as('chat-carol', 'Banned@Example.com'), 'chat-carol'),
         )
       },
     )

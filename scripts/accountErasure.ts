@@ -56,7 +56,7 @@ function chunks<T>(rows: T[], size = CHUNK): T[][] {
   return out
 }
 
-/** What the rules compute for `chat_ban_emails`: SHA-256 of the lower-case email, in hex. */
+/** What the rules compute for the ban copy: SHA-256 of the lower-case email, in hex. */
 export function emailHash(email: string): string {
   return createHash('sha256').update(email.toLowerCase()).digest('hex')
 }
@@ -393,19 +393,41 @@ export async function eraseAccount(
   })
   await step('chat ban', async () => {
     // A chat ban must outlive the account, or deleting it would lift the ban.
-    // Keep only a SHA-256 of the lower-case email, not the email itself. The
-    // site's rules check it when someone with that email posts.
-    const ban = await db.doc(`chat_bans/${uid}`).get()
-    if (!ban.exists || !email) return
-    const endsAt = ban.get('ends_at') as Timestamp | null
-    if (endsAt !== null && endsAt.toMillis() <= Date.now()) return
-    count('chat ban kept as a scrambled email')
-    if (!dry)
-      await db.doc(`chat_ban_emails/${emailHash(email)}`).set({
-        ends_at: endsAt,
+    // It is copied to chat_bans/<SHA-256 of the lower-case email>, which the
+    // site's rules check when someone with that email posts. Admins list and
+    // lift it like any ban. Only the scrambled email is kept, never the email.
+    const from = db.doc(`chat_bans/${uid}`)
+    if (!email) {
+      if ((await from.get()).exists) log('Step skipped: chat ban, no email')
+      return
+    }
+    const to = db.doc(`chat_bans/${emailHash(email)}`)
+    await db.runTransaction(async (tx) => {
+      const [ban, existing] = await Promise.all([tx.get(from), tx.get(to)])
+      if (!ban.exists) return
+      const endsAt = ban.get('ends_at') as Timestamp | null
+      if (endsAt !== null && endsAt.toMillis() <= Date.now()) return
+      count('chat ban kept as a scrambled email')
+      if (dry) return
+      // If a copy is already there, keep whichever ban lasts longer.
+      const old = existing.exists
+        ? (existing.get('ends_at') as Timestamp | null)
+        : undefined
+      const longer =
+        old === undefined
+          ? endsAt
+          : old === null || endsAt === null
+            ? null
+            : old.toMillis() >= endsAt.toMillis()
+              ? old
+              : endsAt
+      tx.set(to, {
+        ends_at: longer,
         created_at: FieldValue.serverTimestamp(),
         created_by: 'account-deletion',
       })
+      tx.delete(from)
+    })
   })
   await step('room records', async () => {
     for (const room of await db.collection('chat_rooms').listDocuments()) {

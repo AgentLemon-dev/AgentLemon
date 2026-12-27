@@ -270,19 +270,14 @@ test('an account request erases the person and leaves everyone else alone', asyn
     ).get('verified')
     assert.deepEqual(verification, ['skill_their-skill'])
 
-    // A chat ban stays, as a scrambled email and nothing readable.
+    // A chat ban stays, copied to a scrambled email; the account's own record goes.
     const banned = await db
-      .doc(`chat_ban_emails/${emailHash('me@example.com')}`)
+      .doc(`chat_bans/${emailHash('me@example.com')}`)
       .get()
     assert.ok(banned.exists)
     assert.equal(banned.get('ends_at'), null)
-    assert.deepEqual(Object.keys(banned.data()!).sort(), [
-      'created_at',
-      'created_by',
-      'ends_at',
-    ])
     assert.equal(await exists(db, `chat_bans/${ME}`), false)
-    assert.equal((await db.collection('chat_ban_emails').get()).size, 1)
+    assert.equal((await db.collection('chat_bans').get()).size, 1)
 
     // My vote no longer counts.
     assert.deepEqual((await db.doc('skills/their-skill').get()).get('stats'), {
@@ -424,6 +419,49 @@ test('an address someone else takes mid-delete keeps its new item', async () => 
       (await db.doc('skills/taken-late').get()).get('owner_uid'),
       'p2',
     )
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('only an active chat ban is copied, and the longer one wins', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-bans' }, 'bans')
+  const db = getFirestore(app)
+  const auth = getAuth(app)
+  try {
+    const hour = 3_600_000
+    await auth.createUser({ uid: 'x1', email: 'X1@example.com' })
+    await auth.createUser({ uid: 'x2', email: 'x2@example.com' })
+    await auth.createUser({ uid: 'x3', email: 'x3@example.com' })
+    await db
+      .doc('chat_bans/x1')
+      .set({ ends_at: Timestamp.fromMillis(Date.now() - hour) })
+    await db
+      .doc('chat_bans/x2')
+      .set({ ends_at: Timestamp.fromMillis(Date.now() + hour) })
+    await db
+      .doc(`chat_bans/${emailHash('x2@example.com')}`)
+      .set({ ends_at: Timestamp.fromMillis(Date.now() + 5 * hour) })
+    await db.doc('chat_bans/x3').set({ ends_at: null })
+    await db
+      .doc(`chat_bans/${emailHash('x3@example.com')}`)
+      .set({ ends_at: Timestamp.fromMillis(Date.now() + hour) })
+    for (const uid of ['x1', 'x2', 'x3']) await eraseAccount(db, auth, uid)
+    assert.equal(
+      await exists(db, `chat_bans/${emailHash('x1@example.com')}`),
+      false,
+    )
+    const x2 = await db.doc(`chat_bans/${emailHash('x2@example.com')}`).get()
+    assert.ok(x2.get('ends_at').toMillis() > Date.now() + 4 * hour)
+    assert.equal(
+      (await db.doc(`chat_bans/${emailHash('x3@example.com')}`).get()).get(
+        'ends_at',
+      ),
+      null,
+    )
+    // The second pass leaves the copy alone.
+    await eraseAccount(db, auth, 'x3', { final: true })
+    assert.ok(await exists(db, `chat_bans/${emailHash('x3@example.com')}`))
   } finally {
     await deleteApp(app)
   }

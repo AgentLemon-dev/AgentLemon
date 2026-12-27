@@ -49,7 +49,14 @@ Loosening them would weaken them for everyone. The job uses Admin access.
 - Their votes and old stars on other items (counters go down by one, in a
   transaction), their reports on items, their comments on other people's items
   (the whole comment).
-- Their room messages, room reports, mutes, bans and rate records.
+- Their room messages, room reports, mutes and rate records. A chat ban is not
+  erased: if it is still active it is copied to `chat_bans/<SHA-256 of the
+lower-case email>` (the longer of two bans wins; an expired ban is not
+  copied), and the rule for posting in rooms refuses anyone whose email hashes
+  to an active ban. Only the scrambled email is kept. Admins see the copy in
+  the muted and banned list (as a long code, with no profile) and lift it like
+  any ban. Limit: another spelling of the same mailbox (Gmail dots or `+tags`)
+  is a different hash, as it is for any email check. The delete page says this.
 - Follows in both directions, blocks other people made of them, old friend
   links, bug reports they filed.
 - Content reports from the report form: a report they filed stays, because it
@@ -119,11 +126,8 @@ number of items and people.
    window; (b) keep a list of erased account ids (ids only) and make the restore
    script erase them again right after a restore; (c) both. (b) changes the
    backups repository (`restore.mjs`).
-3. **Bans.** Deleting an account erases its ban, and the same email gets a new
-   account id on sign-up, so the ban does not follow the person. A tested option
-   (not built): when a ban is active, copy it to `chat_bans/<sha256 of the
-lower-case email>` and add one line to the post rule that checks it. Needs
-   Aidan's call.
+3. **Bans.** Decided by Aidan (decision card, 2026-12-27): an active chat ban
+   is kept as a scrambled copy of the email, as described above.
 4. **Speed.** GitHub's timer is slow here. For "within about an hour", have the
    connector's Cloudflare timer start this workflow with `dry_run=false` sent
    explicitly, and let the catalog rebuild step run for that trigger.
