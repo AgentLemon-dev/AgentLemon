@@ -62,6 +62,7 @@ import {
   checkSelfContained,
   type SelfContainedWarning,
 } from '@/lib/selfContained'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { usePublishingReview } from '@/components/me/PublishingReview'
 import type { AgentManifest } from '@/types/agent'
 import { StepBasics, StepPrompt, StepTools } from './Steps'
@@ -761,6 +762,7 @@ export function Studio({ editId }: { editId: string | null }) {
         <h2 id="studio-save-title" className="text-lg font-semibold text-fg">
           Publish Agent
         </h2>
+        {draft.visibility === 'public' && <PublishRightsNote />}
 
         <p className="text-xs text-fg-muted">
           {findings.length === 0
@@ -970,7 +972,7 @@ function savedMessage(
     return wasLive
       ? 'Saved for friends. It leaves the public catalog on the next refresh, within about an hour.'
       : 'Saved. Your friends can see it now.'
-  return 'Submitted for review. A person reviews it first; once approved, it appears in the catalog within about an hour.'
+  return 'Submitted for review. AgentLemon reviews it first; once approved, it appears in the catalog within about an hour.'
 }
 
 function EditBanner({

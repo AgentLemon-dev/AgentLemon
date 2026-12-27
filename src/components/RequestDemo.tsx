@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { cn, primaryButtonClass } from './ui'
+import { PrivacyNote } from '@/components/legal/LegalNotes'
 import { submitDemoRequest } from '@/services/demoRequests'
 
 const input =
@@ -162,6 +163,7 @@ export default function RequestDemo({
                 {error}
               </p>
             )}
+            <PrivacyNote />
             <button
               type="submit"
               disabled={status === 'sending'}
