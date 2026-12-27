@@ -49,3 +49,14 @@ test('the erasing code never logs an error message', async () => {
     assert.doesNotMatch(source, /\.message/, file)
   }
 })
+
+test('the delete page tells people an active chat ban is kept', async () => {
+  const page = await readFile(
+    'src/components/settings/DeleteAccount.tsx',
+    'utf8',
+  )
+  assert.match(
+    page.replace(/\s+/g, ' '),
+    /active chat ban is kept as a scrambled copy of your email/,
+  )
+})

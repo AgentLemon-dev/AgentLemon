@@ -83,7 +83,7 @@ export function DeleteAccount() {
       <p className="mt-2 text-fg-muted">
         It finishes within a day. Copies in our weekly backups are removed
         within 30 days. Files you added to a company workspace stay with the
-        company.
+        company. An active chat ban is kept as a scrambled copy of your email.
       </p>
 
       {phase === 'idle' && (
