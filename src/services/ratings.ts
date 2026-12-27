@@ -287,7 +287,7 @@ export async function postComment(
 }
 
 /**
- * Soft-deletes a comment (deleted: true). Allowed for author and admins.
+ * Hides a comment (deleted: true) and erases its text (body: ''). Allowed for author and admins.
  */
 export async function deleteComment(
   db: Firestore,
@@ -301,7 +301,7 @@ export async function deleteComment(
 
   const batch = writeBatch(db)
   const commentRef = doc(db, col, itemId, 'comments', commentId)
-  batch.update(commentRef, { deleted: true })
+  batch.update(commentRef, { deleted: true, body: '' })
 
   if (
     itemSnap.exists() &&

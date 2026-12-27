@@ -1,0 +1,153 @@
+import { Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { useAuth } from '@/auth/AuthProvider'
+import {
+  CONFIRM_WORD,
+  REQUESTED_FLAG,
+  confirmed,
+  signedInRecently,
+} from '@/lib/accountDeletion'
+import { clearBrowserMemory } from '@/lib/testAccounts'
+import { dangerButton, inputClass, secondaryButton } from '../studio/parts'
+
+type Phase = 'idle' | 'confirming' | 'working'
+
+/**
+ * The Delete account block of Settings, Account. Nothing is removed in the
+ * browser: it files one request and signs out, and a scheduled job erases the
+ * account within about 15 minutes.
+ */
+export function DeleteAccount() {
+  const { user, signOut } = useAuth()
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [typed, setTyped] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  if (!user) return null
+
+  const fresh = signedInRecently(user.signedInAt)
+
+  async function submit() {
+    if (!user || phase === 'working' || !confirmed(typed)) return
+    setPhase('working')
+    setError(null)
+    try {
+      const { requestAccountDeletion } =
+        await import('@/services/accountDeletion')
+      await requestAccountDeletion()
+    } catch {
+      setError(
+        'Could not send the request. Sign out, sign in again, and try once more.',
+      )
+      setPhase('confirming')
+      return
+    }
+    try {
+      sessionStorage.setItem(REQUESTED_FLAG, '1')
+    } catch {
+      /* The page still signs out; it only misses the confirmation note. */
+    }
+    clearBrowserMemory(user.uid)
+    try {
+      await signOut()
+    } catch {
+      setPhase('confirming')
+      setError(
+        'Your request was sent, but we could not sign you out. Sign out yourself.',
+      )
+    }
+  }
+
+  return (
+    <div className="mt-10 max-w-xl border-t border-line pt-6">
+      <h3 className="text-base font-semibold text-fg">Delete your account</h3>
+      <p className="mt-2 text-fg-muted">
+        This erases your sign-in, your profile, every item you made and its old
+        versions, your comments and room messages, your votes, bookmarks,
+        follows and connected AI apps. There is no way to get it back.
+      </p>
+      <p className="mt-2 text-fg-muted">
+        It finishes within about 15 minutes. Copies in our weekly backups are
+        removed within 30 days.
+      </p>
+
+      {phase === 'idle' && (
+        <button
+          type="button"
+          onClick={() => setPhase('confirming')}
+          className={`${dangerButton} mt-4`}
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+          Delete my account
+        </button>
+      )}
+
+      {phase !== 'idle' && !fresh && (
+        <div className="mt-4" role="status">
+          <p>
+            For your safety, sign in again first. You signed in more than ten
+            minutes ago. Sign out, sign back in, then return here.
+          </p>
+          <button
+            type="button"
+            onClick={() => signOut().catch(() => {})}
+            className={`${secondaryButton} mt-3`}
+          >
+            Sign out
+          </button>
+        </div>
+      )}
+
+      {phase !== 'idle' && fresh && (
+        <form
+          className="mt-4 space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+        >
+          <label className="block">
+            <span className="mb-1 block font-medium text-fg">
+              Type {CONFIRM_WORD} to confirm
+            </span>
+            <input
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              disabled={phase === 'working'}
+              className={`${inputClass()} h-11 max-w-xs`}
+            />
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              disabled={!confirmed(typed) || phase === 'working'}
+              className={dangerButton}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              {phase === 'working' ? 'Deleting' : 'Delete my account for good'}
+            </button>
+            <button
+              type="button"
+              disabled={phase === 'working'}
+              onClick={() => {
+                setPhase('idle')
+                setTyped('')
+                setError(null)
+              }}
+              className={secondaryButton}
+            >
+              Keep my account
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-danger-text">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

@@ -172,6 +172,18 @@ service cloud.firestore {
     }
     // One-way follows and public/private accounts. A private account holds new
     // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.
+    // A person's request to erase their account (README section 4, 2026-12-27).
+    // Only the scheduled job reads, changes or removes it, with Admin access. A
+    // person can ask once, and only within 10 minutes of signing in, so a
+    // borrowed, still-open session cannot erase an account.
+    match /account_deletions/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['requested_at'])
+        && request.resource.data.requested_at == request.time
+        && request.auth.token.auth_time * 1000 > request.time.toMillis() - 600000;
+      allow list, update, delete: if false;
+    }
     match /account_privacy/{uid} {
       allow get: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid
@@ -674,8 +686,8 @@ service cloud.firestore {
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('comments', 'agents_' + agentId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
-          && request.resource.data.deleted == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'body'])
+          && request.resource.data.deleted == true && request.resource.data.body == ''
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('comments', 'agents_' + agentId));
         allow delete: if false;
       }
@@ -892,8 +904,8 @@ service cloud.firestore {
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('comments', 'skills_' + skillId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
-          && request.resource.data.deleted == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'body'])
+          && request.resource.data.deleted == true && request.resource.data.body == ''
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('comments', 'skills_' + skillId));
         allow delete: if false;
       }

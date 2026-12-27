@@ -8,6 +8,7 @@ import { UsernameForm } from '@/components/profile/UsernameForm'
 import { PreferencesSection } from '@/components/settings/PreferencesSection'
 import { FollowSettings } from '@/components/settings/FollowSettings'
 import { EmailSettings } from '@/components/settings/EmailSettings'
+import { DeleteAccount } from '@/components/settings/DeleteAccount'
 import { ConnectedApps } from '@/components/settings/ConnectedApps'
 import type { SettingsSectionId } from '@/components/settings/sections'
 import { SettingsSection as Section } from '@/components/settings/SettingsSection'
@@ -171,6 +172,7 @@ export default function AccountSections({
               {signOutError}
             </p>
           )}
+          <DeleteAccount />
         </Section>
       )}
     </>

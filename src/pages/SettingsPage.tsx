@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { ThemePicker } from '@/components/appearance/ThemePicker'
+import { REQUESTED_FLAG } from '@/lib/accountDeletion'
 import { PageShell } from '@/components/PageShell'
 import {
   SETTINGS_SECTIONS,
@@ -17,6 +18,15 @@ import { Link, useRoute } from '@/router/Router'
 const AccountSections = lazy(
   () => import('@/components/settings/AccountSections'),
 )
+
+/** Read when drawn, not when the page opened: the flag is set just before sign-out. */
+function deletionRequested(): boolean {
+  try {
+    return sessionStorage.getItem(REQUESTED_FLAG) === '1'
+  } catch {
+    return false
+  }
+}
 
 /**
  * A side list of sections beside one section at a time, full width. It opens
@@ -94,6 +104,15 @@ export default function SettingsPage() {
             </Suspense>
           ) : (
             <Section id="settings-signin" title="Your account">
+              {deletionRequested() && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-2xl bg-surface-2 p-4 text-fg"
+                >
+                  Your account is being deleted. It finishes within about 15
+                  minutes, and you are signed out.
+                </p>
+              )}
               <p>
                 Sign in to change your display name, username, and account
                 details.
