@@ -172,6 +172,19 @@ service cloud.firestore {
     }
     // One-way follows and public/private accounts. A private account holds new
     // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.
+    // A person's request to erase their account (README section 4, 2026-12-27).
+    // Only the scheduled job reads, changes or removes it, with Admin access. A
+    // person can ask once, never an admin account, and only within 10 minutes of
+    // signing in, so a borrowed, still-open session cannot erase an account.
+    match /account_deletions/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['requested_at'])
+        && request.resource.data.requested_at == request.time
+        && !exists(/databases/$(database)/documents/admins/$(uid))
+        && request.auth.token.auth_time * 1000 > request.time.toMillis() - 600000;
+      allow list, update, delete: if false;
+    }
     match /account_privacy/{uid} {
       allow get: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid
@@ -674,8 +687,8 @@ service cloud.firestore {
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('comments', 'agents_' + agentId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
-          && request.resource.data.deleted == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'body'])
+          && request.resource.data.deleted == true && request.resource.data.body == ''
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('comments', 'agents_' + agentId));
         allow delete: if false;
       }
@@ -892,8 +905,8 @@ service cloud.firestore {
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('comments', 'skills_' + skillId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
-          && request.resource.data.deleted == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'body'])
+          && request.resource.data.deleted == true && request.resource.data.body == ''
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('comments', 'skills_' + skillId));
         allow delete: if false;
       }
@@ -1373,6 +1386,13 @@ service cloud.firestore {
         && (items.size() < 2 || validChatItem(items[1]))
         && (items.size() < 3 || validChatItem(items[2]));
     }
+    // A chat ban outlives the account: when a banned person deletes their
+    // account, the job copies the ban to chat_bans/<SHA-256 of their lower-case
+    // email> (README section 4, 2026-12-27). Admins list and lift it like any ban.
+    function emailNotBanned() {
+      return !('email' in request.auth.token)
+        || noActiveChatRestriction(chatBanPath(hashing.sha256(request.auth.token.email.lower()).toHexString().lower()));
+    }
     function noActiveChatRestriction(path) {
       return !exists(path) || (get(path).data.ends_at != null && get(path).data.ends_at <= request.time);
     }
@@ -1394,6 +1414,7 @@ service cloud.firestore {
         && validChatText(data.text, 1000) && validChatItems(data.items)
         && data.created_at == request.time && data.deleted == false
         && noActiveChatRestriction(chatBanPath(uid))
+        && emailNotBanned()
         && noActiveChatRestriction(chatMutePath(roomId, uid))
         && next.last_message_id == messageId && next.last_post_at == request.time
         && (!exists(rate) || get(rate).data.last_post_at + duration.value(room.slow_mode_seconds, 's') <= request.time);

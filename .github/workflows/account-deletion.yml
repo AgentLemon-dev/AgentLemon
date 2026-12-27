@@ -1,0 +1,79 @@
+name: Account deletion
+
+# Finishes the account deletions people ask for in Settings, Account
+# (docs/ACCOUNT_DELETION.md). Each request is the document
+# `account_deletions/<account id>`. The job erases that person's data and
+# sign-in and, an hour later, finishes and removes the request. The sweep of
+# what single deletions leave behind (old versions of deleted items, hidden
+# comment text) runs only when a person starts it by hand.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Count what would be erased and change nothing'
+        type: boolean
+        default: true
+      sweep:
+        description: 'Also sweep leftovers of deleted items'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: account-deletion
+  cancel-in-progress: false
+
+env:
+  FIREBASE_PROJECT: agentforge-b10db
+
+jobs:
+  erase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check for credentials
+        id: creds
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$SA" ]; then
+            printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT is not set. Skipping."
+          fi
+      - name: Erase requested accounts
+        id: erase
+        if: steps.creds.outputs.present == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+          # A timer run really erases. Only a person starting it by hand can
+          # choose a dry run, and a manual run defaults to one.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          # The sweep also erases leftovers of items deleted before this
+          # shipped, so it never runs on a timer. Only a person starting a
+          # manual run can choose it, and that run is a dry run by default.
+          SWEEP: ${{ github.event_name == 'workflow_dispatch' && inputs.sweep }}
+        run: npx tsx scripts/processAccountDeletions.ts
+      # Starts the export now so an erased public item leaves the catalog
+      # without waiting for the next hourly run.
+      - name: Rebuild the catalog
+        if: ${{ !cancelled() && steps.erase.outputs.finished != '' && steps.erase.outputs.finished != '0' && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main -f scheduled=true
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
