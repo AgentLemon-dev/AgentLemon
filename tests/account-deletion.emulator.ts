@@ -467,6 +467,52 @@ test('only an active chat ban is copied, and the longer one wins', async () => {
   }
 })
 
+test('a failed chat ban step cannot lose the ban', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-banfail' }, 'banfail')
+  const db = getFirestore(app)
+  const auth = getAuth(app)
+  try {
+    await auth.createUser({ uid: 'b1', email: 'B1@example.com' })
+    await auth.createUser({ uid: 'b2', email: 'b2@example.com' })
+    await db.doc('chat_bans/b1').set({ ends_at: null })
+    await db
+      .doc('chat_bans/b2')
+      .set({ ends_at: Timestamp.fromMillis(Date.now() - 1000) })
+    // The first attempt fails inside the ban step.
+    const realTx = db.runTransaction.bind(db)
+    let failed = false
+    ;(db as unknown as { runTransaction: unknown }).runTransaction = async (
+      ...args: Parameters<typeof realTx>
+    ) => {
+      if (!failed) {
+        failed = true
+        throw Object.assign(new Error('brief outage'), { code: 'unavailable' })
+      }
+      return realTx(...args)
+    }
+    const first = await eraseAccount(db, auth, 'b1')
+    assert.ok(first.problems.some((p) => p.startsWith('chat ban')))
+    assert.ok(
+      await exists(db, 'chat_bans/b1'),
+      'the ban must survive a failed copy',
+    )
+    // The retry copies it, then removes the account's own record.
+    const retry = await eraseAccount(db, auth, 'b1')
+    assert.deepEqual(retry.problems, [])
+    assert.ok(await exists(db, `chat_bans/${emailHash('b1@example.com')}`))
+    assert.equal(await exists(db, 'chat_bans/b1'), false)
+    // An expired ban is not copied, and its record is removed.
+    await eraseAccount(db, auth, 'b2')
+    assert.equal(
+      await exists(db, `chat_bans/${emailHash('b2@example.com')}`),
+      false,
+    )
+    assert.equal(await exists(db, 'chat_bans/b2'), false)
+  } finally {
+    await deleteApp(app)
+  }
+})
+
 test('the cleanup finds leftovers of old deletions and counts before it changes anything', async () => {
   const app = initializeApp({ projectId: 'demo-agentlemon-purge' }, 'purge')
   const db = getFirestore(app)

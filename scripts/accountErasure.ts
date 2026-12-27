@@ -397,8 +397,13 @@ export async function eraseAccount(
     // site's rules check when someone with that email posts. Admins list and
     // lift it like any ban. Only the scrambled email is kept, never the email.
     const from = db.doc(`chat_bans/${uid}`)
+    // This step is the only place the account's own ban record is deleted, so
+    // a failed attempt cannot lose the ban before it is copied.
     if (!email) {
-      if ((await from.get()).exists) log('Step skipped: chat ban, no email')
+      if ((await from.get()).exists) {
+        log('Step skipped: chat ban, no email')
+        if (!dry) await from.delete()
+      }
       return
     }
     const to = db.doc(`chat_bans/${emailHash(email)}`)
@@ -406,7 +411,10 @@ export async function eraseAccount(
       const [ban, existing] = await Promise.all([tx.get(from), tx.get(to)])
       if (!ban.exists) return
       const endsAt = ban.get('ends_at') as Timestamp | null
-      if (endsAt !== null && endsAt.toMillis() <= Date.now()) return
+      if (endsAt !== null && endsAt.toMillis() <= Date.now()) {
+        if (!dry) tx.delete(from)
+        return
+      }
       count('chat ban kept as a scrambled email')
       if (dry) return
       // If a copy is already there, keep whichever ban lasts longer.
@@ -434,7 +442,6 @@ export async function eraseAccount(
       await remove('room records', room.collection('rate_limits').doc(uid))
       await remove('room records', room.collection('mutes').doc(uid))
     }
-    await remove('room records', db.doc(`chat_bans/${uid}`))
   })
 
   // 5. Follows, in both directions, and what other people recorded about this person.
