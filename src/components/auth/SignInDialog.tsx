@@ -19,6 +19,11 @@ import {
   readBrowserTraits,
 } from '@/auth/googleSignIn'
 import type { GoogleSignInOptions } from '@/lib/auth'
+import {
+  AGREEMENT_TEXT_BEFORE,
+  AGREEMENT_TEXT_MIDDLE,
+  rememberTick,
+} from '@/lib/legal'
 import { cn, primaryButtonClass, secondaryButtonClass } from '../ui'
 
 type View = SignInMode | 'verify-sent' | 'reset-sent'
@@ -33,7 +38,12 @@ const TITLES: Record<View, string> = {
 
 const MIN_PASSWORD = 6
 
-type FieldErrors = Partial<Record<'name' | 'email' | 'password', string>>
+type FieldErrors = Partial<
+  Record<'name' | 'email' | 'password' | 'terms', string>
+>
+
+const TERMS_ERROR =
+  'Tick the box to continue: you must be 13 or older and agree to the Terms and Privacy Policy.'
 
 /** Sign-in, sign-up, and password reset. Mounted by AuthProvider only while open. */
 export default function SignInDialog({
@@ -64,6 +74,7 @@ export default function SignInDialog({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [agreed, setAgreed] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<AuthAction | null>(null)
@@ -78,7 +89,12 @@ export default function SignInDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descId = useId()
-  const ids = { name: useId(), email: useId(), password: useId() }
+  const ids = {
+    name: useId(),
+    email: useId(),
+    password: useId(),
+    terms: useId(),
+  }
 
   // Lock page scroll, move focus in, and restore both on close.
   useEffect(() => {
@@ -153,6 +169,7 @@ export default function SignInDialog({
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {}
+    if (needsAgreement && !agreed) errors.terms = TERMS_ERROR
     if (view === 'sign-up' && !name.trim())
       errors.name = 'Enter the name to show on your profile.'
     if (!email.trim()) errors.email = 'Enter your email address.'
@@ -193,13 +210,14 @@ export default function SignInDialog({
     const errors = validate()
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) {
-      const firstInvalid = (['name', 'email', 'password'] as const).find(
-        (key) => errors[key],
-      )
+      const firstInvalid = (
+        ['name', 'email', 'password', 'terms'] as const
+      ).find((key) => errors[key])
       if (firstInvalid) document.getElementById(ids[firstInvalid])?.focus()
       return
     }
     const address = email.trim()
+    if (needsAgreement && !isolated) rememberTick(window.sessionStorage)
     if (view === 'sign-in') {
       await run(
         'sign-in',
@@ -225,6 +243,12 @@ export default function SignInDialog({
   // verification in the Google window can take longer than any fixed limit.
   function onGoogle(options?: GoogleSignInOptions) {
     if (busy) return
+    if (!agreed) {
+      setFieldErrors((current) => ({ ...current, terms: TERMS_ERROR }))
+      document.getElementById(ids.terms)?.focus()
+      return
+    }
+    if (!isolated) rememberTick(window.sessionStorage)
     const attempt = ++googleAttempt.current
     const current = () => googleAttempt.current === attempt && dialogRef.current
     setBusy('google')
@@ -266,6 +290,7 @@ export default function SignInDialog({
   // Escape keep working while a request is in flight.
   const isBusy = busy !== null
   const isForm = view === 'sign-in' || view === 'sign-up' || view === 'reset'
+  const needsAgreement = view === 'sign-in' || view === 'sign-up'
   const loadMessage =
     serviceState === 'failed' ? describeAuthError(null, 'load') : null
   const shownError = formError ?? loadMessage
@@ -364,6 +389,15 @@ export default function SignInDialog({
                 </button>
               </div>
             )}
+            <TermsCheckbox
+              id={ids.terms}
+              checked={agreed}
+              error={fieldErrors.terms}
+              onChange={(next) => {
+                setAgreed(next)
+                if (next) setFieldErrors((c) => ({ ...c, terms: undefined }))
+              }}
+            />
             <button
               type="button"
               onClick={() => onGoogle()}
@@ -573,6 +607,65 @@ export default function SignInDialog({
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** The agreement tick box. Required before any sign-in or sign-up, Google included. */
+function TermsCheckbox({
+  id,
+  checked,
+  error,
+  onChange,
+}: {
+  id: string
+  checked: boolean
+  error?: string
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="mt-6">
+      <div className="flex items-start gap-3">
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent-fg,currentColor)]"
+        />
+        <label htmlFor={id} className="text-sm text-fg">
+          {AGREEMENT_TEXT_BEFORE}
+          <a
+            href="/terms"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-accent-fg underline underline-offset-2"
+          >
+            Terms of Service
+          </a>
+          {AGREEMENT_TEXT_MIDDLE}
+          <a
+            href="/privacy"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-accent-fg underline underline-offset-2"
+          >
+            Privacy Policy
+          </a>
+          .
+        </label>
+      </div>
+      {error && (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="mt-1.5 text-xs text-danger-text"
+        >
+          {error}
+        </p>
+      )}
     </div>
   )
 }

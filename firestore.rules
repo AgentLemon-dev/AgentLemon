@@ -80,13 +80,23 @@ service cloud.firestore {
         && data.by_item is map && data.by_item.size() <= 600
         && data.updated_at is string && data.updated_at.size() <= 40;
     }
+    // Which Terms and Privacy wording this person agreed to (README section 4,
+    // 2026-12-27). The time must be the server's, so it cannot be backdated.
+    function validTermsAgreement(data) {
+      return data.keys().hasOnly(['terms_schema_version', 'version', 'agreed_at'])
+        && data.keys().hasAll(['terms_schema_version', 'version', 'agreed_at'])
+        && data.terms_schema_version == 1
+        && data.version is string && data.version.size() > 0 && data.version.size() <= 40
+        && data.agreed_at is timestamp && data.agreed_at == request.time;
+    }
     function validPrivateDoc(doc, data) {
       return (doc == 'preferences' && validPreferences(data))
         || (doc == 'stacks' && validStacks(data))
         || (doc == 'stack_activity' && validStackActivity(data))
         || (doc == 'stack_pins' && validStackPins(data))
         || (doc == 'bell_seen' && validBellSeen(data))
-        || (doc == 'work_categories' && validWorkCategories(data));
+        || (doc == 'work_categories' && validWorkCategories(data))
+        || (doc == 'terms_agreement' && validTermsAgreement(data));
     }
     match /users/{uid} {
       allow get: if signedIn();
@@ -154,11 +164,11 @@ service cloud.firestore {
       }
       match /private/{doc} {
         allow read: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'terms_agreement'];
         allow create, update: if signedIn() && request.auth.uid == uid
           && validPrivateDoc(doc, request.resource.data);
         allow delete: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'terms_agreement'];
       }
       match /chat_blocks/{blockedUid} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
@@ -1317,6 +1327,114 @@ service cloud.firestore {
       allow list, delete: if false;
       allow create: if validBugRateLimitCreate(id);
       allow update: if validBugRateLimitUpdate(id);
+    }
+
+    // Content reports: anyone, signed in or not, can report something (README
+    // section 4, 2026-12-27). The document id is the report number (8 letters
+    // and digits), so people can quote it. Only admins read or update them.
+    function contentReportRateLimitPath(key) {
+      return /databases/$(database)/documents/content_report_rate_limits/$(key);
+    }
+    function contentReportPath(id) {
+      return /databases/$(database)/documents/content_reports/$(id);
+    }
+    function validContentReportFields(d) {
+      return d.keys().hasAll([
+          'reason', 'location', 'details', 'contactEmail', 'pagePath', 'createdAt', 'status'
+        ])
+        && d.keys().hasOnly([
+          'reason', 'location', 'details', 'contactEmail', 'pagePath', 'createdAt', 'status', 'uid'
+        ])
+        && d.reason is string
+        && d.reason in ['illegal', 'harmful', 'harassment', 'copyright', 'private-info', 'spam', 'other']
+        && d.location is string && d.location.size() >= 3 && d.location.size() <= 2048
+        && d.location.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && d.details is string && d.details.size() <= 2000
+        && (d.reason != 'other' || d.details.size() >= 10)
+        && d.contactEmail is string && d.contactEmail.size() <= 254
+        && (d.contactEmail == '' || d.contactEmail.matches('^[^\\s@,;<>]+@[^\\s@,;<>]+[.][a-zA-Z]{2,}$'))
+        && d.pagePath is string && d.pagePath.size() > 0 && d.pagePath.size() <= 2048
+        && d.pagePath.matches('^/[^\\r\\n]*$')
+        && d.status is string && d.status == 'new'
+        && d.createdAt is timestamp && d.createdAt == request.time;
+    }
+    function contentReportHasPrincipal(report, key) {
+      return signedIn()
+        ? report.keys().hasAny(['uid']) && report.uid is string
+          && report.uid == request.auth.uid && key == request.auth.uid
+        : !report.keys().hasAny(['uid']) && key == 'anonymous';
+    }
+    function validContentReportRate(id, key) {
+      let path = contentReportRateLimitPath(key);
+      let d = getAfter(path).data;
+      return d.keys().hasAll(['userKey', 'windowStartedAt', 'count', 'lastReportId'])
+        && d.keys().hasOnly(['userKey', 'windowStartedAt', 'count', 'lastReportId'])
+        && d.userKey is string && d.userKey == key
+        && d.windowStartedAt is timestamp
+        && d.count is int && d.count > 0 && d.count <= 10
+        && d.lastReportId is string && d.lastReportId == id
+        && (exists(path)
+          ? (get(path).data.windowStartedAt > request.time - duration.value(1, 'h')
+            ? d.windowStartedAt == get(path).data.windowStartedAt
+              && d.count == get(path).data.count + 1
+            : d.windowStartedAt == request.time && d.count == 1)
+          : d.windowStartedAt == request.time && d.count == 1);
+    }
+    function validContentReportCreate(id) {
+      let d = request.resource.data;
+      let key = signedIn() ? request.auth.uid : 'anonymous';
+      return id.matches('^[2-9A-HJKMNP-TV-Z]{8}$')
+        && validContentReportFields(d)
+        && contentReportHasPrincipal(d, key)
+        && validContentReportRate(id, key);
+    }
+    function validContentRateCommon(id, key) {
+      let d = request.resource.data;
+      let reportPath = contentReportPath(d.lastReportId);
+      return id == key
+        && d.keys().hasAll(['userKey', 'windowStartedAt', 'count', 'lastReportId'])
+        && d.keys().hasOnly(['userKey', 'windowStartedAt', 'count', 'lastReportId'])
+        && d.userKey is string && d.userKey == key
+        && d.windowStartedAt is timestamp
+        && d.lastReportId is string
+        && existsAfter(reportPath)
+        && getAfter(reportPath).data.createdAt == request.time
+        && contentReportHasPrincipal(getAfter(reportPath).data, key);
+    }
+    function validContentRateCreate(id) {
+      let key = signedIn() ? request.auth.uid : 'anonymous';
+      let d = request.resource.data;
+      return validContentRateCommon(id, key)
+        && d.windowStartedAt == request.time && d.count == 1;
+    }
+    function validContentRateUpdate(id) {
+      let key = signedIn() ? request.auth.uid : 'anonymous';
+      let d = request.resource.data;
+      return validContentRateCommon(id, key)
+        && d.count is int && d.count > 0 && d.count <= 10
+        && (resource.data.windowStartedAt > request.time - duration.value(1, 'h')
+          ? d.windowStartedAt == resource.data.windowStartedAt
+            && d.count == resource.data.count + 1
+          : d.windowStartedAt == request.time && d.count == 1);
+    }
+    function validContentReportUpdate() {
+      let d = request.resource.data;
+      return d.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && d.diff(resource.data).affectedKeys().hasAny(['status'])
+        && d.status is string && d.status in ['new', 'reviewing', 'actioned', 'dismissed']
+        && d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+    match /content_reports/{id} {
+      allow create: if validContentReportCreate(id);
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && validContentReportUpdate();
+    }
+    match /content_report_rate_limits/{id} {
+      allow get: if (signedIn() && request.auth.uid == id)
+        || (!signedIn() && id == 'anonymous');
+      allow list, delete: if false;
+      allow create: if validContentRateCreate(id);
+      allow update: if validContentRateUpdate(id);
     }
 
     // Phase 1 only grants access to premade, public rooms.

@@ -1,5 +1,6 @@
 import {
   ClipboardCheck,
+  Flag,
   Bug,
   Orbit,
   Palette,
@@ -82,6 +83,13 @@ export function accountItems(options: {
       label: 'Bug reports',
       icon: Bug,
       badge: options.newBugReports,
+    })
+  if (options.isAdmin)
+    items.push({
+      id: 'content-reports',
+      to: '/admin/content-reports',
+      label: 'Content reports',
+      icon: Flag,
     })
   return items
 }

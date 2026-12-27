@@ -38,6 +38,10 @@ const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   'demo-requests': lazy(() => import('./pages/DemoRequestsPage')),
   'bug-report': lazy(() => import('./pages/BugReportPage')),
   'bug-reports': lazy(() => import('./pages/BugReportsPage')),
+  'content-report': lazy(() => import('./pages/ContentReportPage')),
+  'content-reports': lazy(() => import('./pages/ContentReportsPage')),
+  terms: lazy(() => import('./pages/TermsPage')),
+  privacy: lazy(() => import('./pages/PrivacyPage')),
   enterprise: lazy(() => import('./pages/EnterprisePage')),
   suggestions: lazy(() => import('./pages/SuggestionsPage')),
   academy: lazy(() => import('./pages/AcademyPage')),
@@ -86,6 +90,15 @@ export default function App() {
           <p>AgentLemon is open source under the MIT license.</p>
           <Link to="/about" className="rounded-full hover:text-fg">
             About AgentLemon
+          </Link>
+          <Link to="/terms" className="rounded-full hover:text-fg">
+            Terms
+          </Link>
+          <Link to="/privacy" className="rounded-full hover:text-fg">
+            Privacy
+          </Link>
+          <Link to="/report-content" className="rounded-full hover:text-fg">
+            Report content
           </Link>
           <BugReportFooterLink />
           <a

@@ -1,0 +1,114 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderToStaticMarkup } from 'react-dom/server'
+import * as React from 'react'
+import {
+  hasAgreedToCurrent,
+  isReportNumber,
+  LEGAL_VERSION,
+  newReportNumber,
+  parseReportNumber,
+  readTermsAgreement,
+  rememberTick,
+  showReportNumber,
+  takeTick,
+} from '../src/lib/legal'
+import { LegalDocument } from '../src/components/legal/LegalDocument'
+
+function memory() {
+  const map = new Map<string, string>()
+  return {
+    setItem: (k: string, v: string) => void map.set(k, v),
+    getItem: (k: string) => map.get(k) ?? null,
+    removeItem: (k: string) => void map.delete(k),
+  }
+}
+
+test('a tick is remembered once, then cleared', () => {
+  const store = memory()
+  assert.equal(takeTick(store), null)
+  rememberTick(store)
+  assert.equal(takeTick(store), LEGAL_VERSION)
+  assert.equal(takeTick(store), null)
+})
+
+test('blocked storage never throws', () => {
+  const broken = {
+    setItem() {
+      throw new Error('blocked')
+    },
+    getItem() {
+      throw new Error('blocked')
+    },
+    removeItem() {
+      throw new Error('blocked')
+    },
+  }
+  assert.doesNotThrow(() => rememberTick(broken))
+  assert.equal(takeTick(broken), null)
+})
+
+test('report numbers: 8 easy characters, evenly drawn, readable back', () => {
+  const seen = new Set<string>()
+  for (let i = 0; i < 500; i++) {
+    const n = newReportNumber((len) =>
+      crypto.getRandomValues(new Uint8Array(len)),
+    )
+    assert.match(n, /^[2-9A-HJKMNP-TV-Z]{8}$/)
+    assert.ok(isReportNumber(n))
+    seen.add(n)
+  }
+  assert.equal(seen.size, 500)
+  // Bytes at or past the largest multiple of 30 (240) are skipped, not wrapped.
+  let calls = 0
+  const n = newReportNumber(() => {
+    calls++
+    return calls === 1
+      ? new Uint8Array(16).fill(250)
+      : new Uint8Array(16).fill(0)
+  })
+  assert.equal(n, '22222222')
+  assert.equal(calls, 2)
+})
+
+test('people can quote a number in any common shape', () => {
+  assert.equal(showReportNumber('7KQ2M9XD'), 'R-7KQ2M9XD')
+  for (const text of ['R-7KQ2M9XD', 'r-7kq2m9xd', ' 7KQ2M9XD ', 'R 7KQ2M9XD'])
+    assert.equal(parseReportNumber(text), '7KQ2M9XD', text)
+  // A bare code that starts with R is not mistaken for the prefix.
+  assert.equal(parseReportNumber('R2345678'), 'R2345678')
+  for (const bad of ['', 'R-', '7KQ2M9X', '7KQ2M9XDD', '0KQ2M9XD', 'ILOU2345'])
+    assert.equal(parseReportNumber(bad), null, bad)
+})
+
+test('a stored agreement reads back, and a different wording is not agreement', () => {
+  const at = new Date('2026-12-27T00:00:00Z')
+  const stored = readTermsAgreement({
+    terms_schema_version: 1,
+    version: 'v1',
+    agreed_at: { toDate: () => at },
+  })
+  assert.deepEqual(stored, { version: 'v1', agreedAt: at })
+  assert.ok(hasAgreedToCurrent(stored, 'v1'))
+  assert.ok(!hasAgreedToCurrent(stored, 'v2'))
+  assert.ok(!hasAgreedToCurrent(null))
+  for (const bad of [
+    null,
+    {},
+    { terms_schema_version: 2, version: 'v1', agreed_at: { toDate: () => at } },
+    { terms_schema_version: 1, version: '', agreed_at: { toDate: () => at } },
+    { terms_schema_version: 1, version: 'v1', agreed_at: 'yesterday' },
+  ])
+    assert.equal(readTermsAgreement(bad), null)
+})
+
+test('legal pages render their text without a browser, and hold placeholder text only', () => {
+  for (const kind of ['terms', 'privacy'] as const) {
+    const html = renderToStaticMarkup(
+      React.createElement(LegalDocument, { kind }),
+    )
+    assert.match(html, /placeholder/i)
+    assert.match(html, new RegExp(LEGAL_VERSION))
+    assert.ok(html.length < 800, 'no draft policy wording is committed')
+  }
+})

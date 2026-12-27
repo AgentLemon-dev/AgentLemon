@@ -1,0 +1,133 @@
+/**
+ * Terms agreement and content reports (README section 4, 2026-12-27 draft).
+ * Pure: no React and no Firebase, so tests and the build import it directly.
+ */
+
+/**
+ * Which wording of the Terms of Service and Privacy Policy a person agreed to.
+ * Change it whenever either text changes; people agree again at their next
+ * sign-in. While the wording is a placeholder it reads `draft`.
+ */
+export const LEGAL_VERSION = 'draft'
+
+/** The sentence beside the sign-in and sign-up tick box. */
+export const AGREEMENT_TEXT_BEFORE = "I'm 13 or older, I agree to the "
+export const AGREEMENT_TEXT_MIDDLE = ", and I've read the "
+
+/** The private document at users/{uid}/private/terms_agreement. */
+export interface TermsAgreementDoc {
+  terms_schema_version: 1
+  version: string
+  /** A server timestamp when stored; the rules require it to be the write time. */
+  agreed_at: unknown
+}
+
+/** A stored agreement, or null if it is not one we wrote. */
+export function readTermsAgreement(
+  data: unknown,
+): { version: string; agreedAt: Date } | null {
+  if (!data || typeof data !== 'object') return null
+  const record = data as Record<string, unknown>
+  if (record.terms_schema_version !== 1) return null
+  if (typeof record.version !== 'string' || !record.version) return null
+  const at = record.agreed_at
+  const date =
+    at &&
+    typeof at === 'object' &&
+    'toDate' in at &&
+    typeof at.toDate === 'function'
+      ? (at.toDate() as Date)
+      : null
+  if (!date || Number.isNaN(date.getTime())) return null
+  return { version: record.version, agreedAt: date }
+}
+
+/** True when this person has agreed to the wording that is live now. */
+export function hasAgreedToCurrent(
+  stored: { version: string } | null,
+  current = LEGAL_VERSION,
+): boolean {
+  return stored !== null && stored.version === current
+}
+
+const TICK_KEY = 'agentlemon.terms-ticked'
+
+/**
+ * The tick box is on the sign-in dialog, but the person may finish signing in
+ * after the page reloads (Google redirect). So the tick is remembered for this
+ * tab only, and the signed-in app writes the record once it knows who signed in.
+ */
+export function rememberTick(storage: Pick<Storage, 'setItem'>): void {
+  try {
+    storage.setItem(TICK_KEY, LEGAL_VERSION)
+  } catch {
+    /* Storage blocked: the person is asked again at the next sign-in. */
+  }
+}
+
+/** The version ticked in this tab, cleared by reading it. Null if none. */
+export function takeTick(
+  storage: Pick<Storage, 'getItem' | 'removeItem'>,
+): string | null {
+  try {
+    const value = storage.getItem(TICK_KEY)
+    if (value !== null) storage.removeItem(TICK_KEY)
+    return value
+  } catch {
+    return null
+  }
+}
+
+/** Why someone is reporting. `other` needs details; the rest may add them. */
+export const REPORT_REASONS = [
+  { value: 'illegal', label: 'Illegal content' },
+  { value: 'harmful', label: 'Harmful or dangerous' },
+  { value: 'harassment', label: 'Harassment or hate' },
+  { value: 'copyright', label: 'Copyright or ownership' },
+  { value: 'private-info', label: 'Private information or secrets' },
+  { value: 'spam', label: 'Spam or scam' },
+  { value: 'other', label: 'Something else' },
+] as const
+export type ReportReason = (typeof REPORT_REASONS)[number]['value']
+
+export type ContentReportStatus = 'new' | 'reviewing' | 'actioned' | 'dismissed'
+
+/** Letters and digits with no 0, 1, I, L, O or U, so a number is easy to read out. */
+const NUMBER_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
+export const REPORT_NUMBER_LENGTH = 8
+const NUMBER_PATTERN = /^[2-9A-HJKMNP-TV-Z]{8}$/
+
+/**
+ * A new report number: 8 characters from a 30 letter alphabet (about 6.5 x 10^11
+ * values). It is the report's document id, so a repeat is refused by the
+ * database and the sender simply tries another.
+ */
+export function newReportNumber(random: (n: number) => Uint8Array): string {
+  let out = ''
+  // Reject bytes past the largest multiple of 30 so every character is equally likely.
+  const limit = 256 - (256 % NUMBER_ALPHABET.length)
+  while (out.length < REPORT_NUMBER_LENGTH) {
+    for (const byte of random(16)) {
+      if (byte < limit && out.length < REPORT_NUMBER_LENGTH)
+        out += NUMBER_ALPHABET[byte % NUMBER_ALPHABET.length]
+    }
+  }
+  return out
+}
+
+export function isReportNumber(value: string): boolean {
+  return NUMBER_PATTERN.test(value)
+}
+
+/** How a number is shown to people: R-7KQ2M9XD. */
+export function showReportNumber(id: string): string {
+  return `R-${id}`
+}
+
+/** Reads "R-7KQ2M9XD", "r 7kq2m9xd" or a bare code; null if it is not a number. */
+export function parseReportNumber(text: string): string | null {
+  const upper = text.trim().toUpperCase()
+  if (isReportNumber(upper)) return upper
+  const bare = upper.replace(/^R[-\s]/, '')
+  return isReportNumber(bare) ? bare : null
+}
