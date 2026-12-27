@@ -1386,6 +1386,16 @@ service cloud.firestore {
         && (items.size() < 2 || validChatItem(items[1]))
         && (items.size() < 3 || validChatItem(items[2]));
     }
+    // A chat ban outlives the account: when a banned person deletes their
+    // account, the job keeps only the SHA-256 of their lower-case email here
+    // (README section 4, 2026-12-27). Nothing in a browser reads or writes it.
+    function emailBanPath() {
+      return /databases/$(database)/documents/chat_ban_emails/$(hashing.sha256(request.auth.token.email.lower()).toHexString().lower());
+    }
+    function emailNotBanned() {
+      return !('email' in request.auth.token) || noActiveChatRestriction(emailBanPath());
+    }
+    match /chat_ban_emails/{hash} { allow read, write: if false; }
     function noActiveChatRestriction(path) {
       return !exists(path) || (get(path).data.ends_at != null && get(path).data.ends_at <= request.time);
     }
@@ -1407,6 +1417,7 @@ service cloud.firestore {
         && validChatText(data.text, 1000) && validChatItems(data.items)
         && data.created_at == request.time && data.deleted == false
         && noActiveChatRestriction(chatBanPath(uid))
+        && emailNotBanned()
         && noActiveChatRestriction(chatMutePath(roomId, uid))
         && next.last_message_id == messageId && next.last_post_at == request.time
         && (!exists(rate) || get(rate).data.last_post_at + duration.value(room.slow_mode_seconds, 's') <= request.time);

@@ -6,10 +6,11 @@
 //
 // The repository is public and so are its job logs: log step names and error
 // codes only, never an error message (it can hold account ids and paths).
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   FieldPath,
   FieldValue,
+  Timestamp,
   type DocumentReference,
   type Firestore,
 } from 'firebase-admin/firestore'
@@ -53,6 +54,11 @@ function chunks<T>(rows: T[], size = CHUNK): T[][] {
   const out: T[][] = []
   for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size))
   return out
+}
+
+/** What the rules compute for `chat_ban_emails`: SHA-256 of the lower-case email, in hex. */
+export function emailHash(email: string): string {
+  return createHash('sha256').update(email.toLowerCase()).digest('hex')
 }
 
 /** What may be logged about a failure: a short code, never the message. */
@@ -384,6 +390,22 @@ export async function eraseAccount(
     const all = await db.collectionGroup('chat_reports').get()
     for (const row of all.docs)
       if (row.id === uid) await remove('room reports', row.ref)
+  })
+  await step('chat ban', async () => {
+    // A chat ban must outlive the account, or deleting it would lift the ban.
+    // Keep only a SHA-256 of the lower-case email, not the email itself. The
+    // site's rules check it when someone with that email posts.
+    const ban = await db.doc(`chat_bans/${uid}`).get()
+    if (!ban.exists || !email) return
+    const endsAt = ban.get('ends_at') as Timestamp | null
+    if (endsAt !== null && endsAt.toMillis() <= Date.now()) return
+    count('chat ban kept as a scrambled email')
+    if (!dry)
+      await db.doc(`chat_ban_emails/${emailHash(email)}`).set({
+        ends_at: endsAt,
+        created_at: FieldValue.serverTimestamp(),
+        created_by: 'account-deletion',
+      })
   })
   await step('room records', async () => {
     for (const room of await db.collection('chat_rooms').listDocuments()) {

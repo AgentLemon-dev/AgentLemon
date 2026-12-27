@@ -14,7 +14,7 @@ import {
   type Firestore,
 } from 'firebase-admin/firestore'
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
-import { eraseAccount } from '../scripts/accountErasure'
+import { emailHash, eraseAccount } from '../scripts/accountErasure'
 import { processDeletions } from '../scripts/processAccountDeletions'
 import { purgeDeleted } from '../scripts/purgeDeleted'
 
@@ -163,6 +163,7 @@ async function seed(db: Firestore, app: App) {
   })
   await put('councils/other-council', live(OTHER))
   await put(`councils/other-council/member_checks/${ME}/groups/0`, { n: 1 })
+  await put(`chat_bans/${ME}`, { ends_at: null })
   await put(`account_deletions/${ME}`, {
     requested_at: Timestamp.fromMillis(1000),
   })
@@ -268,6 +269,20 @@ test('an account request erases the person and leaves everyone else alone', asyn
       await db.doc('moderation_state/verification').get()
     ).get('verified')
     assert.deepEqual(verification, ['skill_their-skill'])
+
+    // A chat ban stays, as a scrambled email and nothing readable.
+    const banned = await db
+      .doc(`chat_ban_emails/${emailHash('me@example.com')}`)
+      .get()
+    assert.ok(banned.exists)
+    assert.equal(banned.get('ends_at'), null)
+    assert.deepEqual(Object.keys(banned.data()!).sort(), [
+      'created_at',
+      'created_by',
+      'ends_at',
+    ])
+    assert.equal(await exists(db, `chat_bans/${ME}`), false)
+    assert.equal((await db.collection('chat_ban_emails').get()).size, 1)
 
     // My vote no longer counts.
     assert.deepEqual((await db.doc('skills/their-skill').get()).get('stats'), {

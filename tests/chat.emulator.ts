@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
@@ -547,6 +548,63 @@ test('phase 1 chat rules', async (t) => {
         const other = autoId(bob)
         await assertSucceeds(post(bob, 'chat-bob', { id: other }))
         await assertSucceeds(updateDoc(doc(admin, message(other)), softDelete))
+      },
+    )
+    await t.test(
+      'a banned email stays banned under a new account id (README 2026-12-27)',
+      async () => {
+        const sha = (value: string) =>
+          createHash('sha256').update(value).digest('hex')
+        await env.withSecurityRulesDisabled(async (context) => {
+          const db = context.firestore()
+          for (const uid of ['chat-carol', 'chat-dave', 'chat-erin'])
+            await setDoc(doc(db, `users/${uid}`), {
+              handle: uid,
+              display_name: uid,
+              avatar_url: null,
+              created_at: Timestamp.now(),
+            })
+          await setDoc(
+            doc(db, `chat_ban_emails/${sha('banned@example.com')}`),
+            {
+              ends_at: null,
+              created_at: Timestamp.now(),
+              created_by: 'account-deletion',
+            },
+          )
+          await setDoc(
+            doc(db, `chat_ban_emails/${sha('expired@example.com')}`),
+            {
+              ends_at: Timestamp.fromMillis(Date.now() - 1000),
+              created_at: Timestamp.now(),
+              created_by: 'account-deletion',
+            },
+          )
+        })
+        const as = (uid: string, email: string) =>
+          env
+            .authenticatedContext(uid, { email_verified: true, email })
+            .firestore()
+        // Same email, any capital letters, new account id: refused.
+        await assertFails(
+          post(as('chat-carol', 'Banned@Example.com'), 'chat-carol'),
+        )
+        // Another email, an expired ban, and a sign-in with no email: allowed.
+        await assertSucceeds(
+          post(as('chat-dave', 'dave@example.com'), 'chat-dave'),
+        )
+        await assertSucceeds(
+          post(as('chat-erin', 'expired@example.com'), 'chat-erin'),
+        )
+        // Nobody can read or write the list from a browser.
+        await assertFails(
+          getDoc(doc(admin, `chat_ban_emails/${sha('banned@example.com')}`)),
+        )
+        await assertFails(
+          setDoc(doc(admin, `chat_ban_emails/${sha('x@example.com')}`), {
+            ends_at: null,
+          }),
+        )
       },
     )
   } finally {
