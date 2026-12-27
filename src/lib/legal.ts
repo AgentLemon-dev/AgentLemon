@@ -131,3 +131,20 @@ export function parseReportNumber(text: string): string | null {
   const bare = upper.replace(/^R[-\s]/, '')
   return isReportNumber(bare) ? bare : null
 }
+
+/**
+ * Stops a production build while the legal wording is still a placeholder, so
+ * unfinished Terms and Privacy pages cannot go live and nobody is recorded as
+ * agreeing to a version called "draft". A build for the main branch (a deploy
+ * or the hourly export) fails; a pull request build does not.
+ */
+export function legalNotReadyForDeploy(
+  env: Record<string, string | undefined>,
+  version = LEGAL_VERSION,
+): string | null {
+  if (version !== 'draft') return null
+  const onMain = env.GITHUB_REF === 'refs/heads/main'
+  const isPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
+  if (!onMain || isPullRequest) return null
+  return 'LEGAL_VERSION in src/lib/legal.ts is still "draft". Put the final Terms and Privacy wording in, set a real version, then build again.'
+}

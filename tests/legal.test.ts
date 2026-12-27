@@ -5,6 +5,7 @@ import * as React from 'react'
 import {
   hasAgreedToCurrent,
   isReportNumber,
+  legalNotReadyForDeploy,
   LEGAL_VERSION,
   newReportNumber,
   parseReportNumber,
@@ -111,4 +112,29 @@ test('legal pages render their text without a browser, and hold placeholder text
     assert.match(html, new RegExp(LEGAL_VERSION))
     assert.ok(html.length < 800, 'no draft policy wording is committed')
   }
+})
+
+test('a placeholder wording cannot be built for main, but a pull request can', () => {
+  const main = { GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'push' }
+  assert.match(legalNotReadyForDeploy(main, 'draft') ?? '', /still "draft"/)
+  assert.match(
+    legalNotReadyForDeploy(
+      { ...main, GITHUB_EVENT_NAME: 'schedule' },
+      'draft',
+    ) ?? '',
+    /draft/,
+  )
+  assert.equal(
+    legalNotReadyForDeploy(
+      { ...main, GITHUB_EVENT_NAME: 'pull_request' },
+      'draft',
+    ),
+    null,
+  )
+  assert.equal(
+    legalNotReadyForDeploy({ GITHUB_REF: 'refs/heads/other' }, 'draft'),
+    null,
+  )
+  assert.equal(legalNotReadyForDeploy({}, 'draft'), null)
+  assert.equal(legalNotReadyForDeploy(main, '2027-01-15'), null)
 })
