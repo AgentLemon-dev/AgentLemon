@@ -352,6 +352,68 @@ test('nothing is erased when the checks fail, admins are refused, and a taken us
   }
 })
 
+test('an address someone else takes mid-delete keeps its new item', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-race' }, 'race')
+  const db = getFirestore(app)
+  const auth = getAuth(app)
+  try {
+    const put = (path: string, data: object = {}) => db.doc(path).set(data)
+    const mine = (id: string) => live('p1', { id })
+    await auth.createUser({ uid: 'p1', email: 'p1@example.com' })
+    await put('users/p1', { handle: 'p1-handle' })
+
+    // Case 1: the item changed hands just before the transaction. Nothing of it goes.
+    await put('skills/taken-early', mine('taken-early'))
+    await put('skill_edits/taken-early', { owner_uid: 'p1' })
+    const realTx = db.runTransaction.bind(db)
+    let swapped = false
+    ;(db as unknown as { runTransaction: unknown }).runTransaction = async (
+      ...args: Parameters<typeof realTx>
+    ) => {
+      if (!swapped) {
+        swapped = true
+        await put('skills/taken-early', live('p2', { id: 'taken-early' }))
+        await put('skills/taken-early/comments/c', {
+          author_uid: 'x',
+          body: 'keep',
+          deleted: false,
+        })
+      }
+      return realTx(...args)
+    }
+    // Case 2: the item is gone, the address is taken, then the subcollections are cleared.
+    await put('skills/taken-late', mine('taken-late'))
+    const realRecursive = db.recursiveDelete.bind(db)
+    ;(db as unknown as { recursiveDelete: unknown }).recursiveDelete = async (
+      ref:
+        | FirebaseFirestore.DocumentReference
+        | FirebaseFirestore.CollectionReference,
+    ) => {
+      if (
+        ref.path.startsWith('skills/taken-late/') &&
+        !(await exists(db, 'skills/taken-late'))
+      )
+        await put('skills/taken-late', live('p2', { id: 'taken-late' }))
+      return realRecursive(ref)
+    }
+    await put('skills/taken-late/votes/someone', { value: 'up' })
+
+    const result = await eraseAccount(db, auth, 'p1')
+    assert.deepEqual(result.problems, [])
+    assert.equal(
+      (await db.doc('skills/taken-early').get()).get('owner_uid'),
+      'p2',
+    )
+    assert.ok(await exists(db, 'skills/taken-early/comments/c'))
+    assert.equal(
+      (await db.doc('skills/taken-late').get()).get('owner_uid'),
+      'p2',
+    )
+  } finally {
+    await deleteApp(app)
+  }
+})
+
 test('the cleanup finds leftovers of old deletions and counts before it changes anything', async () => {
   const app = initializeApp({ projectId: 'demo-agentlemon-purge' }, 'purge')
   const db = getFirestore(app)

@@ -194,41 +194,52 @@ export async function eraseAccount(
         const id = item.id
         count(collection)
         if (dry) continue
-        // The item and its export marker change together, so an export that
-        // runs in between cannot see the item gone with no marker left.
-        const batch = db.batch()
-        batch.delete(item.ref)
-        if (isLive(item.data())) {
-          const m = marker(db, collection, id)
-          batch.set(m.ref, m.data)
-          const c = marker(db, 'comments', `${collection}_${id}`)
-          batch.set(c.ref, c.data)
-        }
-        await batch.commit()
-        // Votes, comments, reports, stars and roster checks go with it.
-        await db.recursiveDelete(item.ref)
-        for (const extra of [
-          `${EDITS[collection]}/${id}`,
-          `safety_reviews/${KIND[collection]}_${id}`,
-          `review_requests/${KIND[collection]}_${id}`,
-          `moderation_holds/${KIND[collection]}_${id}`,
-        ])
-          await db.doc(extra).delete()
-        await db.doc('moderation_state/verification').set(
-          {
-            verified: FieldValue.arrayRemove(`${KIND[collection]}_${id}`),
-            unverified: FieldValue.arrayRemove(`${KIND[collection]}_${id}`),
-          },
-          { merge: true },
-        )
-        if (collection !== 'councils')
-          await db.doc(`moderation_state/seo_${KIND[collection]}`).set(
+        // One transaction re-reads the item and goes on only if it is still
+        // this person's: the address is free once the item is gone, and
+        // someone else may publish there at once. The item, its export marker
+        // and its review notes change together, so an export that runs in
+        // between cannot see the item gone with no marker left.
+        const done = await db.runTransaction(async (tx) => {
+          const fresh = await tx.get(item.ref)
+          if (!fresh.exists || fresh.get('owner_uid') !== uid) return false
+          tx.delete(item.ref)
+          if (isLive(fresh.data())) {
+            const m = marker(db, collection, id)
+            tx.set(m.ref, m.data)
+            const c = marker(db, 'comments', `${collection}_${id}`)
+            tx.set(c.ref, c.data)
+          }
+          for (const extra of [
+            `${EDITS[collection]}/${id}`,
+            `safety_reviews/${KIND[collection]}_${id}`,
+            `review_requests/${KIND[collection]}_${id}`,
+            `moderation_holds/${KIND[collection]}_${id}`,
+          ])
+            tx.delete(db.doc(extra))
+          tx.set(
+            db.doc('moderation_state/verification'),
             {
-              items: { [id]: FieldValue.delete() },
-              failures: { [id]: FieldValue.delete() },
+              verified: FieldValue.arrayRemove(`${KIND[collection]}_${id}`),
+              unverified: FieldValue.arrayRemove(`${KIND[collection]}_${id}`),
             },
             { merge: true },
           )
+          if (collection !== 'councils')
+            tx.set(
+              db.doc(`moderation_state/seo_${KIND[collection]}`),
+              {
+                items: { [id]: FieldValue.delete() },
+                failures: { [id]: FieldValue.delete() },
+              },
+              { merge: true },
+            )
+          return true
+        })
+        if (!done) continue
+        // Votes, comments, reports, stars and roster checks. Only the
+        // subcollections, never the item document itself.
+        for (const sub of await item.ref.listCollections())
+          await db.recursiveDelete(sub)
       }
       // Edits and snapshots that outlived their item, or never had a live one.
       for (const name of [EDITS[collection], VERSIONS[collection]]) {
