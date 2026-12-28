@@ -464,7 +464,7 @@ test('the public list reads skills.json only, and a missing file is an empty lis
     ['pdf-forms'],
   )
   assert.deepEqual(
-    querySkills(list.skills, { ...DEFAULT_SKILL_QUERY, tag: 'finance' }).map(
+    querySkills(list.skills, { ...DEFAULT_SKILL_QUERY, tags: ['finance'] }).map(
       (s) => s.id,
     ),
     ['old'],
@@ -1018,7 +1018,25 @@ test('the Skills page categories come from real tags, so none is empty', () => {
   ])
   for (const { tag, count } of categories)
     assert.equal(
-      querySkills(skills, { ...DEFAULT_SKILL_QUERY, tag }).length,
+      querySkills(skills, { ...DEFAULT_SKILL_QUERY, tags: [tag] }).length,
       count,
     )
+})
+
+test('several picked categories match skills that have any of them', () => {
+  const tagged = (id: string, tags: string[]) =>
+    indexEntry(record({ id, name: id, tags }))
+  const skills = [
+    tagged('a', ['finance']),
+    tagged('b', ['study']),
+    tagged('c', ['career']),
+    tagged('d', ['finance', 'study']),
+  ]
+  const ids = (tags: string[]) =>
+    querySkills(skills, { ...DEFAULT_SKILL_QUERY, tags, sort: 'name' }).map(
+      (s) => s.id,
+    )
+  assert.deepEqual(ids(['finance', 'study']), ['a', 'b', 'd'])
+  assert.deepEqual(ids(['study']), ['b', 'd'])
+  assert.deepEqual(ids([]), ['a', 'b', 'c', 'd'])
 })
