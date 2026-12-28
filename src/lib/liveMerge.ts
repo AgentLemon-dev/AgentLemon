@@ -79,17 +79,69 @@ export function skillIndexEntry(skill: SkillManifest): SkillIndexEntry {
   } as SkillIndexEntry
 }
 
+/** Sorted-key JSON, so two copies of the same record compare equal. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`
+  if (value && typeof value === 'object')
+    return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([x], [y]) => (x < y ? -1 : 1))
+      .map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`)
+      .join(',')}}`
+  return JSON.stringify(value)
+}
+
+const TEXT_FIELDS = [
+  'name',
+  'title',
+  'description',
+  'tags',
+  'framework',
+  'tools_required',
+  'input_schema',
+  'output_schema',
+  'prompt_blueprint',
+] as const
+
 /**
- * Ids of live items whose text is newer than the static catalog: not in it, or
- * at another version. The review file belongs to the static text, so these must
- * show as Pending verification, not carry an older Verified badge.
+ * What a reader is told by an item, without its counts: the fields the review
+ * reads, and for a skill its file list (path, kind, size).
+ */
+export function contentKey(item: object): string {
+  const record = item as Record<string, unknown>
+  const picked: Record<string, unknown> = {}
+  for (const field of TEXT_FIELDS) picked[field] = record[field]
+  if (Array.isArray(record.files))
+    picked.files = record.files.map((f: Record<string, unknown>) => [
+      f.path,
+      f.kind,
+      f.bytes ??
+        (typeof f.content === 'string'
+          ? new TextEncoder().encode(f.content).length
+          : undefined),
+    ])
+  return stable(picked)
+}
+
+/**
+ * Ids of live items whose text is newer than the static catalog: not in it, at
+ * another version, or at the same version with other text. The review file
+ * belongs to the static text, so these must show as Pending verification, not
+ * carry an older Verified badge.
  */
 export function newerThanStatic(
   live: readonly { id: string; version?: string }[],
   base: readonly { id: string; version?: string }[],
 ): string[] {
-  const versions = new Map(base.map((item) => [item.id, item.version]))
+  const held = new Map(base.map((item) => [item.id, item]))
   return live
-    .filter((item) => versions.get(item.id) !== item.version)
+    .filter((item) => {
+      const was = held.get(item.id)
+      return (
+        !was ||
+        was.version !== item.version ||
+        contentKey(was) !== contentKey(item)
+      )
+    })
     .map((item) => item.id)
 }

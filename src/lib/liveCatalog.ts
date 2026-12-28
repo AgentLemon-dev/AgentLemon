@@ -10,7 +10,7 @@ import {
   skillIndexEntry,
   type LiveDelta,
 } from './liveMerge'
-import { rememberLiveVersions } from './liveVersions'
+import { liveVersion, rememberLiveVersions } from './liveVersions'
 
 declare const __CATALOG_BUILT_AT__: string | undefined
 
@@ -72,21 +72,55 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
 
 /** New or edited text is not covered by the review file yet: show Pending. */
 async function markUnchecked(delta: LiveDelta): Promise<void> {
-  const [{ skillRepository }, { agentRepository }, { markPending }] =
+  const [{ skillRepository }, { agentRepository }, { markPending }, paths] =
     await Promise.all([
       import('./skillRepository'),
       import('./agentRepository'),
       import('./verification'),
+      import('./skillSchema'),
     ])
   const [index, agents] = await Promise.all([
     skillRepository.listSkills(),
     agentRepository.listAgents(),
   ])
-  markPending(
-    'skill',
-    newerThanStatic(delta.skills, index.state === 'ready' ? index.skills : []),
+  const base = index.state === 'ready' ? index.skills : []
+  const changed = new Set(newerThanStatic(delta.skills, base))
+  // Same version and same list of files: the file text itself may still differ
+  // (a size-neutral edit), so read the published copy and compare.
+  await Promise.all(
+    delta.skills
+      .filter((s) => !changed.has(s.id) && base.some((b) => b.id === s.id))
+      .map(async (s) => {
+        const fresh = liveVersion(s.id, s.version)
+        try {
+          const response = await fetch(
+            `/${paths.skillVersionPath(s.id, s.version)}`,
+          )
+          const published = (await response.json()) as {
+            files?: { path: string; content: string }[]
+          }
+          const same =
+            response.ok &&
+            fresh &&
+            stableFiles(published.files) === stableFiles(fresh.files)
+          if (!same) changed.add(s.id)
+        } catch {
+          changed.add(s.id)
+        }
+      }),
   )
+  markPending('skill', [...changed])
   markPending('agent', newerThanStatic(delta.agents, agents))
+}
+
+function stableFiles(
+  files: readonly { path: string; content: string }[] | undefined,
+): string {
+  return JSON.stringify(
+    [...(files ?? [])]
+      .map((f) => [f.path, f.content])
+      .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+  )
 }
 
 /**

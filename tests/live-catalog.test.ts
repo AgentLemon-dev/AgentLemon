@@ -140,4 +140,35 @@ describe('newerThanStatic', () => {
     ]
     assert.deepEqual(newerThanStatic(live, base), ['edited', 'fresh'])
   })
+  it('catches new text under the same version number', () => {
+    const base = [
+      { id: 'a', version: '1.0.0', description: 'safe', tags: ['x'] },
+    ]
+    const same = [
+      {
+        id: 'a',
+        version: '1.0.0',
+        description: 'safe',
+        tags: ['x'],
+        stats: { thumbs_up: 9 },
+      },
+    ]
+    const edited = [
+      { id: 'a', version: '1.0.0', description: 'harmful', tags: ['x'] },
+    ]
+    assert.deepEqual(newerThanStatic(same, base), [])
+    assert.deepEqual(newerThanStatic(edited, base), ['a'])
+  })
+  it('catches a changed file size under the same version', () => {
+    const file = (bytes: number) => [
+      { path: 'SKILL.md', kind: 'instructions', bytes },
+    ]
+    assert.deepEqual(
+      newerThanStatic(
+        [{ id: 'a', version: '1', files: file(20) }],
+        [{ id: 'a', version: '1', files: file(10) }],
+      ),
+      ['a'],
+    )
+  })
 })

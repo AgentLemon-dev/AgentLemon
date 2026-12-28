@@ -22,7 +22,12 @@ const db = getFirestore(app)
 const accounts = getAuth(app)
 const catalog = JSON.parse(readFileSync('dist/catalog.json', 'utf8'))
 const seedAgent = Array.isArray(catalog) ? catalog[0] : catalog.agents[0]
-const seedSkill = JSON.parse(readFileSync('dist/skills.json', 'utf8')).skills[0]
+const seedSkills = JSON.parse(readFileSync('dist/skills.json', 'utf8')).skills
+const seedSkill = seedSkills[0]
+const seedFull = (skill) =>
+  JSON.parse(
+    readFileSync(`dist/skills/${skill.id}/${skill.version}.json`, 'utf8'),
+  )
 
 const author = (uid, handle) => ({
   uid,
@@ -142,6 +147,27 @@ for (const width of [1440, 375]) {
     }
     delete edited.title
     await db.doc(`skills/${seedSkill.id}`).set(edited)
+    // Two more seed skills at their own version: one republished unchanged (its
+    // Verified badge must stay), one with a same-length change to a file under
+    // the same version number (must show Pending).
+    const [same, tweaked] = [seedSkills[1], seedSkills[2]]
+    const record = (skill) => ({
+      ...seedFull(skill),
+      owner_uid: skill.author.uid,
+      review_status: 'approved',
+      stats: {
+        updated_at: new Date().toISOString(),
+        thumbs_up: 0,
+        thumbs_down: 0,
+      },
+    })
+    await db.doc(`skills/${same.id}`).set(record(same))
+    const changedRecord = record(tweaked)
+    const file0 = changedRecord.files[0]
+    file0.content = file0.content.replace(/[a-z](?=[^a-z]*$)/, (c) =>
+      c === 'q' ? 'z' : 'q',
+    )
+    await db.doc(`skills/${tweaked.id}`).set(changedRecord)
     const { schema_version, ...rest } = seedAgent
     await db.doc(`agents/${agentId}`).set({
       schema_version,
@@ -175,6 +201,22 @@ for (const width of [1440, 375]) {
         return ''
       })
     assert.equal(badge, 'Pending verification')
+    const badgeOf = (page, text) =>
+      page
+        .getByText(text)
+        .first()
+        .evaluate((el) => {
+          for (let n = el; n; n = n.parentElement) {
+            const m = n.innerText.match(/Pending verification|Verified/)
+            if (m) return m[0]
+          }
+          return ''
+        })
+    assert.equal(await badgeOf(list, same.description), 'Verified')
+    assert.equal(
+      await badgeOf(list, tweaked.description),
+      'Pending verification',
+    )
     assert.equal(await list.getByText(`Live ${waiting}`).count(), 0)
     assert.equal(await list.getByText(`Live ${held}`).count(), 0)
     if (shots)
