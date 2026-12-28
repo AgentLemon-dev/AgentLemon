@@ -19,9 +19,15 @@ let config: Config | null = null
 let cached: { token: string; expires: number } | undefined
 let pending: Promise<string | undefined> | undefined
 let failedUntil = 0
+let warnedMissing = false
 
 /** After a refused exchange, wait this long before asking Google again. */
 export const RETRY_AFTER_MS = 60_000
+
+/** Tests only: allow the once-per-start warning to be logged again. */
+export function resetAppCheckWarnings() {
+  warnedMissing = false
+}
 
 export interface AppCheckEnv {
   APPCHECK_DEBUG_TOKEN?: string
@@ -45,6 +51,23 @@ export function configureAppCheck(env: AppCheckEnv, project: string) {
     failedUntil = 0
   }
   config = next
+  // Once per Worker start, names only: a missing or misspelled secret would
+  // otherwise leave no trace at all. Never log a value.
+  if (!next && !warnedMissing) {
+    warnedMissing = true
+    const missing = (
+      [
+        ['APPCHECK_DEBUG_TOKEN', debugToken],
+        ['FIREBASE_APP_ID', appId],
+        ['FIREBASE_TOKEN_API_KEY', apiKey],
+      ] as const
+    )
+      .filter(([, value]) => !value)
+      .map(([name]) => name)
+    console.warn(
+      `App Check is off for the connector. Not set: ${missing.join(', ')}.`,
+    )
+  }
 }
 
 async function exchange(fetcher: Fetch, now: number) {
@@ -67,6 +90,9 @@ async function exchange(fetcher: Fetch, now: number) {
     const seconds = Number.parseInt(body.ttl ?? '', 10) || 3600
     // Renew five minutes early.
     cached = { token: body.token, expires: now + (seconds - 300) * 1000 }
+    console.log(
+      `App Check token obtained for the connector (valid ${seconds}s).`,
+    )
     return body.token
   } catch {
     return fail(now, 'no answer')

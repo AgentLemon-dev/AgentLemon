@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { appCheckPlan, boundedProvider } from '../src/lib/appCheck'
 import {
   appCheckToken,
+  resetAppCheckWarnings,
   configureAppCheck,
 } from '../packages/connector/src/appCheck'
 import { firestore } from '../packages/connector/src/firebase'
@@ -135,4 +136,38 @@ test('practice mode keeps App Check off unless a test asks for it', () => {
   assert.equal(appCheckPlan('key', true, true), 'on')
   assert.equal(appCheckPlan('key', true, false), 'off')
   assert.equal(appCheckPlan(undefined, true, true), 'off')
+})
+
+test('the connector logs when it gets a token and when its secret is missing, never the token', async () => {
+  const lines: string[] = []
+  const log = console.log
+  const warn = console.warn
+  console.log = (m: string) => lines.push(String(m))
+  console.warn = (m: string) => lines.push(String(m))
+  try {
+    resetAppCheckWarnings()
+    configureAppCheck(
+      { FIREBASE_APP_ID: 'x', APPCHECK_DEBUG_TOKEN: 'debug-secret-2' },
+      'proj',
+    )
+    configureAppCheck({ FIREBASE_APP_ID: 'x' }, 'proj')
+    const missing = lines.filter((l) => /App Check is off/.test(l))
+    assert.equal(missing.length, 1, 'logged once')
+    assert.match(missing[0], /Not set: FIREBASE_TOKEN_API_KEY\./)
+    configureAppCheck(
+      { ...ENV, APPCHECK_DEBUG_TOKEN: 'debug-secret-3' },
+      'proj',
+    )
+    const { fetcher } = exchanger()
+    assert.equal(await appCheckToken(fetcher, 5000), 'token-1')
+    assert.ok(lines.some((l) => /token obtained/.test(l)))
+    assert.ok(
+      !lines.join('\n').match(/token-1|debug-secret/),
+      'no secret in the log',
+    )
+  } finally {
+    console.log = log
+    console.warn = warn
+    configureAppCheck({}, 'proj')
+  }
 })
