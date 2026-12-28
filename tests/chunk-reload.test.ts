@@ -7,6 +7,8 @@ import { resolve } from 'node:path'
 import {
   isChunkLoadError,
   reloadForNewVersion,
+  reloadForNewVersionIfReachable,
+  siteReachable,
   type ReloadStorage,
 } from '../src/lib/chunkReload'
 import { PageLoadFailed } from '../src/components/PageErrorBoundary'
@@ -113,4 +115,31 @@ test('does not reload while offline, so the person keeps what they were doing', 
     if (before) Object.defineProperty(globalThis, 'navigator', before)
     else delete (globalThis as { navigator?: unknown }).navigator
   }
+})
+
+test('asks the site before trusting "online": no answer means the card, not a reload', async () => {
+  const dead = async () => {
+    throw new TypeError('Failed to fetch')
+  }
+  assert.equal(await siteReachable(dead as unknown as typeof fetch, 50), false)
+  const alive = async () => new Response(null, { status: 404 })
+  assert.equal(await siteReachable(alive as unknown as typeof fetch, 50), true)
+
+  let reloads = 0
+  assert.equal(
+    await reloadForNewVersionIfReachable(
+      async () => false,
+      () => (reloads++, true),
+    ),
+    false,
+  )
+  assert.equal(reloads, 0)
+  assert.equal(
+    await reloadForNewVersionIfReachable(
+      async () => true,
+      () => (reloads++, true),
+    ),
+    true,
+  )
+  assert.equal(reloads, 1)
 })
