@@ -126,6 +126,42 @@ export function isReservedId(
   return sets[kind].has(id)
 }
 
+/**
+ * True when `id` is a sample's address and the item's owner may not use it.
+ * Only the official AgentLemon account may (README section 4, proposed
+ * 2026-12-27): `officialUid` is that account's id from the one setting, and
+ * empty or missing means nobody is exempt, as before the setting existed.
+ */
+export function isReservedFor(
+  kind: 'agent' | 'skill' | 'council',
+  id: string,
+  ownerUid: string | null | undefined,
+  officialUid: string | null | undefined,
+): boolean {
+  if (!isReservedId(kind, id)) return false
+  return !(officialUid && ownerUid === officialUid)
+}
+
+/**
+ * Does saving this edit as shared claim a public address? A private item does,
+ * and so does an item sitting on a sample's address that its owner may not
+ * keep. The official owner keeps its sample address, so a public edit stays
+ * on the same page instead of moving (the move deletes the old copy).
+ */
+export function claimsPublicAddress(
+  kind: 'agent' | 'skill' | 'council',
+  live: { id: string; visibility: string; owner_uid?: string | null } | null,
+  shared: boolean,
+  officialUid: string | null | undefined,
+): boolean {
+  return (
+    live !== null &&
+    shared &&
+    (live.visibility === 'private' ||
+      isReservedFor(kind, live.id, live.owner_uid, officialUid))
+  )
+}
+
 export function reservedIdMessage(
   kind: 'agent' | 'skill' | 'council',
   id: string,
@@ -180,8 +216,11 @@ export function addressInUse(
   kind: AddressKind,
   id: string,
   taken?: ReadonlySet<string> | null,
+  official = false,
 ): boolean {
-  return id === 'new' || isReservedId(kind, id) || !!taken?.has(id)
+  return (
+    id === 'new' || (!official && isReservedId(kind, id)) || !!taken?.has(id)
+  )
 }
 
 /**

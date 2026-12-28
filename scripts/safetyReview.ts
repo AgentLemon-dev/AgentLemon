@@ -28,7 +28,7 @@ import type {
 } from './aiReview'
 import { callGroq } from './groqClient'
 import { holdId } from './moderationWatch'
-import { isReservedId, reservedIdMessage } from '../src/lib/reservedIds'
+import { isReservedFor, reservedIdMessage } from '../src/lib/reservedIds'
 import {
   backfillQueued,
   finishRequest,
@@ -65,6 +65,11 @@ export interface Deps {
   /** Called once an item has its verdict; clears the author's request. */
   finish(c: Candidate): Promise<void>
   isAdmin(uid: string): Promise<boolean>
+  /**
+   * The official account's id (official_account/current), or null when none is
+   * set. Its items may sit on a sample's address; nobody else's may.
+   */
+  officialUid?: string | null
   getReview(key: string): Promise<StoredReview | null>
   /**
    * When the item's version number already has a frozen public snapshot (it
@@ -157,7 +162,7 @@ export async function runReview(deps: Deps): Promise<Summary> {
     const isAdmin =
       !!c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))
     const lint = lintFor(c.kind, c.record)
-    if (isReservedId(c.kind, c.id)) {
+    if (isReservedFor(c.kind, c.id, c.record.owner_uid, deps.officialUid)) {
       // A sample's address: the catalog would keep the sample and drop this
       // item, so it would be public but impossible to find. Tell the author.
       const reasons = [
@@ -482,7 +487,11 @@ async function main() {
   const backfilled = await backfillQueued(adminDb)
   if (backfilled)
     console.log(`Queued ${backfilled} live items for verification`)
+  const official = (await adminDb.doc('official_account/current').get()).get(
+    'uid',
+  )
   const summary = await runReview({
+    officialUid: typeof official === 'string' && official ? official : null,
     list: () => listCandidates(stores),
     async isAdmin(uid) {
       if (!adminCache.has(uid))

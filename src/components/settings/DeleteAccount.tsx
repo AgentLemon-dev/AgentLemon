@@ -8,6 +8,7 @@ import {
   signedInRecently,
 } from '@/lib/accountDeletion'
 import { clearBrowserMemory } from '@/lib/testAccounts'
+import { useOfficialUid } from '@/lib/useOfficialUid'
 import { dangerButton, inputClass, secondaryButton } from '../studio/parts'
 
 type Phase = 'idle' | 'confirming' | 'working'
@@ -26,6 +27,9 @@ export function DeleteAccount() {
   // them too). Hidden until we know, so it never flashes up for an admin.
   const [admin, setAdmin] = useState<boolean | null>(null)
   const uid = user?.uid ?? null
+  // The official AgentLemon account is never deleted (README section 4,
+  // proposed 2026-12-27). Hidden until the setting is read.
+  const officialUid = useOfficialUid(!!user)
   useEffect(() => {
     if (!uid) return
     let active = true
@@ -37,7 +41,8 @@ export function DeleteAccount() {
       active = false
     }
   }, [uid])
-  if (!user || admin !== false) return null
+  if (!user || admin !== false || officialUid === undefined) return null
+  if (officialUid === user.uid) return null
 
   const fresh = signedInRecently(user.signedInAt)
 
