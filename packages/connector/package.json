@@ -1,6 +1,6 @@
 {
   "name": "agentlemon-connector",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "AgentLemon remote connector: the public registry as a stateless MCP server on Cloudflare Workers",
   "type": "module",

@@ -11,10 +11,15 @@ interface VerificationFile {
 }
 
 let loaded: Promise<VerificationFile | null> | undefined
+let loadedAt = 0
+/** A tab left open must not keep an old review file for hours. */
+export const VERIFICATION_MAX_AGE_MS = 60_000
 
 /** One small static file, built with the catalog. No database reads. */
-export function loadVerification() {
-  loaded ??= fetch('/verification.json')
+export function loadVerification(now: number = Date.now()) {
+  if (loaded && now - loadedAt > VERIFICATION_MAX_AGE_MS) loaded = undefined
+  if (!loaded) loadedAt = now
+  loaded ??= fetch('/verification.json', { cache: 'no-cache' })
     .then((response) => (response.ok ? response.json() : null))
     .then((data: unknown) => {
       const file = data as Partial<VerificationFile> | null
@@ -71,9 +76,16 @@ export function useVerification(kind: ItemKind, id: string) {
       })
     refresh()
     listeners.add(refresh)
+    // Coming back to a tab that stayed open across a rebuild: read the review
+    // file again, so an edited item does not keep an old Verified badge.
+    const visible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', visible)
     return () => {
       active = false
       listeners.delete(refresh)
+      document.removeEventListener('visibilitychange', visible)
     }
   }, [kind, id])
   return state
