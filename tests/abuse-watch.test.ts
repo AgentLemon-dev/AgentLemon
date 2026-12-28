@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   decide,
+  fetchSlots,
   inBackupWindow,
   issueBody,
   parseSeries,
@@ -110,7 +111,7 @@ test('parseSeries adds series together and ignores junk', () => {
       {
         points: [
           {
-            interval: { startTime: '2026-12-29T12:00:00Z' },
+            interval: { endTime: '2026-12-29T12:10:00Z' },
             value: { int64Value: '5' },
           },
         ],
@@ -118,10 +119,10 @@ test('parseSeries adds series together and ignores junk', () => {
       {
         points: [
           {
-            interval: { startTime: '2026-12-29T12:00:00Z' },
+            interval: { endTime: '2026-12-29T12:10:00Z' },
             value: { int64Value: '7' },
           },
-          { interval: { startTime: 'nonsense' }, value: { int64Value: '9' } },
+          { interval: { endTime: 'nonsense' }, value: { int64Value: '9' } },
         ],
       },
     ],
@@ -148,4 +149,55 @@ test('the alert text names no account and says nothing was frozen', () => {
   )
   assert.match(text, /Nothing has been frozen/)
   assert.match(text, /180,000/)
+})
+
+// A stand-in that anchors 10-minute buckets to the requested end time, as the
+// Monitoring API documents its alignment.
+function monitoring(perSlot: number, seen: URL[] = []): typeof fetch {
+  return (async (input: string | URL | Request) => {
+    const url = new URL(String(input))
+    seen.push(url)
+    const end = Date.parse(url.searchParams.get('interval.endTime')!)
+    const points = Array.from({ length: 7 * 144 }, (_, i) => ({
+      interval: { endTime: new Date(end - i * SLOT).toISOString() },
+      value: { int64Value: String(i < 9 ? perSlot : 300) },
+    }))
+    return Response.json({ timeSeries: [{ points }] })
+  }) as typeof fetch
+}
+
+test('a fast reader is seen whatever minute the check runs', async () => {
+  for (let minute = 0; minute < 10; minute += 1) {
+    const at = Date.UTC(2026, 11, 29, 12, 40 + minute, 13)
+    const seen: URL[] = []
+    const slots = await fetchSlots('p', 't', at, monitoring(200_000, seen))
+    assert.equal(
+      Date.parse(seen[0]!.searchParams.get('interval.endTime')!) % SLOT,
+      0,
+    )
+    assert.equal(decide(slots, at).alert, true, `minute ${minute}`)
+  }
+})
+
+test('an empty answer is an error, not a quiet day', async () => {
+  const empty = (async () => Response.json({})) as unknown as typeof fetch
+  await assert.rejects(fetchSlots('p', 't', NOW, empty), /no read counts/)
+})
+
+test('buckets a few seconds off the clock are still counted', () => {
+  const body = {
+    timeSeries: [
+      {
+        points: [
+          {
+            interval: { endTime: '2026-12-29T12:09:47Z' },
+            value: { int64Value: '4' },
+          },
+        ],
+      },
+    ],
+  }
+  assert.deepEqual(parseSeries(body), [
+    { start: Date.UTC(2026, 11, 29, 12, 0), reads: 4 },
+  ])
 })

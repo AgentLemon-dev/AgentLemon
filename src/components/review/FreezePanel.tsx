@@ -111,12 +111,11 @@ export function FreezePanel() {
       <p className="text-fg-muted">
         Use this for an account that is clearly a bot or an attack, not for
         someone who is only annoying (mute or ban them in Rooms instead). A
-        frozen account cannot follow, chat or ask for a review at once. Its
-        sign-in is turned off within about two minutes, but a page that is
-        already open can keep reading, and so can the connector, until its
-        sign-in token expires (up to an hour). The person can still open the
-        site to see the notice, and cannot delete the account while frozen.
-        Unfreeze undoes it.
+        frozen account cannot follow, chat or report at once. Its sign-in is
+        turned off within about two minutes, but a page that is already open can
+        keep reading, and so can the connector, until its sign-in token expires
+        (up to an hour). The person can still open the site to see the notice,
+        and cannot delete the account while frozen. Unfreeze undoes it.
       </p>
       <form onSubmit={find} className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1">

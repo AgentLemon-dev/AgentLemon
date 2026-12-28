@@ -58,3 +58,57 @@ test('freeze sync disables, re-enables, skips admins, and holds deletions', asyn
     await deleteApp(app)
   }
 })
+
+test('a half-done freeze or unfreeze is finished by a later run', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-retry' }, 'retry')
+  const db = getFirestore(app)
+  const auth = getAuth(app)
+  const failing = (method: 'updateUser' | 'revokeRefreshTokens') =>
+    new Proxy(auth, {
+      get(target, property) {
+        if (property === method)
+          return async () => {
+            throw Object.assign(new Error('secret detail'), {
+              code: 'auth/insufficient-permission',
+            })
+          }
+        const value = Reflect.get(target, property)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+  try {
+    await auth.createUser({ uid: 'bot', email: 'bot@example.com' })
+    await auth.createUser({ uid: 'off', email: 'off@example.com' })
+    await auth.updateUser('off', { disabled: true })
+    // Token times are whole seconds, so let the freeze come later.
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    const mark = (uid: string) =>
+      db.doc(`frozen_accounts/${uid}`).set({ frozen_at: Timestamp.now() })
+    await mark('bot')
+
+    const noRevoke = await syncFreezes(db, failing('revokeRefreshTokens'))
+    assert.deepEqual(noRevoke.problems, [
+      'disable: auth/insufficient-permission',
+    ])
+    assert.equal((await syncFreezes(db, auth)).disabled, 1)
+    assert.equal((await syncFreezes(db, auth)).disabled, 0)
+
+    await db.doc('frozen_accounts/bot').delete()
+    const noEnable = await syncFreezes(db, failing('updateUser'))
+    assert.deepEqual(noEnable.problems, [
+      'enable: auth/insufficient-permission',
+    ])
+    assert.equal((await auth.getUser('bot')).customClaims?.frozen, true)
+    assert.equal((await syncFreezes(db, auth)).enabled, 1)
+    assert.equal((await auth.getUser('bot')).disabled, false)
+
+    // An account that was already disabled stays disabled after an unfreeze.
+    await mark('off')
+    await syncFreezes(db, auth)
+    await db.doc('frozen_accounts/off').delete()
+    await syncFreezes(db, auth)
+    assert.equal((await auth.getUser('off')).disabled, true)
+  } finally {
+    await deleteApp(app)
+  }
+})

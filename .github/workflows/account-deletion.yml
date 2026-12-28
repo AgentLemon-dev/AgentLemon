@@ -6,6 +6,8 @@ name: Account deletion
 # sign-in and, an hour later, finishes and removes the request. The sweep of
 # what single deletions leave behind (old versions of deleted items, hidden
 # comment text) runs only when a person starts it by hand.
+# The connector Worker starts this every 30 minutes with dry_run=false. GitHub's
+# own timer, which fires only every few hours here, is the backup.
 on:
   schedule:
     - cron: '*/15 * * * *'
@@ -23,6 +25,8 @@ on:
 permissions:
   contents: read
   actions: write
+  # Only for the alarm at the end.
+  issues: write
 
 concurrency:
   group: account-deletion
@@ -51,7 +55,9 @@ jobs:
             printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::FIREBASE_SERVICE_ACCOUNT is not set. Skipping."
+            # People were promised a deletion, so skipping quietly is a failure.
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set. Nothing was erased."
+            exit 1
           fi
       - name: Erase requested accounts
         id: erase
@@ -59,8 +65,8 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
-          # A timer run really erases. Only a person starting it by hand can
-          # choose a dry run, and a manual run defaults to one.
+          # A timer run really erases. A run started by hand is a dry run unless
+          # the person unticks it; the Worker sends dry_run=false.
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
           # The sweep also erases leftovers of items deleted before this
           # shipped, so it never runs on a timer. Only a person starting a
@@ -70,10 +76,26 @@ jobs:
       # Starts the export now so an erased public item leaves the catalog
       # without waiting for the next hourly run.
       - name: Rebuild the catalog
-        if: ${{ !cancelled() && steps.erase.outputs.finished != '' && steps.erase.outputs.finished != '0' && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && steps.erase.outputs.finished != '' && steps.erase.outputs.finished != '0' && (github.event_name == 'schedule' || !inputs.dry_run) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run ci.yml --ref main -f scheduled=true
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
+      # One open issue at a time, assigned to the owner so GitHub notifies them.
+      # The repository is public: the issue says that a run failed, never whose
+      # request it was. cancelled() covers a run that hits the time limit.
+      - name: Raise the alarm
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Account deletion failed
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="An account deletion run did not finish, so a deletion request may be stuck. Failed requests are tried again on a later run. Close this once a run succeeds. Run: $RUN"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
+          # Failed requests retry about hourly, so an open issue is left alone.
+          if [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --assignee aarmenia10
+          fi

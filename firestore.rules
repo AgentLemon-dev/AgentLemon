@@ -4,10 +4,10 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function verifiedEmail() { return signedIn() && request.auth.token.email_verified == true; }
     // A frozen account (docs/ACCOUNT_FREEZE.md) cannot write where activeVerified()
-    // is used: follows, chat posts, reports, deletion requests. It adds one billed
-    // read, so it is on those writes only, never on reads. Votes, comments and
-    // item writes sit at the 1000-expression limit and cannot take it; the freeze
-    // job disables the sign-in for those.
+    // is used: follows, chat posts, item and chat reports, review requests and
+    // deletion requests. It adds one billed read, so it is on those writes only,
+    // never on reads. Votes, comments, publishing and other writes are not
+    // checked here; the freeze job disables the sign-in for those.
     function frozenAccount(uid) { return exists(/databases/$(database)/documents/frozen_accounts/$(uid)); }
     function activeVerified() { return verifiedEmail() && !frozenAccount(request.auth.uid); }
     function bounded() { return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 50; }
@@ -717,12 +717,12 @@ service cloud.firestore {
       match /reports/{userId} {
         allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
         allow list: if isAdmin() && bounded();
-        allow create: if verifiedEmail() && request.auth.uid == userId
+        allow create: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
           && validReport(request.resource.data)
           && request.resource.data.created_at == request.time;
-        allow update: if verifiedEmail() && request.auth.uid == userId
+        allow update: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
           && validReport(request.resource.data)
@@ -935,12 +935,12 @@ service cloud.firestore {
       match /reports/{userId} {
         allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
         allow list: if isAdmin() && bounded();
-        allow create: if verifiedEmail() && request.auth.uid == userId
+        allow create: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid
           && validReport(request.resource.data)
           && request.resource.data.created_at == request.time;
-        allow update: if verifiedEmail() && request.auth.uid == userId
+        allow update: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid
           && validReport(request.resource.data)
@@ -1118,12 +1118,12 @@ service cloud.firestore {
       // Same shape and limits as agent and skill reports (docs/RATINGS.md 2.4).
       allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
       allow list: if isAdmin() && bounded();
-      allow create: if verifiedEmail() && request.auth.uid == userId
+      allow create: if activeVerified() && request.auth.uid == userId
         && readableAgent(get(councilPath(id)).data)
         && request.auth.uid != get(councilPath(id)).data.owner_uid
         && validReport(request.resource.data)
         && request.resource.data.created_at == request.time;
-      allow update: if verifiedEmail() && request.auth.uid == userId
+      allow update: if activeVerified() && request.auth.uid == userId
         && readableAgent(get(councilPath(id)).data)
         && request.auth.uid != get(councilPath(id)).data.owner_uid
         && validReport(request.resource.data)
@@ -1478,7 +1478,7 @@ service cloud.firestore {
           && request.resource.data.text == '' && request.resource.data.items == [];
 
         match /chat_reports/{reporterUid} {
-          allow create: if signedIn() && request.auth.uid == reporterUid
+          allow create: if signedIn() && request.auth.uid == reporterUid && !frozenAccount(reporterUid)
             && validChatReport(roomId, messageId, request.resource.data);
           allow update: if isAdmin() && resource.data.dismissed == false
             && request.resource.data.dismissed == true

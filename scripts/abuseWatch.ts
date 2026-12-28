@@ -160,13 +160,16 @@ export function parseSeries(body: unknown): Slot[] {
       (
         one as {
           points?: {
-            interval: { startTime: string }
+            interval: { endTime: string }
             value: { int64Value?: string }
           }[]
         }
       ).points ?? []
     for (const point of points) {
-      const start = Date.parse(point.interval.startTime)
+      // Placed by the end of the bucket, snapped to the nearest 10-minute mark,
+      // so buckets Google anchors a little off the clock still count.
+      const end = Date.parse(point.interval.endTime)
+      const start = Math.round(end / slotMs) * slotMs - slotMs
       const reads = Number(point.value.int64Value ?? 0)
       if (Number.isFinite(start) && Number.isFinite(reads))
         totals.set(start, (totals.get(start) ?? 0) + reads)
@@ -182,27 +185,42 @@ export async function fetchSlots(
   fetcher: typeof fetch = fetch,
   baseUrl = 'https://monitoring.googleapis.com',
 ): Promise<Slot[]> {
-  const params = new URLSearchParams({
-    filter: 'metric.type="firestore.googleapis.com/document/read_count"',
-    'interval.startTime': new Date(
-      now - HISTORY_DAYS * 86_400_000 - 3_600_000,
-    ).toISOString(),
-    'interval.endTime': new Date(now).toISOString(),
-    'aggregation.alignmentPeriod': `${SLOT_MINUTES * 60}s`,
-    'aggregation.perSeriesAligner': 'ALIGN_SUM',
-    'aggregation.crossSeriesReducer': 'REDUCE_SUM',
-    pageSize: '1500',
-  })
-  const response = await fetcher(
-    `${baseUrl}/v3/projects/${project}/timeSeries?${params}`,
-    {
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(30_000),
-    },
-  )
-  // Monitoring says 403 when the service account lacks the Viewer role.
-  if (!response.ok) throw new Error(`Monitoring answered ${response.status}`)
-  return parseSeries(await response.json())
+  // Google counts the buckets back from the end time, so ask for an end that is
+  // on a 10-minute mark.
+  const end = Math.floor(now / slotMs) * slotMs
+  const slots = new Map<number, number>()
+  let pageToken = ''
+  do {
+    const params = new URLSearchParams({
+      filter: 'metric.type="firestore.googleapis.com/document/read_count"',
+      'interval.startTime': new Date(
+        end - HISTORY_DAYS * 86_400_000 - 3_600_000,
+      ).toISOString(),
+      'interval.endTime': new Date(end).toISOString(),
+      'aggregation.alignmentPeriod': `${SLOT_MINUTES * 60}s`,
+      'aggregation.perSeriesAligner': 'ALIGN_SUM',
+      'aggregation.crossSeriesReducer': 'REDUCE_SUM',
+      pageSize: '1500',
+      ...(pageToken ? { pageToken } : {}),
+    })
+    const response = await fetcher(
+      `${baseUrl}/v3/projects/${project}/timeSeries?${params}`,
+      {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(30_000),
+      },
+    )
+    // Monitoring says 403 when the service account lacks the Viewer role.
+    if (!response.ok) throw new Error(`Monitoring answered ${response.status}`)
+    const body = (await response.json()) as { nextPageToken?: string }
+    for (const slot of parseSeries(body))
+      slots.set(slot.start, (slots.get(slot.start) ?? 0) + slot.reads)
+    pageToken = body.nextPageToken ?? ''
+  } while (pageToken)
+  // The site reads something every hour, so an empty week means the check is
+  // looking in the wrong place, not that all is well.
+  if (slots.size === 0) throw new Error('Monitoring returned no read counts')
+  return [...slots].map(([start, reads]) => ({ start, reads }))
 }
 
 export function issueBody(v: Verdict, when: Date): string {
