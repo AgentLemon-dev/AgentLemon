@@ -13,6 +13,7 @@ Proposed 2026-12-27 (README section 4, waiting for approval). One account owns t
 - The export reads the starter items from Firestore, ignores anyone else's item on a sample address, and takes Verified from `moderation_state/verification`.
 - The account is never deleted (rules, deletion job, Settings) and never a test account (rules, wipe code).
 - The safety review treats its items like an admin's.
+- The account cannot be frozen (rules, freeze job).
 
 ## Running the move (Aidan only, after PR 227 is live and tested)
 

@@ -1,5 +1,7 @@
+import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
+import { syncFreezes } from '../scripts/freezeSync'
 import {
   assertFails,
   assertSucceeds,
@@ -178,6 +180,25 @@ test('the official account setting gates sample addresses, the username, deletio
         .firestore()
     await assertFails(ask(fresh('official', OFFICIAL_EMAIL), 'official'))
     await assertSucceeds(ask(fresh('person'), 'person'))
+
+    // Never frozen: an admin cannot list it, and the job that disables
+    // sign-ins skips an entry written some other way.
+    const freeze = (uid: string) =>
+      setDoc(doc(admin, `frozen_accounts/${uid}`), {
+        frozen_at: serverTimestamp(),
+        frozen_by: 'admin',
+        note: '',
+      })
+    await assertFails(freeze('official'))
+    await assertSucceeds(freeze('person'))
+    await db.doc('frozen_accounts/person').delete()
+    await db.doc('frozen_accounts/official').set({ frozen_at: new Date() })
+    const synced = await syncFreezes(db, {
+      getUser: async () => assert.fail('the official sign-in was touched'),
+      listUsers: async () => ({ users: [] }),
+    } as never)
+    assert.deepEqual(synced, { disabled: 0, enabled: 0, problems: [] })
+    await db.doc('frozen_accounts/official').delete()
 
     // Never a test account: listing its email is refused, an admin cannot
     // add it, and even a listed entry cannot wipe its profile.

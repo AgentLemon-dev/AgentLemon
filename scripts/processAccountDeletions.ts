@@ -60,6 +60,12 @@ export async function processDeletions(
     const failedAt = ms(request.get('failed_at'))
     if (erasedAt !== null && now - erasedAt < SECOND_PASS_AFTER_MS) continue
     if (failedAt !== null && now - failedAt < RETRY_AFTER_MS) continue
+    // A frozen account cannot erase itself (docs/ACCOUNT_FREEZE.md): the
+    // request waits, untouched, until an admin unfreezes the account.
+    if ((await db.doc(`frozen_accounts/${request.id}`).get()).exists) {
+      log('A request is waiting because the account is frozen.')
+      continue
+    }
     attempted += 1
     try {
       const { report, problems, refused } = await eraseAccount(
