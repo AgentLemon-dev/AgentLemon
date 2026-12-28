@@ -9,12 +9,15 @@ import { SearchNameLine } from '@/components/seo/SearchNameLine'
 import { applyItemSeo } from '@/lib/seoTags'
 import { skillRepository, type SkillIndexResult } from '@/lib/skillRepository'
 import { closeDetail, Link, useRoute } from '@/router/Router'
+import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 
 /** One public skill, from skills.json and its version file. No database reads. */
 export default function SkillPage() {
   const { route, go } = useRoute()
   const id = route.params.id
   const [index, setIndex] = useState<SkillIndexResult | null>(null)
+  const blockedUsers = useBlockedUsers()
 
   useEffect(() => {
     let active = true
@@ -50,6 +53,14 @@ export default function SkillPage() {
             : `No public skill is called ${id}. It may be private, waiting for review, or taken down.`}
         </p>
         <p className="mt-4">{back}</p>
+      </PageShell>
+    )
+
+  if (isBlockedUser(blockedUsers, skill.author))
+    return (
+      <PageShell title="Skill hidden">
+        <BlockedItemNotice author={skill.author} noun="skill" />
+        <p className="mt-8">{back}</p>
       </PageShell>
     )
 

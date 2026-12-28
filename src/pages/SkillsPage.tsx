@@ -9,6 +9,7 @@ import {
 import { primaryButton } from '@/components/studio/parts'
 import { SkillCard } from '@/components/skills/SkillCard'
 import { cn, primaryButtonClass } from '@/components/ui'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
@@ -47,10 +48,12 @@ export default function SkillsPage() {
   }
   const reset = () => patch({ keyword: '', tag: null })
 
-  const visible = useMemo(
-    () => (index ? querySkills(index.skills, query) : []),
-    [index, query],
+  const withoutBlocked = useWithoutBlocked()
+  const shown = useMemo(
+    () => (index ? withoutBlocked(index.skills, (s) => s.author) : []),
+    [index, withoutBlocked],
   )
+  const visible = useMemo(() => querySkills(shown, query), [shown, query])
   const filtered = query.keyword !== '' || query.tag !== null
   const tagLabel = AGENT_CATEGORIES.find((c) => c.tag === query.tag)?.label
 

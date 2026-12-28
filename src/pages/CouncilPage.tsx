@@ -5,6 +5,9 @@ import {
   explainers,
 } from '@/components/detail/SaveExplainer'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
+import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
 import { InstallDialog } from '@/components/detail/InstallDialog'
@@ -69,6 +72,7 @@ export default function CouncilPage() {
   const account = params.has('mine') || params.has('shared')
   const { user, status, openSignIn } = useAuth()
   const uid = user?.uid
+  const blockedUsers = useBlockedUsers()
   const [view, setView] = useState<View | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -296,6 +300,19 @@ export default function CouncilPage() {
       return 'Your version is in My items. Edit it any time; the author’s updates won’t change it.'
     })
   }
+  if (
+    view.public &&
+    uid !== council.author.uid &&
+    isBlockedUser(blockedUsers, council.author)
+  )
+    return (
+      <PageShell
+        title="Council hidden"
+        onClose={() => closeDetail(go, account ? '/me' : '/councils')}
+      >
+        <BlockedItemNotice author={council.author} noun="council" />
+      </PageShell>
+    )
   return (
     <PageShell
       title={council.name}
@@ -356,6 +373,13 @@ export default function CouncilPage() {
               >
                 Report
               </button>
+            )}
+            {view.public && uid !== council.author.uid && (
+              <BlockPersonButton
+                uid={council.author.uid}
+                handle={council.author.handle}
+                className={secondaryButton}
+              />
             )}
           </div>
         )}

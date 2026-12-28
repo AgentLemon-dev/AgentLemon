@@ -1,5 +1,5 @@
 import { primaryButtonClass } from '@/components/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { formatRelativeTime } from '@/lib/format'
 import { hasBlockedWord } from '@/lib/blockedWords'
@@ -13,6 +13,8 @@ import {
   type ItemKind,
   type RatingComment,
 } from '@/services/ratings'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { ReportDialog } from './ReportDialog'
 import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 
@@ -32,7 +34,13 @@ export function CommentsSection({
   const { status, user, openSignIn } = useAuth()
   const uid = status === 'signed-in' && user ? user.uid : null
 
-  const [comments, setComments] = useState<RatingComment[]>(initialComments)
+  const [allComments, setComments] = useState<RatingComment[]>(initialComments)
+  const withoutBlocked = useWithoutBlocked()
+  // Comments by people you blocked stay out of the list and the count.
+  const comments = useMemo(
+    () => withoutBlocked(allComments, (c) => ({ handle: c.author_handle })),
+    [allComments, withoutBlocked],
+  )
   const [body, setBody] = useState('')
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -216,6 +224,12 @@ export function CommentsSection({
                       >
                         Report
                       </button>
+                    )}
+                    {canReport && (
+                      <BlockPersonButton
+                        handle={comment.author_handle}
+                        className="hover:underline"
+                      />
                     )}
                   </div>
                 </div>

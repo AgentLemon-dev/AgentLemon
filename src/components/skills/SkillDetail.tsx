@@ -7,6 +7,7 @@ import { AuthorLink, CopyButton } from '@/components/ui'
 import { Notice, smallButton, VisibilityLabel } from '@/components/studio/parts'
 import { VoteButtons } from '@/components/ratings/VoteButtons'
 import { CommentsSection } from '@/components/ratings/CommentsSection'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { fetchRatings, type RatingData } from '@/lib/blockedWords'
 import { formatRelativeTime } from '@/lib/format'
@@ -169,6 +170,13 @@ export function SkillDetail({
                 >
                   Report
                 </button>
+              )}
+              {uid && uid !== skill.author.uid && (
+                <BlockPersonButton
+                  uid={skill.author.uid}
+                  handle={skill.author.handle}
+                  className="rounded-full bg-surface-2 px-3 py-1 text-xs text-fg-muted hover:text-fg"
+                />
               )}
             </div>
           </Row>

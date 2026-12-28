@@ -3,6 +3,7 @@ import { SearchX } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowIcon, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { DEFAULT_QUERY, queryAgents } from '@/lib/catalog'
 import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { queryCouncils } from '@/lib/councilSearch'
@@ -71,25 +72,43 @@ export default function SearchPage() {
     [location.search],
   )
   const { agents, skills, councils } = useCatalogs()
+  const withoutBlocked = useWithoutBlocked()
 
   const agentHits = useMemo(
     () =>
       agents.state === 'ready'
-        ? queryAgents(agents.items, { ...DEFAULT_QUERY, keyword })
+        ? queryAgents(
+            withoutBlocked(agents.items, (a) => a.author),
+            {
+              ...DEFAULT_QUERY,
+              keyword,
+            },
+          )
         : [],
-    [agents, keyword],
+    [agents, keyword, withoutBlocked],
   )
   const skillHits = useMemo(
     () =>
       skills.state === 'ready'
-        ? querySkills(skills.items, { ...DEFAULT_SKILL_QUERY, keyword })
+        ? querySkills(
+            withoutBlocked(skills.items, (s) => s.author),
+            {
+              ...DEFAULT_SKILL_QUERY,
+              keyword,
+            },
+          )
         : [],
-    [skills, keyword],
+    [skills, keyword, withoutBlocked],
   )
   const councilHits = useMemo(
     () =>
-      councils.state === 'ready' ? queryCouncils(councils.items, keyword) : [],
-    [councils, keyword],
+      councils.state === 'ready'
+        ? queryCouncils(
+            withoutBlocked(councils.items, (c) => c.author),
+            keyword,
+          )
+        : [],
+    [councils, keyword, withoutBlocked],
   )
 
   const loading = [agents, skills, councils].some((l) => l.state === 'loading')

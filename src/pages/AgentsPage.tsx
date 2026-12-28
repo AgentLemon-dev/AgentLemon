@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BlockedAgentDialog } from '@/components/blocks/BlockedAgentDialog'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { AgentGrid } from '@/components/AgentGrid'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
 import { ExplorerToolbar } from '@/components/ExplorerToolbar'
@@ -53,8 +55,13 @@ let cachedQuery: CatalogQuery = DEFAULT_QUERY
  * `/agents?agent=<id>` and `/?agent=<id>` redirect there.
  */
 export default function AgentsPage() {
-  const [agents, setAgents] = useState<AgentManifest[]>(
+  const [allAgents, setAgents] = useState<AgentManifest[]>(
     () => cachedAgents ?? [],
+  )
+  const withoutBlocked = useWithoutBlocked()
+  const agents = useMemo(
+    () => withoutBlocked(allAgents, (agent) => agent.author),
+    [allAgents, withoutBlocked],
   )
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(() =>
     cachedAgents ? 'ready' : 'loading',
@@ -137,8 +144,8 @@ export default function AgentsPage() {
 
   const visible = useMemo(() => queryAgents(agents, query), [agents, query])
   const openedAgent = useMemo(
-    () => agents.find((agent) => agent.id === openId) ?? null,
-    [agents, openId],
+    () => allAgents.find((agent) => agent.id === openId) ?? null,
+    [allAgents, openId],
   )
 
   // Keep the title and description search engines were given for this agent.
@@ -191,7 +198,10 @@ export default function AgentsPage() {
         </Reveal>
       </main>
 
-      {openedAgent && (
+      {openedAgent && !agents.includes(openedAgent) && (
+        <BlockedAgentDialog agent={openedAgent} onClose={closeAgent} />
+      )}
+      {openedAgent && agents.includes(openedAgent) && (
         <AgentDetailModal
           key={openedAgent.id}
           agent={openedAgent}
