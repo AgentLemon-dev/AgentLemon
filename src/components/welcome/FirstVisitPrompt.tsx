@@ -56,6 +56,18 @@ export function FirstVisitPrompt() {
     }
   }, [stage, skipped])
 
+  // Once it sits in a corner, add room under the page so the last footer
+  // links can be scrolled clear of it.
+  const docked = !skipped && (stage === 'side' || stage === 'mini')
+  useEffect(() => {
+    if (!docked) return
+    const { style } = document.body
+    style.paddingBottom = '5rem'
+    return () => {
+      style.paddingBottom = ''
+    }
+  }, [docked])
+
   function dismiss() {
     markSeen()
     setStage('mini')
@@ -99,7 +111,7 @@ export function FirstVisitPrompt() {
         ref={prompt}
         role={centered ? 'dialog' : undefined}
         aria-modal={centered || undefined}
-        aria-label={centered ? 'Unsure where to start?' : undefined}
+        aria-label={centered ? 'Confused? Try Agent Lemon Academy' : undefined}
         tabIndex={centered ? -1 : undefined}
         onKeyDown={onKeyDown}
         className={cn(

@@ -30,7 +30,9 @@ async function visit(t, path, width, reducedMotion = 'no-preference') {
   await page.locator('main').waitFor()
   return {
     page,
-    dialog: page.getByRole('dialog', { name: 'Unsure where to start?' }),
+    dialog: page.getByRole('dialog', {
+      name: 'Confused? Try Agent Lemon Academy',
+    }),
     link: page.getByRole('link', { name: /Try Agent Lemon Academy/ }),
     close: page.getByRole('button', { name: 'Minimize Academy prompt' }),
     mini: page.getByRole('link', { name: 'Open Agent Lemon Academy' }),
@@ -80,6 +82,18 @@ for (const width of [375, 1440]) {
     await checkPosition(page, mini, width)
     assert.equal(await link.count(), 0)
     assert.equal(await close.count(), 0)
+    // Nothing in the footer stays stuck under the prompt.
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    const miniBox = await mini.boundingBox()
+    for (const item of await page.locator('body > div footer a').all()) {
+      const box = await item.boundingBox()
+      assert.ok(
+        !box ||
+          box.y + box.height <= miniBox.y ||
+          box.x + box.width <= miniBox.x ||
+          box.x >= miniBox.x + miniBox.width,
+      )
+    }
     await image.click()
     await page.waitForURL('**/academy')
     assert.equal(await image.count(), 0)
