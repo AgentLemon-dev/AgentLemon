@@ -152,7 +152,7 @@ export function MessageActionDialog({
         {action === 'block' && (
           <p>
             Hide {handle}’s messages, items and comments everywhere on
-            AgentLemon, and stop them following you. You can unblock them from
+            AgentLemon. You stop following each other. You can unblock them from
             the room header or in Settings under Blocked people.
           </p>
         )}

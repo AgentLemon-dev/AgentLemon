@@ -59,9 +59,10 @@ export function BlockedPeople() {
     <div className="space-y-4">
       <p className="max-w-2xl text-fg-muted">
         You do not see blocked people’s items, comments or chat messages
-        anywhere on AgentLemon, and they cannot follow you. They are not told.
-        Blocking only changes what you see: public pages still show their work
-        to people who are signed out, and a block does not hide you from them.
+        anywhere on AgentLemon, and they cannot follow you. Blocking also
+        unfollows them. They are not told. Blocking only changes what you see:
+        public pages still show their work to people who are signed out, and a
+        block does not hide you from them.
       </p>
       {blocked.failed ? (
         <p role="alert" className="text-danger-text">

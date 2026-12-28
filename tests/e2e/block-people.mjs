@@ -270,11 +270,17 @@ for (const width of [1440, 375]) {
     await page.getByText(`@${bad.handle}`).waitFor()
   })
 
-  test(`Blocking removes their follow of you at ${width}px`, async (t) => {
+  test(`Blocking removes follows both ways at ${width}px`, async (t) => {
     const { page, me, bad } = await run(t, width, async ({ me, bad }) => {
       await db.doc(`users/${me.uid}/followers/${bad.uid}`).set({
         follower_uid: bad.uid,
         target_uid: me.uid,
+        status: 'active',
+        created_at: FieldValue.serverTimestamp(),
+      })
+      await db.doc(`users/${bad.uid}/followers/${me.uid}`).set({
+        follower_uid: me.uid,
+        target_uid: bad.uid,
         status: 'active',
         created_at: FieldValue.serverTimestamp(),
       })
@@ -287,6 +293,7 @@ for (const width of [1440, 375]) {
       .click()
     await page.getByText(`You blocked @${bad.handle}.`).waitFor()
     await gone(`users/${me.uid}/followers/${bad.uid}`)
+    await gone(`users/${bad.uid}/followers/${me.uid}`)
   })
 }
 

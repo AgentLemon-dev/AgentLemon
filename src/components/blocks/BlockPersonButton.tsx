@@ -106,8 +106,8 @@ export function BlockPersonButton({
         >
           <p>
             You will stop seeing {name}’s items, comments and chat messages
-            across AgentLemon, and they can no longer follow you. They are not
-            told.
+            across AgentLemon. You stop following them, and they can no longer
+            follow you. They are not told.
           </p>
           <p className="mt-3 text-fg-muted">
             You can undo this any time in Settings under Blocked people. A block
