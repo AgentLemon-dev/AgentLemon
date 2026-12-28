@@ -11,9 +11,25 @@ import { useCallback, useSyncExternalStore } from 'react'
 export interface BlockedSnapshot {
   /** False until the first answer from the server, and while signed out. */
   ready: boolean
+  /** True when the list could not be read, so nothing is hidden. */
+  failed?: boolean
   uids: ReadonlySet<string>
   /** Lower-case usernames of blocked people, as far as they are known. */
   handles: ReadonlySet<string>
+}
+
+/**
+ * The account that owns the starter items. Blocking it would empty the site, so
+ * it has no Block button and a block on it is ignored. Nobody else can take
+ * these usernames (`RESERVED_HANDLES`); `agentforge` is also its old id.
+ */
+export function isOfficialAccount(who: WhoIsIt): boolean {
+  const handle = who.handle?.toLowerCase()
+  return (
+    who.uid === 'agentforge' ||
+    handle === 'agentlemon' ||
+    handle === 'agentforge'
+  )
 }
 
 export interface WhoIsIt {
@@ -51,6 +67,7 @@ function subscribe(listener: () => void) {
 }
 
 export function isBlockedUser(blocked: BlockedSnapshot, who: WhoIsIt): boolean {
+  if (isOfficialAccount(who)) return false
   if (who.uid && blocked.uids.has(who.uid)) return true
   return Boolean(who.handle && blocked.handles.has(who.handle.toLowerCase()))
 }

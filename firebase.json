@@ -17,6 +17,15 @@
       ],
       "headers": [
         {
+          "source": "/{sw.js,offline.html}",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
           "source": "/connect{,/}",
           "headers": [
             {
@@ -110,7 +119,7 @@
           "headers": [
             {
               "key": "Cache-Control",
-              "value": "public, max-age=300, must-revalidate"
+              "value": "public, max-age=60, must-revalidate"
             }
           ]
         },
@@ -205,6 +214,15 @@
       ],
       "headers": [
         {
+          "source": "/{sw.js,offline.html}",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
           "source": "**/!(*.*)",
           "headers": [
             {
@@ -281,7 +299,7 @@
           "headers": [
             {
               "key": "Cache-Control",
-              "value": "public, max-age=300, must-revalidate"
+              "value": "public, max-age=60, must-revalidate"
             }
           ]
         },

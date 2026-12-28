@@ -100,6 +100,29 @@ async function seedCatalog(page, bad, good, commentSkill) {
   )
 }
 
+// A public skill record with these comments, so the signed-in live read works.
+async function seedComments(skillId, comments) {
+  const skill = db.doc(`skills/${skillId}`)
+  await db.recursiveDelete(skill)
+  await skill.set({
+    owner_uid: 'agentforge',
+    visibility: 'public',
+    review_status: 'approved',
+    stats: { thumbs_up: 0, thumbs_down: 0 },
+  })
+  for (const c of comments)
+    await skill
+      .collection('comments')
+      .doc(c.id)
+      .set({
+        author_uid: c.uid,
+        author_handle: c.handle,
+        body: c.body,
+        deleted: false,
+        created_at: new Date(c.at),
+      })
+}
+
 async function run(t, width, setup) {
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL })
   t.after(() => browser.close())
@@ -120,6 +143,22 @@ async function run(t, width, setup) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await seedCatalog(page, bad, good, commentSkill)
+  await seedComments(commentSkill, [
+    {
+      id: 'c1',
+      uid: bad.uid,
+      handle: bad.handle,
+      body: `Words from ${bad.name}`,
+      at: '2026-12-20T00:00:00.000Z',
+    },
+    {
+      id: 'c2',
+      uid: good.uid,
+      handle: good.handle,
+      body: `Words from ${good.name}`,
+      at: '2026-12-21T00:00:00.000Z',
+    },
+  ])
   await signIn(page, me.email)
   return { page, me, bad, good, blockedSkill, commentSkill, errors }
 }
@@ -159,7 +198,8 @@ for (const width of [1440, 375]) {
     await page.getByRole('button', { name: 'Close', exact: true }).click()
     await page.goto(`${preview}/agents`)
     await page.getByText(`${good.name} brief`).first().waitFor()
-    assert.equal(await page.getByText(`${bad.name} brief`).count(), 0)
+    // The list can paint just before the block list arrives.
+    await page.getByText(`${bad.name} brief`).waitFor({ state: 'detached' })
 
     // 2. Their skill is gone from the list, the search, and its own page.
     await page.goto(`${preview}/skills`)
@@ -247,5 +287,191 @@ for (const width of [1440, 375]) {
       .click()
     await page.getByText(`You blocked @${bad.handle}.`).waitFor()
     await gone(`users/${me.uid}/followers/${bad.uid}`)
+  })
+}
+
+for (const width of [1440, 375]) {
+  test(`The official account cannot be blocked at ${width}px`, async (t) => {
+    const { page, errors } = await run(t, width, async ({ me }) => {
+      await db
+        .doc(`users/${me.uid}/chat_blocks/agentforge`)
+        .set({ created_at: FieldValue.serverTimestamp() })
+    })
+    const catalog = await (await fetch(`${preview}/catalog.json`)).json()
+    const starter = catalog.find((a) => a.author.uid === 'agentforge')
+    await page.goto(`${preview}/agents/${starter.id}`)
+    const modal = page.getByRole('dialog')
+    await modal.getByRole('button', { name: 'Report' }).waitFor()
+    assert.equal(
+      await modal.getByRole('button', { name: 'Block', exact: true }).count(),
+      0,
+    )
+    await page.goto(`${preview}/settings?section=blocked`)
+    await page.getByText('You have not blocked anyone.').waitFor()
+    assert.deepEqual(errors, [])
+  })
+
+  test(`Comments are matched by author id, not username, at ${width}px`, async (t) => {
+    let renamed
+    const { page, me, bad, good, commentSkill, errors } = await run(
+      t,
+      width,
+      async ({ me, bad }) => {
+        renamed = `old-${bad.handle}`.slice(0, 30)
+        await db
+          .doc(`users/${me.uid}/chat_blocks/${bad.uid}`)
+          .set({ created_at: FieldValue.serverTimestamp() })
+      },
+    )
+    // Twenty newer comments push the oldest out of the live read, so it comes
+    // from the ratings file, which carries no author id.
+    const old = {
+      id: 'old',
+      uid: bad.uid,
+      handle: renamed,
+      body: 'Old words under an old name',
+      at: '2026-12-01T00:00:00.000Z',
+    }
+    const taken = {
+      id: 'taken',
+      uid: bad.uid,
+      handle: good.handle,
+      body: 'Words under a name someone else now has',
+      at: '2026-12-22T00:00:00.000Z',
+    }
+    const newer = Array.from({ length: 20 }, (_, i) => ({
+      id: `n${i}`,
+      uid: good.uid,
+      handle: good.handle,
+      body: `Newer words ${i}`,
+      at: `2026-12-23T00:00:${String(i).padStart(2, '0')}.000Z`,
+    }))
+    await seedComments(commentSkill, [old, taken, ...newer])
+    await page.route(`**/ratings/skill/${commentSkill}.json`, (route) =>
+      route.fulfill({
+        json: {
+          thumbs_up: 0,
+          thumbs_down: 0,
+          comments: [
+            {
+              id: old.id,
+              author_handle: old.handle,
+              body: old.body,
+              created_at: old.at,
+            },
+          ],
+        },
+      }),
+    )
+    await page.goto(`${preview}/skills/${commentSkill}`)
+    await page.getByText('Newer words 19').waitFor()
+    await page.getByText('Comments (20)').waitFor()
+    await page.waitForTimeout(1500)
+    assert.equal(await page.getByText(old.body).count(), 0)
+    assert.equal(await page.getByText(taken.body).count(), 0)
+
+    // Unblocked, then blocked again from the comment posted under a name that
+    // is now someone else's: the writer is blocked, not the name's holder.
+    await db.doc(`users/${me.uid}/chat_blocks/${bad.uid}`).delete()
+    await seedComments(commentSkill, [taken])
+    await page.reload()
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: taken.body })
+      .getByRole('button', { name: 'Block' })
+      .click()
+    await page
+      .getByRole('dialog', { name: /^Block @/ })
+      .getByRole('button', { name: 'Block', exact: true })
+      .click()
+    await page.getByText(taken.body).waitFor({ state: 'detached' })
+    assert.ok(
+      (await db.doc(`users/${me.uid}/chat_blocks/${bad.uid}`).get()).exists,
+    )
+    assert.equal(
+      (await db.doc(`users/${me.uid}/chat_blocks/${good.uid}`).get()).exists,
+      false,
+    )
+    assert.deepEqual(errors, [])
+  })
+
+  test(`A deleted account, a council and a new live agent at ${width}px`, async (t) => {
+    const { page, bad, errors } = await run(t, width)
+    const councils = await (await fetch(`${preview}/councils.json`)).json()
+    const council = councils.councils[0].id
+    await page.route('**/councils.json', async (route) => {
+      const response = await route.fetch()
+      const index = await response.json()
+      index.councils[0].author = {
+        uid: bad.uid,
+        name: bad.name,
+        handle: bad.handle,
+        verified: false,
+      }
+      await route.fulfill({ response, json: index })
+    })
+    await page.route(`**/councils/${council}/*.json`, async (route) => {
+      const response = await route.fetch()
+      const manifest = await response.json()
+      manifest.author = {
+        uid: bad.uid,
+        name: bad.name,
+        handle: bad.handle,
+        verified: false,
+      }
+      await route.fulfill({ response, json: manifest })
+    })
+    // Approved after the catalog was built, so only the live read has it.
+    const catalog = await (await fetch(`${preview}/catalog.json`)).json()
+    const id = `${bad.handle}-live`
+    await db.doc(`agents/${id}`).set({
+      ...catalog[0],
+      id,
+      name: `${bad.name} live agent`,
+      author: {
+        uid: bad.uid,
+        name: bad.name,
+        handle: bad.handle,
+        verified: false,
+      },
+      stats: { ...catalog[0].stats, updated_at: new Date().toISOString() },
+      owner_uid: bad.uid,
+      review_status: 'approved',
+      shared_with: [],
+    })
+    t.after(() => db.doc(`agents/${id}`).delete())
+    await page.goto(`${preview}/agents`)
+    await page.getByText(`${bad.name} live agent`).first().waitFor()
+
+    await page.goto(`${preview}/councils/${council}`)
+    await page.getByRole('button', { name: 'Block', exact: true }).click()
+    await page
+      .getByRole('dialog', { name: `Block @${bad.handle}?` })
+      .getByRole('button', { name: 'Block', exact: true })
+      .click()
+    await page.getByText('so this council is hidden').waitFor()
+    await shot(page, 'block-council-hidden', width)
+    await page.goto(`${preview}/agents`)
+    await page.getByRole('heading', { name: 'Explore agents' }).waitFor()
+    await page.waitForTimeout(4000)
+    assert.equal(await page.getByText(`${bad.name} live agent`).count(), 0)
+
+    await db.doc(`users/${bad.uid}`).delete()
+    await page.goto(`${preview}/settings?section=blocked`)
+    await page.getByText('Deleted account').waitFor()
+    await shot(page, 'block-settings-deleted', width)
+    assert.deepEqual(errors, [])
+  })
+
+  test(`Settings says when the block list cannot load at ${width}px`, async (t) => {
+    const { page } = await run(t, width)
+    await page
+      .context()
+      .route('**/google.firestore.v1.Firestore/**', (r) => r.abort())
+    await page.goto(`${preview}/settings?section=blocked`)
+    await page
+      .getByText('Your blocked people could not be loaded')
+      .waitFor({ timeout: 20000 })
+    await shot(page, 'block-settings-failed', width)
   })
 }

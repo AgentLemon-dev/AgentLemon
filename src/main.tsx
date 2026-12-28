@@ -4,8 +4,11 @@ import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import './index.css'
+import { registerOfflinePage } from './lib/offlinePage'
 import { RouterProvider } from './router/Router'
 import { ThemeProvider } from './theme/ThemeProvider'
+
+registerOfflinePage()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

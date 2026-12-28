@@ -22,8 +22,14 @@ import {
 } from '@/lib/portability'
 import { VoteButtons } from '@/components/ratings/VoteButtons'
 import { CommentsSection } from '@/components/ratings/CommentsSection'
+import { mergeComments } from '@/lib/liveRatings'
+import { useLiveRatings } from '@/components/ratings/useLiveRatings'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
-import { fetchRatings, type RatingData } from '@/services/ratings'
+import {
+  fetchRatings,
+  type RatingComment,
+  type RatingData,
+} from '@/services/ratings'
 import { AuthorLink, cn, CopyButton } from '../ui'
 import { ownerScopedId } from '@/lib/itemTitle'
 import { SearchNameLine } from '@/components/seo/SearchNameLine'
@@ -75,6 +81,7 @@ export function AgentDetailModal({
   const baseId = useId()
   const [originApp, setOriginApp] = useState<OriginApp | null>(null)
   const [rating, setRating] = useState<RatingData | null>(null)
+  const live = useLiveRatings('agent', agent.id, agent.visibility === 'public')
   const [showReport, setShowReport] = useState(false)
 
   useEffect(() => {
@@ -199,7 +206,9 @@ export function AgentDetailModal({
                 <VoteButtons
                   kind="agent"
                   itemId={agent.id}
-                  initialThumbsUp={rating?.thumbs_up ?? agent.stats.stars}
+                  initialThumbsUp={
+                    live.thumbs_up ?? rating?.thumbs_up ?? agent.stats.stars
+                  }
                   initialThumbsDown={rating?.thumbs_down ?? 0}
                 />
                 {agent.stats.views > 0 && (
@@ -307,7 +316,11 @@ export function AgentDetailModal({
           {tab === 'overview' && (
             <div className="space-y-6">
               <ItemNeeds item={agent} privateOwner={agent.visibility === 'private' && uid === agent.author.uid} />
-              <OverviewPanel agent={agent} rating={rating} />
+              <OverviewPanel agent={agent} rating={rating} liveComments={mergeComments(
+                  rating?.comments,
+                  live.comments,
+                  live.moreComments,
+                )} />
             </div>
           )}
           {tab === 'tools' && <ToolsPanel tools={agent.tools_required} />}
@@ -348,9 +361,11 @@ export function AgentDetailModal({
 function OverviewPanel({
   agent,
   rating,
+  liveComments,
 }: {
   agent: AgentManifest
   rating: RatingData | null
+  liveComments: RatingComment[] | null
 }) {
   const { system_prompt, instructions, verification_rules } = agent.prompt_blueprint
   return (
@@ -420,7 +435,7 @@ function OverviewPanel({
         <CommentsSection
           kind="agent"
           itemId={agent.id}
-          initialComments={rating?.comments ?? []}
+          initialComments={liveComments ?? rating?.comments ?? []}
           authorUid={agent.author.uid}
         />
       </section>

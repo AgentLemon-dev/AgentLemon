@@ -7,6 +7,8 @@ import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { DEFAULT_QUERY, queryAgents } from '@/lib/catalog'
 import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { queryCouncils } from '@/lib/councilSearch'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
@@ -73,32 +75,35 @@ export default function SearchPage() {
   )
   const { agents, skills, councils } = useCatalogs()
   const withoutBlocked = useWithoutBlocked()
+  const live = useLiveDelta(
+    agents.state === 'ready' && skills.state === 'ready',
+  )
 
   const agentHits = useMemo(
     () =>
       agents.state === 'ready'
         ? queryAgents(
-            withoutBlocked(agents.items, (a) => a.author),
-            {
-              ...DEFAULT_QUERY,
-              keyword,
-            },
+            withoutBlocked(
+              mergeLive(agents.items, live?.agents),
+              (a) => a.author,
+            ),
+            { ...DEFAULT_QUERY, keyword },
           )
         : [],
-    [agents, keyword, withoutBlocked],
+    [agents, live, keyword, withoutBlocked],
   )
   const skillHits = useMemo(
     () =>
       skills.state === 'ready'
         ? querySkills(
-            withoutBlocked(skills.items, (s) => s.author),
-            {
-              ...DEFAULT_SKILL_QUERY,
-              keyword,
-            },
+            withoutBlocked(
+              mergeLive(skills.items, live?.skills),
+              (s) => s.author,
+            ),
+            { ...DEFAULT_SKILL_QUERY, keyword },
           )
         : [],
-    [skills, keyword, withoutBlocked],
+    [skills, live, keyword, withoutBlocked],
   )
   const councilHits = useMemo(
     () =>

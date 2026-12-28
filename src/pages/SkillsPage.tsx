@@ -13,18 +13,24 @@ import { useWithoutBlocked } from '@/lib/blockedUsers'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
+  skillCategories,
   skillRepository,
+  tagLabel as formatTag,
   type SkillIndexResult,
   type SkillQuery,
 } from '@/lib/skillRepository'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import { Link } from '@/router/Router'
-import { AGENT_CATEGORIES } from '@/types/agent'
 
 // Kept for the session, so returning to the page shows the list at once.
 let cachedIndex: SkillIndexResult | null = null
 let cachedQuery: SkillQuery = DEFAULT_SKILL_QUERY
 
-/** Public skills from the static skills.json. No database reads. */
+/**
+ * Public skills from the static skills.json, plus the few approved since the
+ * last rebuild (a small live query after first paint).
+ */
 export default function SkillsPage() {
   const [index, setIndex] = useState<SkillIndexResult | null>(cachedIndex)
   const [query, setQuery] = useState<SkillQuery>(cachedQuery)
@@ -46,16 +52,28 @@ export default function SkillsPage() {
       return cachedQuery
     })
   }
-  const reset = () => patch({ keyword: '', tag: null })
+  const reset = () => patch({ keyword: '', tags: [] })
 
+  const live = useLiveDelta(index?.state === 'ready')
   const withoutBlocked = useWithoutBlocked()
-  const shown = useMemo(
-    () => (index ? withoutBlocked(index.skills, (s) => s.author) : []),
-    [index, withoutBlocked],
+  const listed = useMemo(
+    () => (index ? mergeLive(index.skills, live?.skills) : []),
+    [index, live],
   )
-  const visible = useMemo(() => querySkills(shown, query), [shown, query])
-  const filtered = query.keyword !== '' || query.tag !== null
-  const tagLabel = AGENT_CATEGORIES.find((c) => c.tag === query.tag)?.label
+  // Filtered after the live items are added, so those are hidden too.
+  const skills = useMemo(
+    () => withoutBlocked(listed, (s) => s.author),
+    [listed, withoutBlocked],
+  )
+  const visible = useMemo(
+    () => (index ? querySkills(skills, query) : []),
+    [index, skills, query],
+  )
+  const filtered = query.keyword !== '' || query.tags.length > 0
+  const categories = useMemo(
+    () => (index ? skillCategories(skills) : []),
+    [index, skills],
+  )
 
   return (
     <CatalogPage
@@ -77,31 +95,43 @@ export default function SkillsPage() {
         <label className="flex items-center gap-2 text-sm text-fg-muted">
           <span className="shrink-0">Category</span>
           <select
-            value={query.tag ?? ''}
-            onChange={(e) => patch({ tag: e.target.value || null })}
+            value=""
+            onChange={(e) => {
+              const tag = e.target.value
+              if (tag && !query.tags.includes(tag))
+                patch({ tags: [...query.tags, tag] })
+            }}
             className={cn(catalogFieldClass, 'w-full lg:w-40')}
           >
-            <option value="">All categories</option>
-            {AGENT_CATEGORIES.map(({ tag, label }) => (
-              <option key={tag} value={tag}>
-                {label}
-              </option>
-            ))}
+            <option value="">
+              {query.tags.length > 0 ? 'Add a category' : 'All categories'}
+            </option>
+            {categories
+              .filter((c) => !query.tags.includes(c.tag))
+              .map(({ tag, label, count }) => (
+                <option key={tag} value={tag}>
+                  {label} ({count})
+                </option>
+              ))}
           </select>
         </label>
       }
       resultActions={
         <>
-          {tagLabel && (
+          {query.tags.map((tag) => (
             <button
+              key={tag}
               type="button"
-              onClick={() => patch({ tag: null })}
+              onClick={() =>
+                patch({ tags: query.tags.filter((t) => t !== tag) })
+              }
+              aria-label={`Remove ${formatTag(tag)} filter`}
               className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-accent-fg"
             >
-              {tagLabel}
-              <X className="size-3" aria-label="Remove category filter" />
+              {formatTag(tag)}
+              <X className="size-3" aria-hidden="true" />
             </button>
-          )}
+          ))}
           {filtered && (
             <button
               type="button"
@@ -135,7 +165,7 @@ export default function SkillsPage() {
             Check your connection and reload the page.
           </p>
         </div>
-      ) : index.skills.length === 0 ? (
+      ) : listed.length === 0 ? (
         <div className={catalogMessageClass}>
           <p className="font-medium">No public skills yet.</p>
           <p className="mt-1 text-sm text-fg-muted">

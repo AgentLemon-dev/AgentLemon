@@ -8,6 +8,8 @@ import { Notice, smallButton, VisibilityLabel } from '@/components/studio/parts'
 import { VoteButtons } from '@/components/ratings/VoteButtons'
 import { CommentsSection } from '@/components/ratings/CommentsSection'
 import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import { mergeComments } from '@/lib/liveRatings'
+import { useLiveRatings } from '@/components/ratings/useLiveRatings'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { fetchRatings, type RatingData } from '@/lib/blockedWords'
 import { formatRelativeTime } from '@/lib/format'
@@ -60,6 +62,7 @@ export function SkillDetail({
   const H = heading
   const panel = useId()
   const isPublic = skill.visibility === 'public'
+  const live = useLiveRatings('skill', skill.id, isPublic)
 
   useEffect(() => {
     let active = true
@@ -150,12 +153,14 @@ export function SkillDetail({
                 kind="skill"
                 itemId={skill.id}
                 initialThumbsUp={
+                  live.thumbs_up ??
                   rating?.thumbs_up ??
                   ((skill.stats as unknown as Record<string, unknown>)
                     .thumbs_up as number | undefined) ??
                   0
                 }
                 initialThumbsDown={
+                  live.thumbs_down ??
                   rating?.thumbs_down ??
                   ((skill.stats as unknown as Record<string, unknown>)
                     .thumbs_down as number | undefined) ??
@@ -294,7 +299,11 @@ export function SkillDetail({
         <CommentsSection
           kind="skill"
           itemId={skill.id}
-          initialComments={rating?.comments ?? []}
+          initialComments={
+            mergeComments(rating?.comments, live.comments, live.moreComments) ??
+            rating?.comments ??
+            []
+          }
           authorUid={skill.author.uid}
         />
       </section>

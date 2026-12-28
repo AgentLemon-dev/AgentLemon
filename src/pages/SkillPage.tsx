@@ -6,13 +6,18 @@ import { SkillBadge } from '@/components/skills/parts'
 import { SkillDetail } from '@/components/skills/SkillDetail'
 import { textLink } from '@/components/studio/parts'
 import { SearchNameLine } from '@/components/seo/SearchNameLine'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import { applyItemSeo } from '@/lib/seoTags'
 import { skillRepository, type SkillIndexResult } from '@/lib/skillRepository'
 import { closeDetail, Link, useRoute } from '@/router/Router'
 import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 
-/** One public skill, from skills.json and its version file. No database reads. */
+/**
+ * One public skill, from skills.json and its version file. A skill approved
+ * since the last rebuild comes from a small live query after first paint.
+ */
 export default function SkillPage() {
   const { route, go } = useRoute()
   const id = route.params.id
@@ -27,8 +32,11 @@ export default function SkillPage() {
     }
   }, [])
 
+  const live = useLiveDelta(index?.state === 'ready')
+  const skills = index ? mergeLive(index.skills, live?.skills) : []
+
   // Keep the title and description search engines were given for this skill.
-  const found = index?.skills.find((s) => s.id === id)
+  const found = skills.find((s) => s.id === id)
   const ownTitle = found ? skillTitle(found) : null
   useEffect(
     () => (ownTitle ? applyItemSeo('skill', id, ownTitle) : undefined),
@@ -36,7 +44,9 @@ export default function SkillPage() {
   )
 
   if (!index) return <PageHold />
-  const skill = index.skills.find((s) => s.id === id)
+  const skill = skills.find((s) => s.id === id)
+  // Not in the static list: it may be brand new, so wait for the live query.
+  if (!skill && index.state === 'ready' && live === null) return <PageHold />
   const back = (
     <Link to="/skills" className={`${textLink} inline-flex items-center gap-1`}>
       <ArrowLeft className="size-4" aria-hidden="true" />

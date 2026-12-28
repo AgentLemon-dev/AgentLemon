@@ -2,7 +2,7 @@ import {
   ClipboardCheck,
   Bug,
   Orbit,
-  Palette,
+  Settings,
   UserRound,
   type LucideIcon,
 } from 'lucide-react'
@@ -35,11 +35,11 @@ export function siteItems(): SidebarItem[] {
   }))
 }
 
-/** For a signed-out visitor on a phone: Appearance lives in Settings now. */
+/** For a signed-out visitor on a phone: the themes live in Settings. */
 export function visitorItems(): SidebarItem[] {
   return [
     ...siteItems(),
-    { id: 'appearance', to: '/settings', label: 'Appearance', icon: Palette },
+    { id: 'settings', to: '/settings', label: 'Settings', icon: Settings },
   ]
 }
 

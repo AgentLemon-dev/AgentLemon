@@ -11,7 +11,8 @@ export function BlockedPeople() {
   const { user } = useAuth()
   const me = user?.uid ?? ''
   const blocked = useBlockedUsers()
-  const [names, setNames] = useState<Record<string, string>>({})
+  // A username, or null when the account no longer has a profile.
+  const [names, setNames] = useState<Record<string, string | null>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const uids = [...blocked.uids].sort()
@@ -24,19 +25,16 @@ export function BlockedPeople() {
         key
           .split(',')
           .filter(Boolean)
-          .map(
-            async (uid) =>
-              [uid, (await getProfile(uid).catch(() => null))?.handle] as const,
+          .map((uid) =>
+            getProfile(uid).then(
+              (profile) => [uid, profile?.handle ?? null] as const,
+              // Not read: leave it loading rather than call the account deleted.
+              () => null,
+            ),
           ),
       ).then((entries) => {
         if (!active) return
-        setNames(
-          Object.fromEntries(
-            entries.filter((entry): entry is [string, string] =>
-              Boolean(entry[1]),
-            ),
-          ),
-        )
+        setNames(Object.fromEntries(entries.filter((entry) => entry !== null)))
       }),
     )
     return () => {
@@ -65,7 +63,12 @@ export function BlockedPeople() {
         Blocking only changes what you see: public pages still show their work
         to people who are signed out, and a block does not hide you from them.
       </p>
-      {!blocked.ready ? (
+      {blocked.failed ? (
+        <p role="alert" className="text-danger-text">
+          Your blocked people could not be loaded, so nobody is hidden right
+          now. Check your connection and reload the page.
+        </p>
+      ) : !blocked.ready ? (
         <p aria-busy="true">Loading your blocked people.</p>
       ) : uids.length === 0 ? (
         <p>You have not blocked anyone.</p>
@@ -77,12 +80,16 @@ export function BlockedPeople() {
               className="flex items-center justify-between gap-3 px-4 py-3"
             >
               <span className="min-w-0 break-all font-medium text-fg">
-                {names[uid] ? `@${names[uid]}` : 'Loading username…'}
+                {names[uid]
+                  ? `@${names[uid]}`
+                  : names[uid] === null
+                    ? 'Deleted account'
+                    : 'Loading username…'}
               </span>
               <button
                 type="button"
                 className={secondaryButton}
-                aria-label={`Unblock ${names[uid] ?? 'this person'}`}
+                aria-label={`Unblock ${names[uid] ?? (names[uid] === null ? 'deleted account' : 'this person')}`}
                 disabled={busy !== null}
                 onClick={() => void unblock(uid)}
               >

@@ -9,6 +9,8 @@ import { Reveal } from '@/components/Reveal'
 import { cn, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import { applyItemSeo } from '@/lib/seoTags'
 import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
 import { agentIdAt } from '@/router/routes'
@@ -55,13 +57,8 @@ let cachedQuery: CatalogQuery = DEFAULT_QUERY
  * `/agents?agent=<id>` and `/?agent=<id>` redirect there.
  */
 export default function AgentsPage() {
-  const [allAgents, setAgents] = useState<AgentManifest[]>(
+  const [loaded, setAgents] = useState<AgentManifest[]>(
     () => cachedAgents ?? [],
-  )
-  const withoutBlocked = useWithoutBlocked()
-  const agents = useMemo(
-    () => withoutBlocked(allAgents, (agent) => agent.author),
-    [allAgents, withoutBlocked],
   )
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(() =>
     cachedAgents ? 'ready' : 'loading',
@@ -142,6 +139,17 @@ export default function AgentsPage() {
     window.history.back()
   }, [go])
 
+  const live = useLiveDelta(status === 'ready')
+  const allAgents = useMemo(
+    () => mergeLive(loaded, live?.agents),
+    [loaded, live],
+  )
+  // Filtered after the live items are added, so those are hidden too.
+  const withoutBlocked = useWithoutBlocked()
+  const agents = useMemo(
+    () => withoutBlocked(allAgents, (agent) => agent.author),
+    [allAgents, withoutBlocked],
+  )
   const visible = useMemo(() => queryAgents(agents, query), [agents, query])
   const openedAgent = useMemo(
     () => allAgents.find((agent) => agent.id === openId) ?? null,

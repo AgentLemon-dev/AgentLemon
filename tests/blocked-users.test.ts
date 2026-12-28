@@ -4,6 +4,7 @@ import {
   clearBlockedSnapshot,
   getBlockedSnapshot,
   isBlockedUser,
+  isOfficialAccount,
   setBlockedSnapshot,
 } from '../src/lib/blockedUsers'
 
@@ -30,4 +31,18 @@ test('the shared list is replaced and cleared as a whole', () => {
   clearBlockedSnapshot()
   assert.equal(getBlockedSnapshot().ready, false)
   assert.equal(getBlockedSnapshot().uids.size, 0)
+})
+
+test('the official account is never blocked, even with a block on record', () => {
+  const all = {
+    ready: true,
+    uids: new Set(['agentforge', 'uid-official']),
+    handles: new Set(['agentlemon']),
+  }
+  assert.equal(isBlockedUser(all, { uid: 'agentforge' }), false)
+  assert.equal(
+    isBlockedUser(all, { uid: 'uid-official', handle: 'AgentLemon' }),
+    false,
+  )
+  assert.equal(isOfficialAccount({ handle: 'agentlemon-fan' }), false)
 })

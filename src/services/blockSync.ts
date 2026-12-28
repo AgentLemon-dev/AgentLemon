@@ -1,6 +1,7 @@
 import {
   clearBlockedSnapshot,
   getBlockedSnapshot,
+  isOfficialAccount,
   setBlockedSnapshot,
 } from '@/lib/blockedUsers'
 import { setChatBlock, watchChatBlocks } from './chat'
@@ -14,8 +15,15 @@ import { getProfile, getProfileByHandle } from './profiles'
  */
 const handleOf = new Map<string, string>()
 
+/** How long the list may take before Settings says it could not load. */
+const LOAD_TIMEOUT_MS = 8000
+
 function publish(uids: string[]) {
-  const set = new Set(uids)
+  const set = new Set(
+    uids.filter(
+      (uid) => !isOfficialAccount({ uid, handle: handleOf.get(uid) }),
+    ),
+  )
   const handles = new Set<string>()
   for (const uid of set) {
     const handle = handleOf.get(uid)
@@ -28,10 +36,18 @@ function publish(uids: string[]) {
 export function startBlockSync(uid: string): () => void {
   let active = true
   let current: string[] = []
+  const fail = () => {
+    if (active && !getBlockedSnapshot().ready)
+      setBlockedSnapshot({ ...getBlockedSnapshot(), failed: true })
+  }
+  // Offline, the listener neither answers nor errors, so give up after a while.
+  // A later answer still replaces the failure.
+  const timer = setTimeout(fail, LOAD_TIMEOUT_MS)
   const unwatch = watchChatBlocks(
     uid,
     (uids) => {
       if (!active) return
+      clearTimeout(timer)
       current = uids
       publish(uids)
       // Comments name a username, not an id, so learn the usernames too.
@@ -46,11 +62,12 @@ export function startBlockSync(uid: string): () => void {
         if (active && current === uids) publish(uids)
       })
     },
-    // If the list cannot be read the site shows everything: say so in Settings.
-    () => {},
+    // The site then shows everything, and Settings says so.
+    fail,
   )
   return () => {
     active = false
+    clearTimeout(timer)
     unwatch()
     clearBlockedSnapshot()
   }

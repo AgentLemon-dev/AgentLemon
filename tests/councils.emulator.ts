@@ -210,9 +210,11 @@ test('council rules gate a 20-member roster, snapshots, proposals, and hourly ta
     )
     await reviewer.review(draft.id, 'approved', false)
     assert.equal(
-      (await getDocFromServer(doc(anon, path))).get('review_status'),
+      (await getDocFromServer(doc(adminDb, path))).get('review_status'),
       'approved',
     )
+    // Signed-out visitors cannot read an approved public council from Firestore.
+    await assertFails(getDocFromServer(doc(anon, path)))
     await assertFails(
       getDocFromServer(doc(adminDb, 'council_versions/report-council@1.0.0')),
     )
