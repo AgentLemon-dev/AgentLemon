@@ -220,7 +220,7 @@ export async function planMove(
     } else if (data?.owner_uid === SEED_OWNER) {
       if (kind === 'agent') {
         // Same test the export uses: the stored copy must equal the source.
-        let same = false
+        let same: boolean
         try {
           const stored = validateAgentRecord(data)
           const expected = seedRecord(

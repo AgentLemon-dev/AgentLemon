@@ -14,7 +14,7 @@ import {
 import { planUndo, undo } from '../scripts/officialAccountUndo'
 import { readOfficial } from '../scripts/officialAccount'
 
-const projectId = 'demo-agentlemon'
+const projectId = 'demo-agentlemon-official-move'
 const OFFICIAL = 'official-uid'
 const STRANGER = 'stranger-uid'
 
@@ -54,7 +54,7 @@ test('the move, the filled export, and the undo leave the public catalog as it w
   const total =
     seeds.agents.length + seeds.skills.length + seeds.councils.length
   assert.equal(total, 97)
-  const exporter = await createEmulatorCatalogExport(t)
+  const exporter = await createEmulatorCatalogExport(t, projectId)
 
   // A profile for the account (it uses agentlemonhq until the move).
   await db.doc(`users/${OFFICIAL}`).set({
