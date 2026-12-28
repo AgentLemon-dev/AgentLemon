@@ -147,7 +147,10 @@ export function CommentsSection({
         uid,
         handle: ownHandle,
       })
-      setComments((prev) => [...prev, newComment])
+      // The live list may already hold it: the write shows up there at once.
+      setComments((prev) =>
+        prev.some((c) => c.id === newComment.id) ? prev : [...prev, newComment],
+      )
       setBody('')
       setBlockedNotice(null)
     } catch (err) {
