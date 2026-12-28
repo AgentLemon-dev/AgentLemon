@@ -21,7 +21,19 @@ export default function ReviewPage() {
 }
 
 type Access = 'checking' | 'admin' | 'not-admin' | 'error'
-type Items = 'agents' | 'skills' | 'councils' | 'reports' | 'featured' | 'chat'
+type Items =
+  | 'agents'
+  | 'skills'
+  | 'councils'
+  | 'reports'
+  | 'featured'
+  | 'chat'
+  | 'freeze'
+const FreezePanel = lazy(() =>
+  import('@/components/review/FreezePanel').then(({ FreezePanel }) => ({
+    default: FreezePanel,
+  })),
+)
 const ChatReview = lazy(() =>
   import('@/components/review/ChatReview').then(({ ChatReview }) => ({
     default: ChatReview,
@@ -79,6 +91,7 @@ function ReviewerOnly() {
             ['reports', 'Reports'],
             ['featured', 'Featured'],
             ['chat', 'Chat'],
+            ['freeze', 'Freeze'],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -116,6 +129,11 @@ function ReviewerOnly() {
       <div hidden={items !== 'featured'}>
         {seen.has('featured') && <FeaturedEditor />}
       </div>
+      {items === 'freeze' && (
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          <FreezePanel />
+        </Suspense>
+      )}
       {items === 'chat' && (
         <Suspense fallback={<p role="status">Loading chat review…</p>}>
           <ChatReview />
