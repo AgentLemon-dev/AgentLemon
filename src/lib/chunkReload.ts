@@ -60,3 +60,41 @@ export function reloadForNewVersion(
   reload()
   return true
 }
+
+/**
+ * True when the site itself answers right now. Phones can keep saying they are
+ * online for a while after the connection drops (airplane mode on an iPhone,
+ * for one), so "online" from the browser is not trusted: this asks the site.
+ * Any answer counts, even an error page; only no answer at all is a no.
+ */
+export async function siteReachable(
+  fetcher: typeof fetch = (input, init) => fetch(input, init),
+  timeoutMs = 4000,
+): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    await fetcher(`/favicon.svg?reachable=${Date.now()}`, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Reloads for a new version only when the site answers. Returns true when a
+ * reload was started; false means show the "This page did not load" card.
+ */
+export async function reloadForNewVersionIfReachable(
+  reachable: () => Promise<boolean> = siteReachable,
+  reload: () => boolean = reloadForNewVersion,
+): Promise<boolean> {
+  if (!(await reachable())) return false
+  return reload()
+}
