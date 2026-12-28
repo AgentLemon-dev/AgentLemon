@@ -74,6 +74,9 @@ export function UsernameForm({
 
   const nameProblem = displayNameProblem(name)
   const unchangedHandle = profile !== null && handle === profile.handle
+  // Only the official account can hold this name (firestore.rules). Once
+  // given up, the site could not take it back, so it cannot be edited here.
+  const locked = profile?.handle === 'agentlemon'
   // A username you already hold needs no check (the official account's is
   // reserved for everyone else).
   const formatProblem = unchangedHandle ? null : handleFormatProblem(handle)
@@ -197,6 +200,7 @@ export function UsernameForm({
           <input
             id={ids.handle}
             value={handle}
+            readOnly={locked}
             onChange={(event) => {
               setHandle(event.target.value.trim())
               setSaved(false)
@@ -207,7 +211,7 @@ export function UsernameForm({
             autoCapitalize="none"
             spellCheck={false}
             aria-invalid={handleInvalid || undefined}
-            aria-describedby={`${ids.status} ${ids.rule} ${profile ? ids.note : ''}`.trim()}
+            aria-describedby={`${ids.status} ${ids.rule} ${profile && !locked ? ids.note : ''}`.trim()}
             className={cn(inputClass(handleInvalid), 'h-10 pl-7 font-mono')}
           />
         </div>
@@ -219,9 +223,11 @@ export function UsernameForm({
           />
         </p>
         <p id={ids.rule} className="mt-1 text-xs text-fg-muted">
-          {HANDLE_RULE} Your profile lives at /u/your-username.
+          {locked
+            ? 'This username belongs to the official account and cannot be changed.'
+            : `${HANDLE_RULE} Your profile lives at /u/your-username.`}
         </p>
-        {profile && (
+        {profile && !locked && (
           <p id={ids.note} className="mt-2 text-xs text-fg-muted">
             {PUBLISHED_HANDLE_NOTE}
           </p>

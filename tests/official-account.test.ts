@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { UsernameForm } from '../src/components/profile/UsernameForm'
 import {
   RESERVED_AGENT_IDS,
   RESERVED_COUNCIL_IDS,
@@ -111,4 +114,21 @@ test('firestore.rules lists exactly the sample addresses in reservedIds.ts', asy
     const ids = [...body.matchAll(/'([^']+)'/g)].map((m) => m[1])
     assert.deepEqual([...ids].sort(), [...list].sort(), name)
   }
+})
+
+// The rules let the official account rename itself, but the site could not give
+// the reserved name back, so the field is locked once it holds it.
+test('the username field is locked for the account holding "agentlemon"', () => {
+  const field = (handle: string) =>
+    renderToStaticMarkup(
+      createElement(UsernameForm, {
+        uid: OFFICIAL,
+        profile: { handle, display_name: 'AgentLemon' },
+        suggestedName: '',
+        avatarUrl: null,
+        onSaved: () => {},
+      }),
+    ).match(/<input[^>]*autoComplete="username"[^>]*>/i)![0]
+  assert.match(field('agentlemon'), /readonly/i)
+  assert.doesNotMatch(field('someone-else'), /readonly/i)
 })
