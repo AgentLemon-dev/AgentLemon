@@ -18,13 +18,18 @@ import {
   type SkillIndexResult,
   type SkillQuery,
 } from '@/lib/skillRepository'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import { Link } from '@/router/Router'
 
 // Kept for the session, so returning to the page shows the list at once.
 let cachedIndex: SkillIndexResult | null = null
 let cachedQuery: SkillQuery = DEFAULT_SKILL_QUERY
 
-/** Public skills from the static skills.json. No database reads. */
+/**
+ * Public skills from the static skills.json, plus the few approved since the
+ * last rebuild (a small live query after first paint).
+ */
 export default function SkillsPage() {
   const [index, setIndex] = useState<SkillIndexResult | null>(cachedIndex)
   const [query, setQuery] = useState<SkillQuery>(cachedQuery)
@@ -48,14 +53,19 @@ export default function SkillsPage() {
   }
   const reset = () => patch({ keyword: '', tags: [] })
 
+  const live = useLiveDelta(index?.state === 'ready')
+  const skills = useMemo(
+    () => (index ? mergeLive(index.skills, live?.skills) : []),
+    [index, live],
+  )
   const visible = useMemo(
-    () => (index ? querySkills(index.skills, query) : []),
-    [index, query],
+    () => (index ? querySkills(skills, query) : []),
+    [index, skills, query],
   )
   const filtered = query.keyword !== '' || query.tags.length > 0
   const categories = useMemo(
-    () => (index ? skillCategories(index.skills) : []),
-    [index],
+    () => (index ? skillCategories(skills) : []),
+    [index, skills],
   )
 
   return (
@@ -148,7 +158,7 @@ export default function SkillsPage() {
             Check your connection and reload the page.
           </p>
         </div>
-      ) : index.skills.length === 0 ? (
+      ) : skills.length === 0 ? (
         <div className={catalogMessageClass}>
           <p className="font-medium">No public skills yet.</p>
           <p className="mt-1 text-sm text-fg-muted">
