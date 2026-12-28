@@ -6,6 +6,8 @@ import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents } from '@/lib/catalog'
 import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { queryCouncils } from '@/lib/councilSearch'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
@@ -71,20 +73,29 @@ export default function SearchPage() {
     [location.search],
   )
   const { agents, skills, councils } = useCatalogs()
+  const live = useLiveDelta(
+    agents.state === 'ready' && skills.state === 'ready',
+  )
 
   const agentHits = useMemo(
     () =>
       agents.state === 'ready'
-        ? queryAgents(agents.items, { ...DEFAULT_QUERY, keyword })
+        ? queryAgents(mergeLive(agents.items, live?.agents), {
+            ...DEFAULT_QUERY,
+            keyword,
+          })
         : [],
-    [agents, keyword],
+    [agents, live, keyword],
   )
   const skillHits = useMemo(
     () =>
       skills.state === 'ready'
-        ? querySkills(skills.items, { ...DEFAULT_SKILL_QUERY, keyword })
+        ? querySkills(mergeLive(skills.items, live?.skills), {
+            ...DEFAULT_SKILL_QUERY,
+            keyword,
+          })
         : [],
-    [skills, keyword],
+    [skills, live, keyword],
   )
   const councilHits = useMemo(
     () =>

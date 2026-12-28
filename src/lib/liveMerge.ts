@@ -1,0 +1,73 @@
+/**
+ * Pure helpers for the live layer: which time window to ask Firestore for, and
+ * how newly approved items are laid over the static catalog. No Firestore code
+ * here, so the pages that merge stay free of it until the live query runs.
+ */
+import type { AgentManifest } from '../types/agent'
+import type { SkillIndexEntry, SkillManifest } from '../types/skill'
+
+/**
+ * How far before the catalog's build time to look. An item's `updated_at` is
+ * written when its author saves, not when it is approved, so an item that
+ * waited for review across a build would be missed by a narrower window.
+ * One that waits longer than this (one hour) still goes live at the
+ * rebuild a few minutes after its approval.
+ */
+export const LIVE_WINDOW_MS = 60 * 60 * 1000
+/** The newest changes asked for per kind. */
+export const LIVE_LIMIT = 10
+/** One fetch per tab every two minutes, however many pages are opened. */
+export const LIVE_REFRESH_MS = 2 * 60 * 1000
+
+/** The ISO time to ask from, or null when the build time is unknown. */
+export function liveSince(builtAt: string | undefined): string | null {
+  if (!builtAt) return null
+  const built = Date.parse(builtAt)
+  if (!Number.isFinite(built)) return null
+  return new Date(built - LIVE_WINDOW_MS).toISOString()
+}
+
+export interface LiveDelta {
+  skills: SkillIndexEntry[]
+  agents: AgentManifest[]
+}
+
+export const EMPTY_DELTA: LiveDelta = { skills: [], agents: [] }
+
+/**
+ * Lays live entries over the static list. A live entry replaces the static
+ * one with the same id, except when a different author holds that id in the
+ * catalog: seeds and earlier owners keep their id, as the export decides.
+ * The static list is never shortened, so a live item can only add or update.
+ */
+export function mergeLive<T extends { id: string; author: { uid: string } }>(
+  base: readonly T[],
+  live: readonly T[] | undefined,
+): T[] {
+  if (!live || live.length === 0) return base as T[]
+  const byId = new Map(base.map((item) => [item.id, item]))
+  for (const item of live) {
+    const held = byId.get(item.id)
+    if (held && held.author.uid !== item.author.uid) continue
+    byId.set(item.id, item)
+  }
+  return [...byId.values()]
+}
+
+/** The index line for a skill: its files listed without their text. */
+export function skillIndexEntry(skill: SkillManifest): SkillIndexEntry {
+  const s = skill as SkillManifest & {
+    thumbs_up?: number
+    thumbs_down?: number
+  }
+  return {
+    ...skill,
+    thumbs_up: s.thumbs_up ?? skill.stats?.thumbs_up ?? 0,
+    thumbs_down: s.thumbs_down ?? skill.stats?.thumbs_down ?? 0,
+    files: skill.files.map(({ path, kind, content }) => ({
+      path,
+      kind,
+      bytes: new TextEncoder().encode(content).length,
+    })),
+  } as SkillIndexEntry
+}
