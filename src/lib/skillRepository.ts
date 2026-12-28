@@ -128,13 +128,14 @@ export const skillRepository: SkillRepository = createSkillRepository()
 
 export interface SkillQuery {
   keyword: string
-  tag: string | null
+  /** Picked categories. A skill matches when it has any of them. */
+  tags: string[]
   sort: CatalogSort
 }
 
 export const DEFAULT_SKILL_QUERY: SkillQuery = {
   keyword: '',
-  tag: null,
+  tags: [],
   sort: 'newest',
 }
 
@@ -164,7 +165,8 @@ export function querySkills(
 ): SkillIndexEntry[] {
   const sorted = skills.filter(
     (s) =>
-      (query.tag === null || s.tags.includes(query.tag)) &&
+      (query.tags.length === 0 ||
+        query.tags.some((tag) => s.tags.includes(tag))) &&
       matches(s, query.keyword),
   )
   return sorted.sort(catalogComparators[query.sort])
