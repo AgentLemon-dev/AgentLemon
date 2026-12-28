@@ -1,5 +1,6 @@
 import { displayAuthorHandle, displayAuthorName } from './authorBranding'
 import { catalogComparators, type CatalogSort } from './catalogSort'
+import { liveVersion } from './liveVersions'
 /**
  * Public skills, read from static files only (invariant 3): `skills.json` for
  * the list and `skills/<id>/<version>.json` for one version's text. No
@@ -109,6 +110,10 @@ export function createSkillRepository(
       return index.then((r) => ({ ...r, skills: structuredClone(r.skills) }))
     },
     getSkillVersion(id, version) {
+      // Approved since the last rebuild: no static file yet, but the live
+      // query already downloaded it.
+      const fresh = liveVersion(id, version)
+      if (fresh) return Promise.resolve(structuredClone(fresh))
       const key = `${id}@${version}`
       let pending = versions.get(key)
       if (!pending) {

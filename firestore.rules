@@ -457,7 +457,7 @@ service cloud.firestore {
     }
     function readableAgent(data) {
       return (signedIn() && data.owner_uid == request.auth.uid)
-        || (data.visibility == 'public' && (data.review_status == 'approved' || isAdmin()))
+        || (signedIn() && data.visibility == 'public' && (data.review_status == 'approved' || isAdmin()))
         || (data.visibility == 'friends' && currentFriend(data.owner_uid));
     }
     function validAgent(data, agentId) {
@@ -700,8 +700,8 @@ service cloud.firestore {
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
       }
       match /comments/{commentId} {
-        allow get: if readableAgent(get(agentPath(agentId)).data);
-        allow list: if bounded() && readableAgent(get(agentPath(agentId)).data);
+        allow get: if signedIn() && readableAgent(get(agentPath(agentId)).data);
+        allow list: if signedIn() && bounded() && readableAgent(get(agentPath(agentId)).data);
         allow create: if signedIn() && verifiedEmail()
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
@@ -918,8 +918,8 @@ service cloud.firestore {
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
       }
       match /comments/{commentId} {
-        allow get: if readableAgent(get(skillPath(skillId)).data);
-        allow list: if bounded() && readableAgent(get(skillPath(skillId)).data);
+        allow get: if signedIn() && readableAgent(get(skillPath(skillId)).data);
+        allow list: if signedIn() && bounded() && readableAgent(get(skillPath(skillId)).data);
         allow create: if signedIn() && verifiedEmail()
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid

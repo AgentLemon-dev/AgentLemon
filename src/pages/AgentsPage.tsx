@@ -7,6 +7,8 @@ import { Reveal } from '@/components/Reveal'
 import { cn, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import { applyItemSeo } from '@/lib/seoTags'
 import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
 import { agentIdAt } from '@/router/routes'
@@ -135,10 +137,18 @@ export default function AgentsPage() {
     window.history.back()
   }, [go])
 
-  const visible = useMemo(() => queryAgents(agents, query), [agents, query])
+  const live = useLiveDelta(status === 'ready')
+  const allAgents = useMemo(
+    () => mergeLive(agents, live?.agents),
+    [agents, live],
+  )
+  const visible = useMemo(
+    () => queryAgents(allAgents, query),
+    [allAgents, query],
+  )
   const openedAgent = useMemo(
-    () => agents.find((agent) => agent.id === openId) ?? null,
-    [agents, openId],
+    () => allAgents.find((agent) => agent.id === openId) ?? null,
+    [allAgents, openId],
   )
 
   // Keep the title and description search engines were given for this agent.
@@ -165,7 +175,7 @@ export default function AgentsPage() {
           <p className="mb-6 max-w-2xl text-fg-muted">
             Discover AI assistants designed to perform specific jobs, from
             financial analysis to marketing and research.
-            {agents.length > 0 && ` ${agents.length} available.`}
+            {allAgents.length > 0 && ` ${allAgents.length} available.`}
           </p>
           <Link to="/studio" className={cn(primaryButtonClass, 'mb-6')}>
             Create your own agent

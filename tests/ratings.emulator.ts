@@ -842,16 +842,21 @@ test('F5: comments are readable only where the item is readable', async () =>
       await assertFails(list(db, PRIVATE))
       await assertFails(one(db, PRIVATE))
     }
-    // Public and approved: everyone, as before, but with a limit.
-    for (const db of [as('carol'), anon]) {
-      await assertSucceeds(list(db, AGENT))
-      await assertSucceeds(one(db, AGENT))
-    }
+    // Public and approved: any signed-in person, with a limit. Signed out is denied.
+    await assertSucceeds(list(as('carol'), AGENT))
+    await assertSucceeds(one(as('carol'), AGENT))
+    await assertFails(list(anon, AGENT))
+    await assertFails(one(anon, AGENT))
     await assertFails(
       getDocs(collection(as('carol'), 'agents', AGENT, 'comments')),
     )
     // Skills follow the same rule.
     await assertSucceeds(
+      getDocs(
+        query(collection(as('carol'), 'skills', SKILL, 'comments'), limit(10)),
+      ),
+    )
+    await assertFails(
       getDocs(query(collection(anon, 'skills', SKILL, 'comments'), limit(10))),
     )
     await assertFails(
