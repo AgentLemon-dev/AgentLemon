@@ -10,14 +10,14 @@ import type { SkillIndexEntry, SkillManifest } from '../types/skill'
  * How far before the catalog's build time to look. An item's `updated_at` is
  * written when its author saves, not when it is approved, so an item that
  * waited for review across a build would be missed by a narrower window.
- * One that waits longer than this still goes live at the rebuild a few
- * minutes after its approval.
+ * One that waits longer than this (one hour) still goes live at the
+ * rebuild a few minutes after its approval.
  */
-export const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000
-/** The newest changes asked for per kind. The rules cap a skills list at 20. */
-export const LIVE_LIMIT = 20
-/** One fetch per tab per minute, however many pages are opened. */
-export const LIVE_REFRESH_MS = 60 * 1000
+export const LIVE_WINDOW_MS = 60 * 60 * 1000
+/** The newest changes asked for per kind. */
+export const LIVE_LIMIT = 10
+/** One fetch per tab every two minutes, however many pages are opened. */
+export const LIVE_REFRESH_MS = 2 * 60 * 1000
 
 /** The ISO time to ask from, or null when the build time is unknown. */
 export function liveSince(builtAt: string | undefined): string | null {

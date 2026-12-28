@@ -59,7 +59,7 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
 
 /**
  * Items approved or edited since the catalog was built, read from Firestore.
- * Shared by every page, fetched at most once a minute per tab, and never
+ * Shared by every page, fetched at most once every two minutes per tab, and never
  * rejects: any failure leaves the static catalog as it is.
  */
 export function loadLiveDelta(): Promise<LiveDelta> {
