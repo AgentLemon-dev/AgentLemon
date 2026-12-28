@@ -1,12 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // A frozen account (docs/ACCOUNT_FREEZE.md) counts as signed out for every
-    // rule below, so it loses the site and the connector at once. The lookup is
-    // one document read, billed once per request however often this runs.
-    function frozenAccount(uid) { return exists(/databases/$(database)/documents/frozen_accounts/$(uid)); }
-    function signedIn() { return request.auth != null && !frozenAccount(request.auth.uid); }
+    function signedIn() { return request.auth != null; }
     function verifiedEmail() { return signedIn() && request.auth.token.email_verified == true; }
+    // A frozen account (docs/ACCOUNT_FREEZE.md) cannot write where activeVerified()
+    // is used: follows, chat posts, reports, deletion requests. It adds one billed
+    // read, so it is on those writes only, never on reads. Votes, comments and
+    // item writes sit at the 1000-expression limit and cannot take it; the freeze
+    // job disables the sign-in for those.
+    function frozenAccount(uid) { return exists(/databases/$(database)/documents/frozen_accounts/$(uid)); }
+    function activeVerified() { return verifiedEmail() && !frozenAccount(request.auth.uid); }
     function bounded() { return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 50; }
     function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function handlePath(handle) { return /databases/$(database)/documents/handles/$(handle); }
@@ -139,7 +142,7 @@ service cloud.firestore {
         // Not bounded(): count() queries carry no limit. The client always pages.
         allow list: if signedIn()
           && (request.auth.uid == uid || resource.data.status == 'active' && canSeeFollowers());
-        allow create: if verifiedEmail() && request.auth.uid == follower && follower != uid
+        allow create: if activeVerified() && request.auth.uid == follower && follower != uid
           && followData().keys().hasOnly(['follower_uid', 'target_uid', 'status', 'created_at'])
           && followData().keys().hasAll(['follower_uid', 'target_uid', 'status', 'created_at'])
           && followData().follower_uid == follower && followData().target_uid == uid
@@ -182,7 +185,7 @@ service cloud.firestore {
     // signing in, so a borrowed, still-open session cannot erase an account.
     match /account_deletions/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow create: if signedIn() && request.auth.uid == uid
+      allow create: if signedIn() && request.auth.uid == uid && !frozenAccount(uid)
         && request.resource.data.keys().hasOnly(['requested_at'])
         && request.resource.data.requested_at == request.time
         && !exists(/databases/$(database)/documents/admins/$(uid))
@@ -1195,7 +1198,7 @@ service cloud.firestore {
           && ownsRequestedItem(data);
       }
       allow get: if signedIn() && (resource.data.owner_uid == request.auth.uid || isAdmin());
-      allow create: if verifiedEmail() && validRequest(request.resource.data);
+      allow create: if activeVerified() && validRequest(request.resource.data);
       allow delete: if isAdmin();
     }
     match /council_versions/{pin} {
@@ -1466,7 +1469,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow get: if readableChatRoom(roomId);
         allow list: if bounded() && readableChatRoom(roomId);
-        allow create: if verifiedEmail() && validChatPost(roomId, messageId, request.resource.data);
+        allow create: if activeVerified() && validChatPost(roomId, messageId, request.resource.data);
         // Keep the timestamp and author for the thread, while removing the content.
         allow update: if readableChatRoom(roomId)
           && (request.auth.uid == resource.data.author_uid || isAdmin())
@@ -1484,7 +1487,7 @@ service cloud.firestore {
       }
       match /rate_limits/{uid} {
         allow get: if signedIn() && request.auth.uid == uid;
-        allow create, update: if verifiedEmail() && request.auth.uid == uid
+        allow create, update: if activeVerified() && request.auth.uid == uid
           && validChatRate(roomId, request.resource.data);
       }
       match /mutes/{uid} {

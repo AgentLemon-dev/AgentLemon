@@ -47,14 +47,6 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
         run: npx tsx scripts/moderationWatch.ts
-      # Keeps the sign-in side of frozen accounts in step (docs/ACCOUNT_FREEZE.md).
-      # It runs here because this workflow already fires every few minutes.
-      - name: Sync frozen accounts
-        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
-        env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
-        run: npx tsx scripts/freezeSync.ts
       # Starts the hourly export now so a hidden item leaves the catalog
       # without waiting for the next scheduled run.
       - name: Rebuild the catalog

@@ -17,6 +17,7 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
+  type Firestore,
 } from 'firebase/firestore'
 
 const entry = (by: string, extra = {}) => ({
@@ -25,6 +26,14 @@ const entry = (by: string, extra = {}) => ({
   note: 'Looks like a bot.',
   ...extra,
 })
+
+const follow = (db: Firestore, who: string, target: string) =>
+  setDoc(doc(db, `users/${target}/followers/${who}`), {
+    follower_uid: who,
+    target_uid: target,
+    status: 'active',
+    created_at: serverTimestamp(),
+  })
 
 test('account freeze rules', async (t) => {
   const env = await initializeTestEnvironment({
@@ -52,10 +61,10 @@ test('account freeze rules', async (t) => {
     })
 
     await t.test('before a freeze the account works normally', async () => {
+      await assertSucceeds(follow(bot, 'fz-bot', 'fz-person'))
       await assertSucceeds(
-        setDoc(doc(bot, 'account_privacy/fz-bot'), { private: false }),
+        deleteDoc(doc(bot, 'users/fz-person/followers/fz-bot')),
       )
-      await assertSucceeds(getDoc(doc(bot, 'account_privacy/fz-person')))
     })
 
     await t.test('only an admin can freeze, and never an admin', async () => {
@@ -85,48 +94,45 @@ test('account freeze rules', async (t) => {
       )
     })
 
-    await t.test('a frozen account is locked out at once', async () => {
-      await assertFails(getDoc(doc(bot, 'account_privacy/fz-person')))
-      await assertFails(
-        setDoc(doc(bot, 'account_privacy/fz-bot'), { private: true }),
-      )
-      await assertFails(
-        setDoc(doc(bot, 'account_deletions/fz-bot'), {
-          requested_at: serverTimestamp(),
-        }),
-      )
-      await assertFails(getDocs(query(collection(bot, 'chat_rooms'), limit(5))))
-    })
-
     await t.test(
-      'other accounts and signed-out visitors are unaffected',
+      'a frozen account cannot write where the check is',
       async () => {
-        await assertSucceeds(getDoc(doc(bystander, 'account_privacy/fz-bot')))
-        await assertSucceeds(
-          setDoc(doc(bystander, 'account_privacy/fz-person'), {
-            private: true,
+        await assertFails(follow(bot, 'fz-bot', 'fz-person'))
+        await assertFails(
+          setDoc(doc(bot, 'account_deletions/fz-bot'), {
+            requested_at: serverTimestamp(),
           }),
         )
       },
     )
 
     await t.test(
-      'the frozen person can read only their own entry',
+      'reads carry no freeze check, so they cost nothing extra',
       async () => {
-        const own = await assertSucceeds(
-          getDoc(doc(bot, 'frozen_accounts/fz-bot')),
-        )
-        assert.equal(own.get('note'), 'Looks like a bot.')
-        await assertFails(getDoc(doc(bystander, 'frozen_accounts/fz-bot')))
-        await assertFails(
-          getDocs(query(collection(bystander, 'frozen_accounts'), limit(5))),
-        )
-        await assertFails(deleteDoc(doc(bot, 'frozen_accounts/fz-bot')))
-        await assertFails(
-          setDoc(doc(bot, 'frozen_accounts/fz-bot'), entry('fz-bot')),
-        )
+        // On purpose: a lookup would bill one read per request. The sign-in job
+        // ends reads once the token expires (docs/ACCOUNT_FREEZE.md).
+        await assertSucceeds(getDoc(doc(bot, 'account_privacy/fz-person')))
       },
     )
+
+    await t.test('other accounts are unaffected', async () => {
+      await assertSucceeds(follow(bystander, 'fz-person', 'fz-bot'))
+    })
+
+    await t.test('the frozen person reads only their own entry', async () => {
+      const own = await assertSucceeds(
+        getDoc(doc(bot, 'frozen_accounts/fz-bot')),
+      )
+      assert.equal(own.get('note'), 'Looks like a bot.')
+      await assertFails(getDoc(doc(bystander, 'frozen_accounts/fz-bot')))
+      await assertFails(
+        getDocs(query(collection(bystander, 'frozen_accounts'), limit(5))),
+      )
+      await assertFails(deleteDoc(doc(bot, 'frozen_accounts/fz-bot')))
+      await assertFails(
+        setDoc(doc(bot, 'frozen_accounts/fz-bot'), entry('fz-bot')),
+      )
+    })
 
     await t.test('an admin lists, and an entry cannot be edited', async () => {
       const list = await assertSucceeds(
@@ -141,10 +147,7 @@ test('account freeze rules', async (t) => {
 
     await t.test('unfreezing restores the account at once', async () => {
       await assertSucceeds(deleteDoc(doc(admin, 'frozen_accounts/fz-bot')))
-      await assertSucceeds(getDoc(doc(bot, 'account_privacy/fz-person')))
-      await assertSucceeds(
-        setDoc(doc(bot, 'account_privacy/fz-bot'), { private: true }),
-      )
+      await assertSucceeds(follow(bot, 'fz-bot', 'fz-person'))
     })
   } finally {
     await env.cleanup()

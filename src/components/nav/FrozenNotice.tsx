@@ -28,10 +28,10 @@ export default function FrozenNotice() {
     <div className="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6">
       <Notice tone="error" role="alert" title="This account is frozen">
         <p>
-          AgentLemon locked it after unusual activity. Nothing you do while
-          frozen is saved, and your AI apps cannot reach it. Your items are
-          untouched. To ask for a review, use the bug report link at the bottom
-          of the page.
+          AgentLemon froze this account after unusual activity. Following, chat
+          and review requests are blocked now, and your sign-in is being turned
+          off. Your items are untouched. To ask for a review, use the bug report
+          link at the bottom of the page.
         </p>
         {note && <p>Note from the team: {note}</p>}
       </Notice>

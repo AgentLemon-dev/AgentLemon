@@ -69,6 +69,35 @@ test('the weekly backup window is skipped', () => {
   assert.match(v.reason, /backup/)
 })
 
+test('a steady 40,000 an hour stays under the hour floor but trips the day', () => {
+  // 6,667 a slot is 40,000 an hour and 960,000 a day, on top of a quiet week.
+  const data = week(300)
+  for (let i = 0; i < 144; i += 1)
+    data[i] = { start: data[i]!.start, reads: 6667 }
+  const v = decide(data, NOW)
+  assert.equal(v.lastHour <= 50_000, true)
+  assert.equal(v.alert, true)
+  assert.match(v.reason, /24 hours/)
+})
+
+test('a normal busy day does not trip the day limit', () => {
+  // 30,000 reads a day is roughly 100 people. Far under 300,000.
+  assert.equal(decide(week(21), NOW).alert, false)
+  assert.equal(decide(week(21), NOW).lastDay < 300_000, true)
+})
+
+test('the backup does not count toward the day', () => {
+  const monday = Date.UTC(2026, 11, 28, 12, 7)
+  const start = Math.floor((monday - 15 * 60_000) / SLOT) * SLOT - SLOT
+  const data: Slot[] = []
+  for (let i = 0; i < 7 * 144 + 6; i += 1) {
+    const at = start - i * SLOT
+    data.push({ start: at, reads: inBackupWindow(at) ? 900_000 : 300 })
+  }
+  const v = decide(data, monday)
+  assert.equal(v.alert, false)
+})
+
 test('missing data counts as quiet and does not throw', () => {
   const v = decide([], NOW)
   assert.equal(v.alert, false)
@@ -110,6 +139,9 @@ test('the alert text names no account and says nothing was frozen', () => {
       lastHour: 180000,
       normal: 1800,
       threshold: 50000,
+      lastDay: 400000,
+      dayNormal: 40000,
+      dayThreshold: 300000,
       reason: '',
     },
     new Date(NOW),

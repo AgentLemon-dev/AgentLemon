@@ -21,6 +21,14 @@ export interface Slot {
   reads: number
 }
 
+/**
+ * Reads in 24 hours below which nothing is ever reported. A script at 40,000
+ * an hour stays under the hourly floor and still makes about 960,000 a day
+ * (about $17 a month), so the day has its own limit. A free day is 50,000.
+ */
+export const DEFAULT_DAY_FLOOR = 300_000
+const SLOTS_PER_DAY = 24 * SLOTS_PER_HOUR
+
 export interface Verdict {
   alert: boolean
   /** Reads in the latest 60 minutes of complete slots. */
@@ -28,6 +36,10 @@ export interface Verdict {
   /** What a normal busy hour looks like (95th percentile of the last 7 days). */
   normal: number
   threshold: number
+  /** Reads in the latest 24 hours (the weekly backup's reads left out). */
+  lastDay: number
+  dayNormal: number
+  dayThreshold: number
   reason: string
 }
 
@@ -60,11 +72,32 @@ function rollingHours(slots: Map<number, number>, from: number, to: number) {
   return sums
 }
 
+function rolling(
+  slots: Map<number, number>,
+  from: number,
+  to: number,
+  size: number,
+) {
+  const sums: { end: number; reads: number }[] = []
+  let reads = 0
+  // A running sum keeps the 24-hour window cheap.
+  for (let i = 0; i < size; i += 1) reads += slots.get(from - i * slotMs) ?? 0
+  for (let end = from; end <= to; end += slotMs) {
+    if (end > from) {
+      reads += slots.get(end) ?? 0
+      reads -= slots.get(end - size * slotMs) ?? 0
+    }
+    sums.push({ end, reads })
+  }
+  return sums
+}
+
 export function decide(
   data: Slot[],
   now: number,
-  options: { floor?: number; multiplier?: number } = {},
+  options: { floor?: number; multiplier?: number; dayFloor?: number } = {},
 ): Verdict {
+  const dayFloor = options.dayFloor ?? DEFAULT_DAY_FLOOR
   const floor = options.floor ?? DEFAULT_FLOOR
   const multiplier = options.multiplier ?? DEFAULT_MULTIPLIER
   const slots = new Map(data.map((s) => [s.start, s.reads]))
@@ -83,23 +116,38 @@ export function decide(
   const threshold = Math.max(floor, Math.ceil(normal * multiplier))
   const windowStart = lastStart - (SLOTS_PER_HOUR - 1) * slotMs
   const backup = inBackupWindow(windowStart) || inBackupWindow(lastStart)
-  if (backup)
-    return {
-      alert: false,
-      lastHour,
-      normal,
-      threshold,
-      reason: 'The weekly backup is running, so this hour is skipped.',
-    }
+  // The day: the backup's own slots count as zero, then the same comparison.
+  const quiet = new Map([...slots].filter(([start]) => !inBackupWindow(start)))
+  const days = rolling(
+    quiet,
+    firstStart + (SLOTS_PER_DAY - 1) * slotMs,
+    lastStart,
+    SLOTS_PER_DAY,
+  )
+  const lastDay = days[days.length - 1]?.reads ?? 0
+  const dayNormal = percentile(
+    days.slice(0, -SLOTS_PER_DAY).map(({ reads }) => reads),
+    0.95,
+  )
+  const dayThreshold = Math.max(dayFloor, Math.ceil(dayNormal * multiplier))
+  const hourAlert = !backup && lastHour > threshold
+  const dayAlert = lastDay > dayThreshold
+  const n = (x: number) => x.toLocaleString('en-US')
   return {
-    alert: lastHour > threshold,
+    alert: hourAlert || dayAlert,
     lastHour,
     normal,
     threshold,
-    reason:
-      lastHour > threshold
-        ? `${lastHour.toLocaleString('en-US')} reads in the last hour, above ${threshold.toLocaleString('en-US')}.`
-        : 'Within the normal range.',
+    lastDay,
+    dayNormal,
+    dayThreshold,
+    reason: hourAlert
+      ? `${n(lastHour)} reads in the last hour, above ${n(threshold)}.`
+      : dayAlert
+        ? `${n(lastDay)} reads in the last 24 hours, above ${n(dayThreshold)}.`
+        : backup
+          ? 'The weekly backup is running, so the hourly check is skipped.'
+          : 'Within the normal range.',
   }
 }
 
@@ -162,9 +210,10 @@ export function issueBody(v: Verdict, when: Date): string {
   return [
     `Database reads are far above normal. Checked ${when.toISOString().slice(0, 16).replace('T', ' ')} UTC.`,
     '',
-    `- Last hour: **${n(v.lastHour)}** reads`,
-    `- A normal busy hour: about ${n(v.normal)}`,
-    `- This alert fires above ${n(v.threshold)}`,
+    `- Last hour: **${n(v.lastHour)}** reads (alert above ${n(v.threshold)}; a normal busy hour is about ${n(v.normal)})`,
+    `- Last 24 hours: **${n(v.lastDay)}** reads (alert above ${n(v.dayThreshold)}; a normal day is about ${n(v.dayNormal)})`,
+    '',
+    v.reason,
     '',
     'Nothing has been frozen. A launch, a link going around, or someone testing can cause this too.',
     '',
@@ -191,10 +240,11 @@ async function main() {
   const now = Date.now()
   const floor = Number(process.env.ABUSE_FLOOR) || DEFAULT_FLOOR
   const multiplier = Number(process.env.ABUSE_MULTIPLIER) || DEFAULT_MULTIPLIER
+  const dayFloor = Number(process.env.ABUSE_DAY_FLOOR) || DEFAULT_DAY_FLOOR
   const slots = await fetchSlots(project, token, now)
-  const verdict = decide(slots, now, { floor, multiplier })
+  const verdict = decide(slots, now, { floor, multiplier, dayFloor })
   console.log(
-    `Reads in the last hour: ${verdict.lastHour}. Normal busy hour: ${verdict.normal}. Alert above: ${verdict.threshold}. ${verdict.reason}`,
+    `Reads in the last hour: ${verdict.lastHour} (alert above ${verdict.threshold}). Last 24 hours: ${verdict.lastDay} (alert above ${verdict.dayThreshold}). ${verdict.reason}`,
   )
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, `alert=${verdict.alert}\n`)

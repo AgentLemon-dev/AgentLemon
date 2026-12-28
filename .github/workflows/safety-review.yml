@@ -82,6 +82,17 @@ jobs:
         run: npx tsx scripts/stackReview.ts
       # An approval or rejection changes the public catalog: build it now
       # instead of waiting for the hourly run.
+      # Keeps the sign-in side of frozen accounts in step (docs/ACCOUNT_FREEZE.md).
+      # It runs here because the Cloudflare timer starts this workflow every minute,
+      # so a freeze takes hold within about two minutes. It is not held by the spending pause.
+      - name: Sync frozen accounts
+        if: ${{ !cancelled() && !inputs.probe && steps.creds.outputs.present == 'true' }}
+        # A failure here must not turn every review run red.
+        continue-on-error: true
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+        run: npx tsx scripts/freezeSync.ts
       - name: Rebuild the catalog
         if: steps.review.outputs.changed != '' && steps.review.outputs.changed != '0'
         env:
