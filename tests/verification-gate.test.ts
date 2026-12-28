@@ -76,4 +76,14 @@ describe('Verified is tied to the exact text that was read', () => {
     assert.deepEqual(gate.verified, ['agent_seed'])
     assert.equal(gate.hashes.agent_seed, 'h')
   })
+  it('leaves out items that are no longer published, such as friends-only', () => {
+    const gate = gateVerification({
+      verified: ['agent_hidden', 'agent_old-hidden'],
+      hashes: { agent_hidden: 'h' },
+      current: new Map(),
+      seedKeys: [],
+    })
+    assert.deepEqual(gate.verified, [])
+    assert.deepEqual(gate.stale, [])
+  })
 })

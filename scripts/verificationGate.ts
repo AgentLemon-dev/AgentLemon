@@ -45,14 +45,16 @@ export function gateVerification(input: GateInput): GateResult {
       continue
     }
     const checked = input.hashes[key]
-    if (!checked) {
+    if (!checked && now) {
       out.verified.push(key)
       out.legacy.push(key)
       continue
     }
-    // Not in this export (private, hidden or gone): nothing to compare. It is
-    // not published, so keeping the entry is harmless.
-    if (now && now !== checked) {
+    // Not in this export (private, friends-only, hidden or gone): there is no
+    // published text for a badge to describe, so it is left out. The stored
+    // verdict stays and counts again if the same text is published again.
+    if (!now) continue
+    if (now !== checked) {
       out.stale.push(key)
       continue
     }
