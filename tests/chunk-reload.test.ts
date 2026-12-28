@@ -95,3 +95,22 @@ test('a missing hashed asset is not answered with index.html', () => {
     assert.ok(sources.includes('!/assets/**'), site.site)
   }
 })
+
+test('does not reload while offline, so the person keeps what they were doing', () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { onLine: false },
+    configurable: true,
+  })
+  try {
+    let reloads = 0
+    assert.equal(
+      reloadForNewVersion(memory(), 1_000_000, () => void reloads++),
+      false,
+    )
+    assert.equal(reloads, 0)
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'navigator', before)
+    else delete (globalThis as { navigator?: unknown }).navigator
+  }
+})
