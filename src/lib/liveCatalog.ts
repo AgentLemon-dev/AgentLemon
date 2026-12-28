@@ -21,11 +21,16 @@ function builtAt(): string | undefined {
 
 let current: Promise<LiveDelta> | undefined
 let fetchedAt = 0
+const counts: Partial<Record<'skills' | 'agents', number>> = {}
+const last: Record<'skills' | 'agents', { id: string; data: unknown }[]> = {
+  skills: [],
+  agents: [],
+}
 
 async function fetchDelta(since: string): Promise<LiveDelta> {
   const [
     { getFirebaseServices },
-    { collection, getDocs, limit, orderBy, query, where },
+    { collection, getCountFromServer, getDocs, limit, orderBy, query, where },
     { liveAgentManifests, liveSkillManifests },
   ] = await Promise.all([
     import('./firebase'),
@@ -34,21 +39,34 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
   ])
   const { db } = getFirebaseServices()
   const newest = (name: 'skills' | 'agents') =>
-    getDocs(
-      query(
-        collection(db, name),
-        where('visibility', '==', 'public'),
-        where('review_status', '==', 'approved'),
-        where('stats.updated_at', '>', since),
-        orderBy('stats.updated_at', 'desc'),
-        limit(LIVE_LIMIT),
-      ),
-    ).then((snap) => snap.docs.map((d) => ({ id: d.id, data: d.data() })))
+    query(
+      collection(db, name),
+      where('visibility', '==', 'public'),
+      where('review_status', '==', 'approved'),
+      where('stats.updated_at', '>', since),
+      orderBy('stats.updated_at', 'desc'),
+      limit(LIVE_LIMIT),
+    )
+  // A count costs one read and a few bytes. Whole items are downloaded only
+  // when there are some, and on a refresh only when the count has changed.
+  const read = async (name: 'skills' | 'agents') => {
+    const q = newest(name)
+    const count = (await getCountFromServer(q)).data().count
+    if (count === 0) {
+      counts[name] = 0
+      return []
+    }
+    if (counts[name] === count && last[name]) return last[name]
+    counts[name] = count
+    const snap = await getDocs(q)
+    last[name] = snap.docs.map((d) => ({ id: d.id, data: d.data() }))
+    return last[name]
+  }
   // One kind failing (for example while its index is still building) must not
   // hide the other, and neither may break the static list.
   const [skills, agents] = await Promise.all([
-    newest('skills').catch(() => []),
-    newest('agents').catch(() => []),
+    read('skills').catch(() => []),
+    read('agents').catch(() => []),
   ])
   const manifests = liveSkillManifests(skills)
   rememberLiveVersions(manifests)
@@ -87,12 +105,21 @@ export function useLiveDelta(enabled = true): LiveDelta | null {
     if (!enabled || !signedIn) return
     let active = true
     // After first paint, so the Firestore download never delays the page.
+    const load = () => loadLiveDelta().then((d) => active && setDelta(d))
+    // A tab nobody is looking at reads nothing until it is shown.
+    const onShow = () => {
+      if (document.hidden) return
+      document.removeEventListener('visibilitychange', onShow)
+      load()
+    }
     const timer = window.setTimeout(() => {
-      loadLiveDelta().then((d) => active && setDelta(d))
+      if (document.hidden) document.addEventListener('visibilitychange', onShow)
+      else load()
     }, 0)
     return () => {
       active = false
       window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onShow)
     }
   }, [enabled, signedIn])
   return status === 'signed-out' ? EMPTY_DELTA : delta

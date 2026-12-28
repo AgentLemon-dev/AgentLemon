@@ -1,7 +1,9 @@
 import { hasBlockedWord, type RatingComment } from './blockedWords'
 
-/** Newest comments kept on screen. The rules cap a list query at 50. */
-export const LIVE_COMMENTS_SHOWN = 50
+/** Newest comments read live. Older ones come from the hourly static file. */
+export const LIVE_COMMENTS_SHOWN = 20
+/** Comments kept on screen in all, as in the static file. */
+export const COMMENTS_ON_SCREEN = 50
 
 export interface LiveCommentDoc {
   id: string
@@ -39,4 +41,23 @@ export function countOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
     ? Math.floor(value)
     : null
+}
+
+/**
+ * The page's comment list: the live newest ones, plus the older ones from the
+ * static file when the live read hit its limit. Null until the live read arrives.
+ */
+export function mergeComments(
+  staticList: readonly RatingComment[] | undefined,
+  live: readonly RatingComment[] | null,
+  hitLimit: boolean,
+): RatingComment[] | null {
+  if (!live) return null
+  if (!hitLimit || !staticList?.length) return [...live]
+  const ids = new Set(live.map((c) => c.id))
+  const oldest = live[0]?.created_at ?? ''
+  const older = staticList.filter(
+    (c) => !ids.has(c.id) && c.created_at < oldest,
+  )
+  return [...older, ...live].slice(-COMMENTS_ON_SCREEN)
 }

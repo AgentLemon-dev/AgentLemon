@@ -7,6 +7,7 @@ import { AuthorLink, CopyButton } from '@/components/ui'
 import { Notice, smallButton, VisibilityLabel } from '@/components/studio/parts'
 import { VoteButtons } from '@/components/ratings/VoteButtons'
 import { CommentsSection } from '@/components/ratings/CommentsSection'
+import { mergeComments } from '@/lib/liveRatings'
 import { useLiveRatings } from '@/components/ratings/useLiveRatings'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { fetchRatings, type RatingData } from '@/lib/blockedWords'
@@ -290,7 +291,11 @@ export function SkillDetail({
         <CommentsSection
           kind="skill"
           itemId={skill.id}
-          initialComments={live.comments ?? rating?.comments ?? []}
+          initialComments={
+            mergeComments(rating?.comments, live.comments, live.moreComments) ??
+            rating?.comments ??
+            []
+          }
           authorUid={skill.author.uid}
         />
       </section>

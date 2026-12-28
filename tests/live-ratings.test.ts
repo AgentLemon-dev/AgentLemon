@@ -4,6 +4,7 @@ import {
   commentsFromDocs,
   countOrNull,
   LIVE_COMMENTS_SHOWN,
+  mergeComments,
 } from '../src/lib/liveRatings'
 
 const doc = (id: string, data: Record<string, unknown>) => ({ id, data })
@@ -48,5 +49,39 @@ describe('countOrNull', () => {
     assert.equal(countOrNull('3'), null)
     assert.equal(countOrNull(undefined), null)
     assert.equal(countOrNull(NaN), null)
+  })
+})
+
+describe('mergeComments', () => {
+  const c = (id: string, at: string) => ({
+    id,
+    author_handle: 'a',
+    body: id,
+    created_at: at,
+  })
+  it('waits for the live read', () => {
+    assert.equal(mergeComments([c('s', '2026-01-01')], null, false), null)
+  })
+  it('uses only the live list when it is complete', () => {
+    const out = mergeComments(
+      [c('s', '2026-01-01')],
+      [c('l', '2026-02-01')],
+      false,
+    )
+    assert.deepEqual(
+      out?.map((x) => x.id),
+      ['l'],
+    )
+  })
+  it('puts older static comments before a full live list, without repeats', () => {
+    const out = mergeComments(
+      [c('old', '2026-01-01'), c('dup', '2026-02-01'), c('new', '2026-03-01')],
+      [c('dup', '2026-02-01'), c('l', '2026-02-05')],
+      true,
+    )
+    assert.deepEqual(
+      out?.map((x) => x.id),
+      ['old', 'dup', 'l'],
+    )
   })
 })

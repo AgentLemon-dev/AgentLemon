@@ -21,6 +21,7 @@ import {
 } from '@/lib/portability'
 import { VoteButtons } from '@/components/ratings/VoteButtons'
 import { CommentsSection } from '@/components/ratings/CommentsSection'
+import { mergeComments } from '@/lib/liveRatings'
 import { useLiveRatings } from '@/components/ratings/useLiveRatings'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
 import {
@@ -307,7 +308,11 @@ export function AgentDetailModal({
           {tab === 'overview' && (
             <div className="space-y-6">
               <ItemNeeds item={agent} privateOwner={agent.visibility === 'private' && uid === agent.author.uid} />
-              <OverviewPanel agent={agent} rating={rating} liveComments={live.comments} />
+              <OverviewPanel agent={agent} rating={rating} liveComments={mergeComments(
+                  rating?.comments,
+                  live.comments,
+                  live.moreComments,
+                )} />
             </div>
           )}
           {tab === 'tools' && <ToolsPanel tools={agent.tools_required} />}

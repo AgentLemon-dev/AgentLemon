@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { countOrNull, commentsFromDocs } from '@/lib/liveRatings'
+import {
+  countOrNull,
+  commentsFromDocs,
+  LIVE_COMMENTS_SHOWN,
+} from '@/lib/liveRatings'
 import type { ItemKind, RatingComment } from '@/lib/blockedWords'
 
 export interface LiveRatings {
@@ -8,9 +12,28 @@ export interface LiveRatings {
   /** Null for agents: only the hourly export counts their down votes. */
   thumbs_down: number | null
   comments: RatingComment[] | null
+  /** True when the live read returned its full limit, so older ones exist. */
+  moreComments: boolean
 }
 
-const NONE: LiveRatings = { thumbs_up: null, thumbs_down: null, comments: null }
+const NONE: LiveRatings = {
+  thumbs_up: null,
+  thumbs_down: null,
+  comments: null,
+  moreComments: false,
+}
+
+function useTabVisible(): boolean {
+  const [visible, setVisible] = useState(
+    () => typeof document === 'undefined' || !document.hidden,
+  )
+  useEffect(() => {
+    const onChange = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
+  }, [])
+  return visible
+}
 
 /**
  * Live vote counts and comments for one public item, so a like or comment
@@ -26,11 +49,15 @@ export function useLiveRatings(
 ): LiveRatings {
   const { status } = useAuth()
   // Signed-in people only: a signed-out visitor never loads Firestore.
-  const allowed = enabled && status === 'signed-in'
+  const signedIn = enabled && status === 'signed-in'
+  // A hidden tab stops listening and picks up again when it is shown.
+  const visible = useTabVisible()
+  const allowed = signedIn && visible
   const [live, setLive] = useState<LiveRatings>(NONE)
 
+  useEffect(() => setLive(NONE), [kind, itemId])
+
   useEffect(() => {
-    setLive(NONE)
     if (!allowed) return
     let stop = () => {}
     let cancelled = false
@@ -69,7 +96,7 @@ export function useLiveRatings(
               query(
                 collection(db, col, itemId, 'comments'),
                 orderBy('created_at', 'desc'),
-                limit(50),
+                limit(LIVE_COMMENTS_SHOWN),
               ),
               (snap) => {
                 const comments = commentsFromDocs(
@@ -88,7 +115,11 @@ export function useLiveRatings(
                     }
                   }),
                 )
-                setLive((prev) => ({ ...prev, comments }))
+                setLive((prev) => ({
+                  ...prev,
+                  comments,
+                  moreComments: snap.size >= LIVE_COMMENTS_SHOWN,
+                }))
               },
               () => {},
             )
