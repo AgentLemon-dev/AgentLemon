@@ -1,7 +1,7 @@
 # Alert on bot-like traffic, and freeze one account
 
-Draft. Nothing here is switched on in Google or Firebase, and nothing freezes
-anyone by itself. Aidan or Tommy decides each freeze.
+Owner approved on 2026-12-28 (README section 4). Nothing freezes anyone by
+itself. Aidan or Tommy decides each freeze.
 
 ## The alert
 
@@ -135,19 +135,8 @@ unproven; the request address is recorded either way].
 3. Match a caller or address to a username (Firebase console, Authentication),
    then freeze it in the Review queue.
 
-## Order with PRs 243 and 241
-
-Merge **243 first** (account deletion alarm and timer). This work is built on
-top of it and extends the same Cloudflare timer, so the two do not conflict.
-Merging deploys the connector, which is what starts the new jobs. 241 (sign-in
-to read) can go before or after; the rules merge cleanly and only the README
-log needs both rows kept.
-
 ## Only Aidan can do
 
 1. Give the service account (the `FIREBASE_SERVICE_ACCOUNT` key) **Monitoring
    Viewer**. **Firebase Authentication Admin** is reported added on Dec 28.
 2. Optionally switch on Data Read audit logs.
-3. Say yes to: the new `frozen_accounts` collection, the edit to protected
-   `firestore.rules`, the two new workflows (protected
-   `.github/workflows`), and the README row.
