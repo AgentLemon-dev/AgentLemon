@@ -12,12 +12,13 @@ import { cn, primaryButtonClass } from '@/components/ui'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
+  skillCategories,
   skillRepository,
+  tagLabel as formatTag,
   type SkillIndexResult,
   type SkillQuery,
 } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
-import { AGENT_CATEGORIES } from '@/types/agent'
 
 // Kept for the session, so returning to the page shows the list at once.
 let cachedIndex: SkillIndexResult | null = null
@@ -52,7 +53,11 @@ export default function SkillsPage() {
     [index, query],
   )
   const filtered = query.keyword !== '' || query.tag !== null
-  const tagLabel = AGENT_CATEGORIES.find((c) => c.tag === query.tag)?.label
+  const categories = useMemo(
+    () => (index ? skillCategories(index.skills) : []),
+    [index],
+  )
+  const tagLabel = query.tag ? formatTag(query.tag) : undefined
 
   return (
     <CatalogPage
@@ -79,9 +84,12 @@ export default function SkillsPage() {
             className={cn(catalogFieldClass, 'w-full lg:w-40')}
           >
             <option value="">All categories</option>
-            {AGENT_CATEGORIES.map(({ tag, label }) => (
+            {query.tag && !categories.some((c) => c.tag === query.tag) && (
+              <option value={query.tag}>{formatTag(query.tag)}</option>
+            )}
+            {categories.map(({ tag, label, count }) => (
               <option key={tag} value={tag}>
-                {label}
+                {label} ({count})
               </option>
             ))}
           </select>
