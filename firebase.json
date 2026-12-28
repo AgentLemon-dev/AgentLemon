@@ -17,6 +17,15 @@
       ],
       "headers": [
         {
+          "source": "/{sw.js,offline.html}",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
           "source": "/connect{,/}",
           "headers": [
             {
@@ -204,6 +213,15 @@
         }
       ],
       "headers": [
+        {
+          "source": "/{sw.js,offline.html}",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
         {
           "source": "**/!(*.*)",
           "headers": [

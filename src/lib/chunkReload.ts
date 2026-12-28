@@ -46,6 +46,10 @@ export function reloadForNewVersion(
   reload: () => void = () => window.location.reload(),
 ): boolean {
   if (!storage) return false
+  // Offline, a reload would only land on the offline page and drop what the
+  // person was doing. The "This page did not load" card has a Reload button.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false)
+    return false
   const last = Number(storage.getItem(RELOAD_KEY) ?? 0)
   if (now - last < RELOAD_WINDOW_MS) return false
   try {
