@@ -95,3 +95,20 @@ test('the skill form lets the official owner share on a sample address', () => {
   })
   assert.ok(!official.problems.some((p) => p.message === SAMPLE_ADDRESS_EDIT))
 })
+
+test('firestore.rules lists exactly the sample addresses in reservedIds.ts', async () => {
+  const { readFileSync } = await import('node:fs')
+  const rules = readFileSync('firestore.rules', 'utf8')
+  for (const [name, list] of [
+    ['reservedAgentId', RESERVED_AGENT_IDS],
+    ['reservedSkillId', RESERVED_SKILL_IDS],
+    ['reservedCouncilId', RESERVED_COUNCIL_IDS],
+  ] as const) {
+    const body = new RegExp(
+      `function ${name}\\(id\\) \\{\\s*return id in \\[([^\\]]*)\\]`,
+    ).exec(rules)?.[1]
+    assert.ok(body, name)
+    const ids = [...body.matchAll(/'([^']+)'/g)].map((m) => m[1])
+    assert.deepEqual([...ids].sort(), [...list].sort(), name)
+  }
+})

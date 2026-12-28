@@ -253,7 +253,17 @@ export function SkillUpload({ editId }: { editId: string | null }) {
         official: !!officialUid && officialUid === user?.uid,
       }),
     // identity is derived from profile, so profile stands in for it here.
-    [checked, profile, takenIds, live, moveFrom, editing, hidden, officialUid, user],
+    [
+      checked,
+      profile,
+      takenIds,
+      live,
+      moveFrom,
+      editing,
+      hidden,
+      officialUid,
+      user,
+    ],
   )
   const stale = checked !== forCheck
   const avoid = {

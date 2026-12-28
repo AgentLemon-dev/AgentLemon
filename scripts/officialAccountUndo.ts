@@ -19,7 +19,6 @@ import type { Firestore } from 'firebase-admin/firestore'
 import {
   COLLECTIONS,
   commitOps,
-  planSize,
   describe,
   loadSeeds,
   openDb,
@@ -81,23 +80,21 @@ export async function planUndo(
       bump(`${kind}s to hand back`)
       // Edited on the site since the move? Then the source would win again.
       const stored = snap.data() ?? {}
-      const { owner_uid: _o, author: _a, stats: _st, ...rest } = stored
-      const {
-        author: _sa,
-        stats: _ss,
-        ...seedRest
-      } = s as unknown as Record<string, unknown>
-      ;(void _o, _a, _st, _sa, _ss)
-      const comparable = (value: Record<string, unknown>) => {
-        const {
-          review_status: _r,
-          visibility: _v,
-          shared_with: _w,
-          ...more
-        } = value
-        ;(void _r, _v, _w)
-        return more
-      }
+      const omit = (value: Record<string, unknown>) =>
+        Object.fromEntries(
+          Object.entries(value).filter(
+            ([key]) => !['owner_uid', 'author', 'stats'].includes(key),
+          ),
+        )
+      const rest = omit(stored)
+      const seedRest = omit(s as unknown as Record<string, unknown>)
+      const comparable = (value: Record<string, unknown>) =>
+        Object.fromEntries(
+          Object.entries(value).filter(
+            ([key]) =>
+              !['review_status', 'visibility', 'shared_with'].includes(key),
+          ),
+        )
       if (!isDeepStrictEqual(comparable(rest), comparable(seedRest)))
         plan.edited.push(`${kind} ${s.id}`)
     } else if (snap.exists && snap.get('owner_uid') === SEED_OWNER)
