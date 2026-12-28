@@ -18,7 +18,8 @@ import { pathToFileURL } from 'node:url'
 import type { Firestore } from 'firebase-admin/firestore'
 import {
   COLLECTIONS,
-  applyPlan,
+  commitOps,
+  planSize,
   describe,
   loadSeeds,
   openDb,
@@ -52,14 +53,23 @@ export async function planUndo(
   uid: string,
   allowEdits = false,
 ): Promise<Plan> {
-  const plan: Plan = { ops: [], counts: {}, problems: [], edited: [], keys: [] }
+  const plan: Plan = {
+    prepare: [],
+    handover: [],
+    profile: [],
+    counts: {},
+    problems: [],
+    edited: [],
+    keys: [],
+  }
   const bump = (name: string) =>
     (plan.counts[name] = (plan.counts[name] ?? 0) + 1)
   for (const { kind, s } of seedItems(seeds)) {
     const livePath = `${COLLECTIONS[kind].live}/${s.id}`
     const snap = await db.doc(livePath).get()
+    const group: Op[] = []
     const hand = (path: string, mark: string) =>
-      plan.ops.push({
+      group.push({
         type: 'update',
         path,
         data: { owner_uid: SEED_OWNER, author: { ...s.author } },
@@ -110,6 +120,7 @@ export async function planUndo(
         bump(`${kind} versions to hand back`)
       }
     }
+    if (group.length) plan.handover.push(group)
   }
   if (plan.edited.length && !allowEdits)
     plan.problems.push(
@@ -124,17 +135,17 @@ export async function planUndo(
         `The username "${INTERIM_HANDLE}" is taken by someone else now.`,
       )
     else {
-      plan.ops.push({
+      plan.profile.push({
         type: 'update',
         path: `users/${uid}`,
         data: { handle: INTERIM_HANDLE },
       })
-      plan.ops.push({
+      plan.profile.push({
         type: 'set',
         path: `handles/${INTERIM_HANDLE}`,
         data: { uid },
       })
-      plan.ops.push({ type: 'delete', path: `handles/${OFFICIAL_HANDLE}` })
+      plan.profile.push({ type: 'delete', path: `handles/${OFFICIAL_HANDLE}` })
       bump('username to change back')
     }
   }
@@ -169,7 +180,10 @@ export async function undo(
 ): Promise<Plan> {
   const plan = await planUndo(db, seeds, uid, options.allowEdits)
   if (!options.apply) return plan
-  await applyPlan(db, plan, [])
+  if (plan.problems.length)
+    throw new Error('Refused: the plan has problems, nothing was written.')
+  for (const group of plan.handover) await commitOps(db, group)
+  await commitOps(db, plan.profile)
   // The setting is emptied last, and only when nothing is left to hand back.
   const held = await stillHeld(db, seeds, uid)
   if (held > 0)
