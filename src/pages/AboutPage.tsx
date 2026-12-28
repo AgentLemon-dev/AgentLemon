@@ -32,7 +32,7 @@ const examples = [
       'Organizing company documents',
       'Assisting with customer service',
     ],
-    link: '/',
+    link: '/agents',
     label: 'Explore agents',
   },
   {

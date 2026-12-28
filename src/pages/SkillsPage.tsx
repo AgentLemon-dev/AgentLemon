@@ -12,12 +12,13 @@ import { cn, primaryButtonClass } from '@/components/ui'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
+  skillCategories,
   skillRepository,
+  tagLabel as formatTag,
   type SkillIndexResult,
   type SkillQuery,
 } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
-import { AGENT_CATEGORIES } from '@/types/agent'
 
 // Kept for the session, so returning to the page shows the list at once.
 let cachedIndex: SkillIndexResult | null = null
@@ -45,14 +46,17 @@ export default function SkillsPage() {
       return cachedQuery
     })
   }
-  const reset = () => patch({ keyword: '', tag: null })
+  const reset = () => patch({ keyword: '', tags: [] })
 
   const visible = useMemo(
     () => (index ? querySkills(index.skills, query) : []),
     [index, query],
   )
-  const filtered = query.keyword !== '' || query.tag !== null
-  const tagLabel = AGENT_CATEGORIES.find((c) => c.tag === query.tag)?.label
+  const filtered = query.keyword !== '' || query.tags.length > 0
+  const categories = useMemo(
+    () => (index ? skillCategories(index.skills) : []),
+    [index],
+  )
 
   return (
     <CatalogPage
@@ -74,31 +78,43 @@ export default function SkillsPage() {
         <label className="flex items-center gap-2 text-sm text-fg-muted">
           <span className="shrink-0">Category</span>
           <select
-            value={query.tag ?? ''}
-            onChange={(e) => patch({ tag: e.target.value || null })}
+            value=""
+            onChange={(e) => {
+              const tag = e.target.value
+              if (tag && !query.tags.includes(tag))
+                patch({ tags: [...query.tags, tag] })
+            }}
             className={cn(catalogFieldClass, 'w-full lg:w-40')}
           >
-            <option value="">All categories</option>
-            {AGENT_CATEGORIES.map(({ tag, label }) => (
-              <option key={tag} value={tag}>
-                {label}
-              </option>
-            ))}
+            <option value="">
+              {query.tags.length > 0 ? 'Add a category' : 'All categories'}
+            </option>
+            {categories
+              .filter((c) => !query.tags.includes(c.tag))
+              .map(({ tag, label, count }) => (
+                <option key={tag} value={tag}>
+                  {label} ({count})
+                </option>
+              ))}
           </select>
         </label>
       }
       resultActions={
         <>
-          {tagLabel && (
+          {query.tags.map((tag) => (
             <button
+              key={tag}
               type="button"
-              onClick={() => patch({ tag: null })}
+              onClick={() =>
+                patch({ tags: query.tags.filter((t) => t !== tag) })
+              }
+              aria-label={`Remove ${formatTag(tag)} filter`}
               className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-accent-fg"
             >
-              {tagLabel}
-              <X className="size-3" aria-label="Remove category filter" />
+              {formatTag(tag)}
+              <X className="size-3" aria-hidden="true" />
             </button>
-          )}
+          ))}
           {filtered && (
             <button
               type="button"
