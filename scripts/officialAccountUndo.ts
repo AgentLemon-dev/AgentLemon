@@ -3,8 +3,12 @@
 //
 //   tsx scripts/officialAccountUndo.ts --uid <uid>                  counts only
 //   tsx scripts/officialAccountUndo.ts --uid <uid> --apply          hand back, then empty
-//   ... --allow-edits   also when items were edited on the site (edits stop
-//                       being shown; the stored copies stay)
+//   ... --allow-edits   also when the account changed items since the move.
+//                       Edits stop being shown, items go back to public, and
+//                       waiting edits are discarded. Agents: the next export
+//                       overwrites the stored copy with the source. Skills and
+//                       councils: the stored copy stays until another move
+//                       replaces it. Copy anything you want to keep first.
 //   ... --check-export  after emptying, run the export into a temp folder
 //
 // The order is fixed: records go back first, and the setting is emptied only
@@ -59,7 +63,8 @@ export async function planUndo(
     counts: {},
     problems: [],
     edited: [],
-    keys: [],
+    hashes: {},
+    notes: [],
   }
   const bump = (name: string) =>
     (plan.counts[name] = (plan.counts[name] ?? 0) + 1)
@@ -67,19 +72,30 @@ export async function planUndo(
     const livePath = `${COLLECTIONS[kind].live}/${s.id}`
     const snap = await db.doc(livePath).get()
     const group: Op[] = []
-    const hand = (path: string, mark: string) =>
+    const hand = (path: string, mark: string, also: object = {}) =>
       group.push({
         type: 'update',
         path,
-        data: { owner_uid: SEED_OWNER, author: { ...s.author } },
+        data: { owner_uid: SEED_OWNER, author: { ...s.author }, ...also },
         mark,
       } satisfies Op)
+    const label = `${kind} ${s.id}`
     const markLive = `export_sources/${COLLECTIONS[kind].live}/changes/${s.id}`
     if (snap.exists && snap.get('owner_uid') === uid) {
-      hand(livePath, markLive)
+      // A hidden starter would drop out of the export, and a council that
+      // uses it would stop every export. Starters go back public and approved.
+      const stored = snap.data() ?? {}
+      const hidden =
+        stored.visibility !== 'public' || stored.review_status !== 'approved'
+      hand(livePath, markLive, {
+        visibility: 'public',
+        review_status: 'approved',
+        // Only where the record has the list: skills and councils reject
+        // fields they do not know, and the export would drop them.
+        ...('shared_with' in stored ? { shared_with: [] } : {}),
+      })
       bump(`${kind}s to hand back`)
       // Edited on the site since the move? Then the source would win again.
-      const stored = snap.data() ?? {}
       const omit = (value: Record<string, unknown>) =>
         Object.fromEntries(
           Object.entries(value).filter(
@@ -95,8 +111,8 @@ export async function planUndo(
               !['review_status', 'visibility', 'shared_with'].includes(key),
           ),
         )
-      if (!isDeepStrictEqual(comparable(rest), comparable(seedRest)))
-        plan.edited.push(`${kind} ${s.id}`)
+      if (hidden || !isDeepStrictEqual(comparable(rest), comparable(seedRest)))
+        plan.edited.push(label)
     } else if (snap.exists && snap.get('owner_uid') === SEED_OWNER)
       bump(`${kind}s already back`)
     else if (!snap.exists) bump(`${kind}s not stored (nothing to hand back)`)
@@ -117,19 +133,31 @@ export async function planUndo(
         bump(`${kind} versions to hand back`)
       }
     }
+    // An edit still waiting for review would be stuck once the item is back.
+    const editPath = `${kind}_edits/${s.id}`
+    const waiting = await db.doc(editPath).get()
+    if (waiting.exists && waiting.get('owner_uid') === uid) {
+      group.push({ type: 'delete', path: editPath })
+      bump(`${kind} waiting edits to discard`)
+      if (!allowEdits)
+        plan.problems.push(
+          `${label}: an edit is waiting for review. Approve or withdraw it first, or add --allow-edits to discard it.`,
+        )
+    }
     if (group.length) plan.handover.push(group)
   }
   if (plan.edited.length && !allowEdits)
     plan.problems.push(
-      `Edited on the site since the move (the source would win again): ${plan.edited.join(', ')}. Add --allow-edits to accept that.`,
+      `Changed since the move (the source would win again): ${plan.edited.join(', ')}. Add --allow-edits to accept that.`,
     )
   // The username goes back to the interim one, if the move changed it.
   const profile = await db.doc(`users/${uid}`).get()
   if (profile.exists && profile.get('handle') === OFFICIAL_HANDLE) {
     const interim = await db.doc(`handles/${INTERIM_HANDLE}`).get()
+    // Handing the items back matters more than the username.
     if (interim.exists && interim.get('uid') !== uid)
-      plan.problems.push(
-        `The username "${INTERIM_HANDLE}" is taken by someone else now.`,
+      plan.notes.push(
+        `The username "${INTERIM_HANDLE}" is taken, so the account keeps "${OFFICIAL_HANDLE}".`,
       )
     else {
       plan.profile.push({

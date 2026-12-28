@@ -10,10 +10,17 @@
 // access is needed (the same credentials as the export). The account's email
 // is read from OFFICIAL_ACCOUNT_EMAIL and goes into the database only.
 //
+// --apply also needs that account to exist in sign-in, be enabled, and have the
+// confirmed email OFFICIAL_ACCOUNT_EMAIL.
+//
+// The username agentlemonhq stays held by the account after the move, so nobody
+// else can claim it and the undo can always give it back.
+//
 // The three steps keep the public catalog the same at every point, because the
 // hourly export can run between any two writes:
 //   1. Store the starter items that live only in the source (skills, councils)
-//      and the Verified list, still owned by the seed owner. Nothing changes
+//      and the Verified list with a fingerprint of each item's text, still
+//      owned by the seed owner. Nothing changes
 //      on the site: the source still wins while the setting is empty.
 //   2. Fill the setting. The export now reads the starter items from the
 //      database. They are still the seed owner's, which it accepts.
@@ -28,6 +35,7 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { SEED_AGENTS } from '../src/data/seedAgents'
 import { validateAgentRecord } from '../src/lib/validateManifest'
 import { seedRecord } from './export-catalog'
+import { itemHash } from './verificationGate'
 import { loadSeedCouncils, loadSeedSkills } from './seedItems'
 import {
   INTERIM_HANDLE,
@@ -80,10 +88,16 @@ export interface Plan {
   profile: Op[]
   counts: Record<string, number>
   problems: string[]
-  /** Items whose stored content differs from the source (edited on the site). */
+  /** Undo only: items the account changed since the move. */
   edited: string[]
-  /** Keys (agent_<id>, skill_<id>, council_<id>) for the Verified list. */
-  keys: string[]
+  /**
+   * Fingerprints of the source text by key (agent_<id>, skill_<id>,
+   * council_<id>), for the Verified list. Empty once the setting is filled:
+   * from then on the safety review owns the verdicts.
+   */
+  hashes: Record<string, string>
+  /** Things worth knowing that stop nothing. */
+  notes: string[]
 }
 
 const emptyPlan = (): Plan => ({
@@ -93,7 +107,8 @@ const emptyPlan = (): Plan => ({
   counts: {},
   problems: [],
   edited: [],
-  keys: [],
+  hashes: {},
+  notes: [],
 })
 export const planSize = (plan: Plan) =>
   plan.prepare.length +
@@ -105,12 +120,12 @@ const bump = (plan: Plan, name: string, by = 1) => {
 const markOf = (kind: Kind, live: boolean, id: string) =>
   `export_sources/${live ? COLLECTIONS[kind].live : COLLECTIONS[kind].versions}/changes/${id}`
 
-/** What a stored record holds apart from who owns it. */
-function content(data: Record<string, unknown> | undefined) {
-  if (!data) return undefined
-  const { owner_uid: _owner, author: _author, ...rest } = data
+/** What a stored record holds apart from its owner and its counts. */
+function content(data: Record<string, unknown>) {
+  const { owner_uid: _owner, author: _author, stats: _stats, ...rest } = data
   void _owner
   void _author
+  void _stats
   return rest
 }
 
@@ -183,6 +198,11 @@ export async function planMove(
 ): Promise<Plan> {
   const plan = emptyPlan()
   const author = officialAuthor(uid)
+  const current = (await db.doc(SETTING_PATH).get()).get('uid')
+  // Filled: an earlier run got past step 1, so every starter has been stored.
+  const filled = current === uid
+  if (typeof current === 'string' && current && !filled)
+    plan.problems.push('The setting already names a different account.')
   const handOver = (
     group: Op[],
     kind: Kind,
@@ -200,13 +220,20 @@ export async function planMove(
   for (const item of items(seeds)) {
     const { kind, id } = item
     const label = `${kind} ${id}`
-    plan.keys.push(`${kind}_${id}`)
+    if (!filled)
+      plan.hashes[`${kind}_${id}`] = itemHash(kind, seedOf(seeds, kind, id))
     const livePath = `${COLLECTIONS[kind].live}/${id}`
     const snap = await db.doc(livePath).get()
     const data = snap.data()
     const group: Op[] = []
     let moving = true
-    if (!snap.exists) {
+    // A seed-owned record the source has moved past (or that an undo handed
+    // back with site edits in it) is brought back to the source.
+    let refresh: Record<string, unknown> | undefined
+    if (!snap.exists && filled) {
+      bump(plan, `${kind}s deleted since the move (left alone)`)
+      continue
+    } else if (!snap.exists) {
       // Never stored (skills and councils live in the source until now).
       // Step 1 stores it with the seed owner, step 3 hands it over.
       plan.prepare.push({
@@ -218,36 +245,49 @@ export async function planMove(
       handOver(group, kind, livePath, true, id)
       bump(plan, `${kind}s to store`)
     } else if (data?.owner_uid === SEED_OWNER) {
-      if (kind === 'agent') {
-        // Same test the export uses: the stored copy must equal the source.
-        let same: boolean
-        try {
-          const stored = validateAgentRecord(data)
-          const expected = seedRecord(
-            seeds.agents.find((s) => s.id === id)!,
-            stored as AgentRecord,
-          )
-          same = isDeepStrictEqual(data, expected)
-        } catch {
-          same = false
-        }
-        if (!same)
-          plan.problems.push(
-            `${label}: the stored copy differs from the source. Run the hourly export once, then try again.`,
-          )
-      } else if (
-        !isDeepStrictEqual(
-          content(data),
-          content(item.record(SEED_OWNER, author)),
+      if (data.visibility !== 'public' || data.review_status !== 'approved') {
+        plan.problems.push(
+          `${label}: the stored copy is not public and approved. Find out why before moving it.`,
         )
-      )
-        plan.edited.push(label)
+        continue
+      }
+      let fresh: Record<string, unknown>
+      if (kind === 'agent') {
+        let stored: AgentRecord
+        try {
+          stored = validateAgentRecord(data) as AgentRecord
+        } catch {
+          plan.problems.push(`${label}: the stored copy is not a valid agent.`)
+          continue
+        }
+        fresh = {
+          ...seedRecord(
+            seeds.agents.find((s) => s.id === id)!,
+            stored,
+          ),
+        }
+      } else
+        fresh = {
+          ...item.record(SEED_OWNER, item.seedAuthor as never),
+          ...(data.stats ? { stats: data.stats } : {}),
+        }
+      if (!isDeepStrictEqual(content(data), content(fresh))) {
+        refresh = fresh
+        plan.prepare.push({
+          type: 'set',
+          path: livePath,
+          data: fresh,
+          mark: markOf(kind, true, id),
+        })
+        bump(plan, `${kind}s to refresh from the source`)
+      }
       handOver(group, kind, livePath, true, id)
       bump(plan, `${kind}s to hand over`)
     } else if (data?.owner_uid === uid) {
       moving = false
       bump(plan, `${kind}s already moved`)
-      if (data.author && !isDeepStrictEqual(data.author, author))
+      // The name can differ: the account may change its own.
+      if (data.author && data.author.uid !== uid)
         plan.problems.push(
           `${label}: owned by the account but its author line differs.`,
         )
@@ -262,8 +302,22 @@ export async function planMove(
     const versions = await versionDocs(db, kind, id)
     let hasCurrent = false
     for (const doc of versions) {
-      if (doc.id === `${id}@${item.version}`) hasCurrent = true
       const owner = doc.get('owner_uid')
+      if (doc.id === `${id}@${item.version}`) {
+        hasCurrent = true
+        // Same version number, different text: the stored snapshot follows too.
+        if (refresh && kind !== 'agent' && owner === SEED_OWNER)
+          plan.prepare.push({
+            type: 'set',
+            path: `${COLLECTIONS[kind].versions}/${doc.id}`,
+            data: {
+              ...item.record(SEED_OWNER, item.seedAuthor as never),
+              visibility: 'public',
+              review_status: 'approved',
+            },
+            mark: markOf(kind, false, doc.id),
+          })
+      }
       if (owner === SEED_OWNER) {
         handOver(
           group,
@@ -279,7 +333,8 @@ export async function planMove(
           `${label}: version ${doc.id} belongs to someone else (${String(owner)}).`,
         )
     }
-    if (!hasCurrent) {
+    // A record already moved keeps the versions the account has published.
+    if (!hasCurrent && (moving || !filled)) {
       const versionPath = `${COLLECTIONS[kind].versions}/${id}@${item.version}`
       plan.prepare.push({
         type: 'set',
@@ -297,11 +352,6 @@ export async function planMove(
     }
     if (group.length) plan.handover.push(group)
   }
-  if (plan.edited.length)
-    plan.problems.push(
-      `Stored copies differ from the source for: ${plan.edited.join(', ')}.`,
-    )
-
   // The account's profile and username.
   const profile = await db.doc(`users/${uid}`).get()
   if (!profile.exists)
@@ -329,15 +379,20 @@ export async function planMove(
         path: `handles/${OFFICIAL_HANDLE}`,
         data: { uid },
       })
-      plan.profile.push({ type: 'delete', path: `handles/${INTERIM_HANDLE}` })
       bump(plan, 'username to change')
     }
   }
-  const setting = await db.doc(SETTING_PATH).get()
-  const current = setting.get('uid')
-  if (typeof current === 'string' && current && current !== uid)
-    plan.problems.push('The setting already names a different account.')
   return plan
+}
+
+function seedOf(seeds: Seeds, kind: Kind, id: string) {
+  const list: readonly (AgentManifest | SkillManifest | CouncilManifest)[] =
+    kind === 'agent'
+      ? seeds.agents
+      : kind === 'skill'
+        ? seeds.skills
+        : seeds.councils
+  return list.find((s) => s.id === id)!
 }
 
 function write(db: Firestore, batch: FirebaseFirestore.WriteBatch, op: Op) {
@@ -358,6 +413,36 @@ export async function commitOps(db: Firestore, ops: readonly Op[]) {
   }
 }
 
+/** What the sign-in system says about an account (firebase-admin Auth fits). */
+export interface AccountLookup {
+  getUser(uid: string): Promise<{
+    email?: string
+    emailVerified: boolean
+    disabled: boolean
+  }>
+}
+
+/** Why this sign-in account must not become the official one. Empty when fine. */
+export async function accountProblems(
+  auth: AccountLookup,
+  uid: string,
+  email: string,
+): Promise<string[]> {
+  let user: Awaited<ReturnType<AccountLookup['getUser']>>
+  try {
+    user = await auth.getUser(uid)
+  } catch {
+    return ['No sign-in account with this id could be read.']
+  }
+  const problems: string[] = []
+  if (user.disabled) problems.push('The sign-in account is disabled.')
+  if (!user.emailVerified)
+    problems.push('The sign-in account has not confirmed its email.')
+  if ((user.email ?? '').toLowerCase() !== email.trim().toLowerCase())
+    problems.push('The sign-in email is not OFFICIAL_ACCOUNT_EMAIL.')
+  return problems
+}
+
 export type Stage = 'stored' | 'filled' | 'handed over'
 
 /**
@@ -369,23 +454,35 @@ export async function moveAll(
   db: Firestore,
   seeds: Seeds,
   uid: string,
-  options: { email?: string; check?: (stage: Stage) => Promise<void> } = {},
+  options: {
+    email?: string
+    auth?: AccountLookup
+    check?: (stage: Stage) => Promise<void>
+  },
 ): Promise<Plan> {
+  const { email, auth } = options
+  if (!email?.trim() || !auth)
+    throw new Error('Refused: give the account email (OFFICIAL_ACCOUNT_EMAIL).')
+  const wrong = await accountProblems(auth, uid, email)
+  if (wrong.length) throw new Error(`Refused: ${wrong.join(' ')}`)
   const plan = await planMove(db, seeds, uid)
   if (plan.problems.length)
     throw new Error('Refused: the plan has problems, nothing was written.')
   // 1. Store what only the source holds, and the Verified list.
   await commitOps(db, plan.prepare)
-  await db.doc('moderation_state/verification').set(
-    {
-      verified: FieldValue.arrayUnion(...plan.keys),
-      unverified: FieldValue.arrayRemove(...plan.keys),
-    },
-    { merge: true },
-  )
+  const keys = Object.keys(plan.hashes)
+  if (keys.length)
+    await db.doc('moderation_state/verification').set(
+      {
+        verified: FieldValue.arrayUnion(...keys),
+        unverified: FieldValue.arrayRemove(...keys),
+        hashes: plan.hashes,
+      },
+      { merge: true },
+    )
   await options.check?.('stored')
   // 2. Fill the setting.
-  await fillSetting(db, uid, options.email)
+  await fillSetting(db, seeds, uid, email)
   await options.check?.('filled')
   // 3. Hand each item over in one atomic write, then the username.
   for (const group of plan.handover) await commitOps(db, group)
@@ -395,18 +492,22 @@ export async function moveAll(
 }
 
 /** Fill the one setting. The export reads the starter items from the database from then on. */
-export async function fillSetting(db: Firestore, uid: string, email?: string) {
+export async function fillSetting(
+  db: Firestore,
+  seeds: Seeds,
+  uid: string,
+  email: string,
+) {
   if (!(await db.doc(`users/${uid}`).get()).exists)
     throw new Error('Refused: the account has no profile.')
   // Every starter record must be stored first, or the export would lose them.
-  const missing = await planMove(db, await loadSeeds(), uid)
+  const missing = await planMove(db, seeds, uid)
   if (missing.prepare.length)
     throw new Error('Refused: starter records are not stored yet (step 1).')
-  if (email)
-    await db.doc(PRIVATE_PATH).set({
-      email: email.trim().toLowerCase(),
-      previous_handle: INTERIM_HANDLE,
-    })
+  await db.doc(PRIVATE_PATH).set({
+    email: email.trim().toLowerCase(),
+    previous_handle: INTERIM_HANDLE,
+  })
   await db.doc(SETTING_PATH).set({ uid })
 }
 
@@ -455,6 +556,7 @@ export function describe(plan: Plan): string {
   return [
     ...rows.map(([name, n]) => `  ${n}  ${name}`),
     `  ${planSize(plan)}  writes planned`,
+    ...plan.notes.map((n) => `NOTE: ${n}`),
     ...plan.problems.map((p) => `PROBLEM: ${p}`),
   ].join('\n')
 }
@@ -464,9 +566,10 @@ export async function openDb(): Promise<Firestore> {
     await import('firebase-admin/app')
   const { getFirestore } = await import('firebase-admin/firestore')
   const app = initializeApp({
-    credential: process.env.FIRESTORE_EMULATOR_HOST
-      ? undefined
-      : applicationDefault(),
+    // The key must be absent, not undefined, or the SDK refuses the options.
+    ...(process.env.FIRESTORE_EMULATOR_HOST
+      ? {}
+      : { credential: applicationDefault() }),
     projectId: process.env.GOOGLE_CLOUD_PROJECT ?? 'agentforge-b10db',
   })
   return getFirestore(app)
@@ -479,6 +582,12 @@ async function main() {
   const db = await openDb()
   const seeds = await loadSeeds()
   const plan = await planMove(db, seeds, uid)
+  const email = process.env.OFFICIAL_ACCOUNT_EMAIL
+  const { getAuth } = await import('firebase-admin/auth')
+  const auth = getAuth()
+  if (email?.trim())
+    plan.problems.push(...(await accountProblems(auth, uid, email)))
+  else plan.notes.push('--apply also needs OFFICIAL_ACCOUNT_EMAIL to be set.')
   console.log(describe(plan))
   if (!flag('apply')) {
     console.log(
@@ -492,7 +601,8 @@ async function main() {
     `Export before: ${baseline.agents.length} agents, ${baseline.skills.length} skills, ${baseline.councils.length} councils.`,
   )
   await moveAll(db, seeds, uid, {
-    email: process.env.OFFICIAL_ACCOUNT_EMAIL,
+    email,
+    auth,
     async check(stage) {
       const now = await exportedIds()
       const same = JSON.stringify(now) === JSON.stringify(baseline)

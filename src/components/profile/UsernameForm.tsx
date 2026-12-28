@@ -72,9 +72,11 @@ export function UsernameForm({
     note: useId(),
   }
 
-  const formatProblem = handleFormatProblem(handle)
   const nameProblem = displayNameProblem(name)
   const unchangedHandle = profile !== null && handle === profile.handle
+  // A username you already hold needs no check (the official account's is
+  // reserved for everyone else).
+  const formatProblem = unchangedHandle ? null : handleFormatProblem(handle)
 
   // Live availability: one handle lookup after the user stops typing.
   useEffect(() => {

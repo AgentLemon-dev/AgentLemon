@@ -176,17 +176,22 @@ test('visibility, review, admin authority, bounded views, and star rules', async
         await assertSucceeds(moderation.getAgentRecord('alice-public'))
         await assertSucceeds(moderation.reviewAgent('alice-public', 'approved'))
         await assertSucceeds(b.getAgentRecord('alice-public'))
-        await assertSucceeds(getDocFromServer(doc(anon, 'agents/alice-public')))
+        // Reading public items needs a sign-in, but not a confirmed email.
+        await assertFails(getDocFromServer(doc(anon, 'agents/alice-public')))
         await assertSucceeds(
+          getDocFromServer(doc(charlie, 'agents/alice-public')),
+        )
+        const publicList = (db: typeof anon) =>
           getDocsFromServer(
             query(
-              collection(anon, 'agents'),
+              collection(db, 'agents'),
               where('visibility', '==', 'public'),
               where('review_status', '==', 'approved'),
               limit(10),
             ),
-          ),
-        )
+          )
+        await assertFails(publicList(anon))
+        await assertSucceeds(publicList(charlie))
         await moderation.reviewAgent('alice-public', 'rejected')
         await assertFails(b.getAgentRecord('alice-public'))
         await assertSucceeds(a.getAgentRecord('alice-public'))

@@ -16,6 +16,7 @@ import {
 import { Firestore } from 'firebase-admin/firestore'
 import { createAgentStore } from '../src/services/agentStore'
 import { createCouncilStore } from '../src/services/councilStore'
+import { createProfileStore } from '../src/services/profileStore'
 import { createSkillStore } from '../src/services/skillStore'
 import {
   RESERVED_AGENT_IDS,
@@ -147,6 +148,19 @@ test('the official account setting gates sample addresses, the username, deletio
     }
     await assertFails(take(person, 'person'))
     await assertSucceeds(take(official, 'official'))
+    // It can still change its name and picture, though the username is
+    // reserved, and it cannot let go of the old one.
+    await db.doc('handles/agentlemonhq').set({ uid: 'official' })
+    await assertSucceeds(
+      createProfileStore(official, 'official').updateProfile({
+        display_name: 'Agent Lemon',
+        avatar_url: 'https://example.com/lemon.png',
+      }),
+    )
+    await assertFails(deleteDoc(doc(official, 'handles/agentlemonhq')))
+    await assertFails(
+      setDoc(doc(person, 'handles/agentlemonhq'), { uid: 'person' }),
+    )
 
     // Never deletable: the request is refused for the official account,
     // while an ordinary account can ask.

@@ -31,6 +31,7 @@ import { holdId } from './moderationWatch'
 import { isReservedFor, reservedIdMessage } from '../src/lib/reservedIds'
 import {
   backfillQueued,
+  fillMissingHashes,
   finishRequest,
   isAdminUid,
   listToVerify,
@@ -52,6 +53,7 @@ export interface Candidate {
   waitingSince: string
 }
 export interface StoredReview {
+  reasons?: Reason[]
   state: 'queued' | 'approved' | 'rejected' | 'unsure'
   content_hash: string
 }
@@ -183,6 +185,17 @@ export async function runReview(deps: Deps): Promise<Summary> {
       deps.log(`${key}: held back, ${reasons[0]?.why ?? 'blocked'}`)
       continue
     }
+    // Queue the check BEFORE the edit goes live. This drops the item from the
+    // Verified list and records the fingerprint of the new text, so if the job
+    // stops right after publishing, the item is already waiting for a check and
+    // never shows a Verified badge for text nobody read. An admin's own item
+    // is marked Verified after it is live.
+    // An item a person already has to look at, with unchanged text, keeps that
+    // record, so a refusal below does not count twice.
+    const before = await deps.getReview(key)
+    const waitsForPerson =
+      before?.state === 'unsure' && before.content_hash === hash
+    if (!waitsForPerson) await save(c, hash, 'queued', [], null)
     try {
       try {
         await deps.approve(c)
@@ -203,10 +216,9 @@ export async function runReview(deps: Deps): Promise<Summary> {
       // personal location the privacy check found). Never force it through.
       // Already recorded for this exact text: nothing changed, so it does
       // not count (a count here would rebuild the catalog on every run).
-      const seen = await deps.getReview(key)
-      if (seen?.state === 'unsure' && seen.content_hash === hash) {
+      if (waitsForPerson) {
         deps.log(
-          `${key}: still waits for a person (${safeReason(seen.reasons?.[0]?.why ?? '')})`,
+          `${key}: still waits for a person (${safeReason(before?.reasons?.[0]?.why ?? '')})`,
         )
         continue
       }
@@ -229,9 +241,10 @@ export async function runReview(deps: Deps): Promise<Summary> {
       summary.unsure += 1
       continue
     }
-    // Live and not yet checked. This keeps a Verified badge from carrying over
-    // to changed text. An admin's own item skips the model, so it is Verified.
-    await save(c, hash, isAdmin ? 'approved' : 'queued', [], null)
+    // Live. An admin's own item skips the model, so it is Verified now; every
+    // other item was queued above and waits for the check below.
+    if (isAdmin) await save(c, hash, 'approved', [], null)
+    else if (waitsForPerson) await save(c, hash, 'queued', [], null)
     summary.published += 1
     deps.log(`${key}: published${isAdmin ? ' (owner is an admin)' : ''}`)
   }
@@ -242,11 +255,21 @@ export async function runReview(deps: Deps): Promise<Summary> {
   )
   let handled = 0
   for (const c of live) {
-    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) continue
     const key = reviewKey(c)
     const text = reviewText(c.kind, c.record)
     const hash = contentHash(text)
     const seen = await deps.getReview(key)
+    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) {
+      // Admins skip the model. Their item can still be queued, when its text
+      // changed after the verdict, so record the new text as Verified.
+      if (seen?.state !== 'approved' || seen.content_hash !== hash) {
+        await save(c, hash, 'approved', [], null)
+        summary.approved += 1
+        deps.log(`${key}: approve (owner is an admin)`)
+      }
+      await deps.finish(c)
+      continue
+    }
     if (handled >= MAX_PER_RUN) {
       summary.waiting += 1
       continue
@@ -490,6 +513,8 @@ async function main() {
   const official = (await adminDb.doc('official_account/current').get()).get(
     'uid',
   )
+  const filled = await fillMissingHashes(adminDb)
+  if (filled) console.log(`Stored ${filled} review fingerprints`)
   const summary = await runReview({
     officialUid: typeof official === 'string' && official ? official : null,
     list: () => listCandidates(stores),
@@ -509,7 +534,12 @@ async function main() {
     },
     async setReview(key, data) {
       await setDoc(doc(db, 'safety_reviews', key), data)
-      await recordVerdict(adminDb, key, String(data.state))
+      await recordVerdict(
+        adminDb,
+        key,
+        String(data.state),
+        String(data.content_hash ?? ''),
+      )
     },
     async freeVersion(c) {
       if (c.edit) return null

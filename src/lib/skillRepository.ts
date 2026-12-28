@@ -1,5 +1,6 @@
 import { displayAuthorHandle, displayAuthorName } from './authorBranding'
 import { catalogComparators, type CatalogSort } from './catalogSort'
+import { liveVersion } from './liveVersions'
 /**
  * Public skills, read from static files only (invariant 3): `skills.json` for
  * the list and `skills/<id>/<version>.json` for one version's text. No
@@ -109,6 +110,10 @@ export function createSkillRepository(
       return index.then((r) => ({ ...r, skills: structuredClone(r.skills) }))
     },
     getSkillVersion(id, version) {
+      // Approved since the last rebuild: no static file yet, but the live
+      // query already downloaded it.
+      const fresh = liveVersion(id, version)
+      if (fresh) return Promise.resolve(structuredClone(fresh))
       const key = `${id}@${version}`
       let pending = versions.get(key)
       if (!pending) {
@@ -128,13 +133,14 @@ export const skillRepository: SkillRepository = createSkillRepository()
 
 export interface SkillQuery {
   keyword: string
-  tag: string | null
+  /** Picked categories. A skill matches when it has any of them. */
+  tags: string[]
   sort: CatalogSort
 }
 
 export const DEFAULT_SKILL_QUERY: SkillQuery = {
   keyword: '',
-  tag: null,
+  tags: [],
   sort: 'newest',
 }
 
@@ -164,10 +170,47 @@ export function querySkills(
 ): SkillIndexEntry[] {
   const sorted = skills.filter(
     (s) =>
-      (query.tag === null || s.tags.includes(query.tag)) &&
+      (query.tags.length === 0 ||
+        query.tags.some((tag) => s.tags.includes(tag))) &&
       matches(s, query.keyword),
   )
   return sorted.sort(catalogComparators[query.sort])
+}
+
+export interface SkillCategory {
+  tag: string
+  label: string
+  count: number
+}
+
+/** Tags too generic to browse by. */
+const NON_CATEGORY_TAGS = new Set(['sample'])
+
+/**
+ * The categories the Skills page offers: the tags skills really carry, most
+ * used first, so no choice is empty. A tag needs two skills to count, so
+ * one-off tags stay searchable by keyword without crowding the list.
+ */
+export function skillCategories(
+  skills: readonly SkillIndexEntry[],
+  max = 12,
+): SkillCategory[] {
+  const counts = new Map<string, number>()
+  for (const skill of skills)
+    for (const tag of new Set(skill.tags))
+      if (!NON_CATEGORY_TAGS.has(tag))
+        counts.set(tag, (counts.get(tag) ?? 0) + 1)
+  return [...counts]
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, max)
+    .map(([tag, count]) => ({ tag, label: tagLabel(tag), count }))
+}
+
+/** "financial-modeling" becomes "Financial modeling". */
+export function tagLabel(tag: string): string {
+  const text = tag.replace(/-/g, ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 /** Total UTF-8 bytes of a skill's files, from the index or a full record. */

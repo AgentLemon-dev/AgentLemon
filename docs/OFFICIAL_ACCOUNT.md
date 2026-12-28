@@ -17,8 +17,10 @@ Proposed 2026-12-27 (README section 4, waiting for approval). One account owns t
 ## Running the move (Aidan only, after PR 227 is live and tested)
 
 1. `tsx scripts/officialAccountMove.ts --uid <uid>` prints counts only and exits 1 if anything is off.
-2. Add `--apply`. It stores what only the source holds (still owned by the seed owner), fills the setting, then hands each item over in one atomic write and renames the username. After every step it runs the export into a temp folder and stops if the list of public items changed. Run it again at any point: it only does what is left.
-3. `tsx scripts/officialAccountUndo.ts --uid <uid> --apply` hands records back first, then empties the setting. It refuses if items were edited on the site (their edits would stop showing) unless `--allow-edits`. `--check-export` proves the export still runs.
+2. Add `--apply`, with `OFFICIAL_ACCOUNT_EMAIL` set. It refuses unless the sign-in account exists, is enabled, has confirmed that email and matches it. It stores what only the source holds (still owned by the seed owner) and each item's text fingerprint for Verified, fills the setting, then hands each item over in one atomic write and renames the username. The account keeps holding `agentlemonhq`, so nobody else can claim it. After every step it runs the export into a temp folder and stops if the list of public items changed. Run it again at any point: it only does what is left. A rerun after the setting is filled leaves verdicts alone and does not bring back a starter you deleted.
+3. `tsx scripts/officialAccountUndo.ts --uid <uid> --apply` hands records back first, then empties the setting. It refuses if the account changed items (edited, hidden, or an edit waiting for review) unless `--allow-edits`. `--check-export` proves the export still runs.
+
+**What `--allow-edits` loses.** Edits stop being shown, hidden starters become public again and waiting edits are deleted. For agents, the next export overwrites the stored copy with the source, so the edited text is gone from the live record (published versions stay in `agent_versions`). For skills and councils the stored copy stays until another move replaces it with the source. Copy anything you want to keep first.
 
 Tests: `tests/official-account.test.ts`, `tests/official-account.emulator.ts`, `tests/official-account-move.emulator.ts` (in `npm run test:firestore`).
 

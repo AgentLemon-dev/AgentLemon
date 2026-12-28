@@ -38,6 +38,17 @@ test('the job runs on a timer, never sweeps on one, and keeps no key afterwards'
   assert.match(flow, /SWEEP: \$\{\{ github\.event_name == 'workflow_dispatch'/)
   assert.match(flow, /rm -f "\$RUNNER_TEMP\/sa\.json"/)
   assert.match(flow, /if: always\(\)/)
+  // Runs the Worker starts are dispatches, and must rebuild the catalog too.
+  assert.match(flow, /'schedule' \|\| !inputs\.dry_run\)/)
+})
+
+test('a failed run raises an alarm, and a missing key counts as a failure', async () => {
+  const flow = await readFile('.github/workflows/account-deletion.yml', 'utf8')
+  assert.match(flow, /issues: write/)
+  assert.match(flow, /if: failure\(\) \|\| cancelled\(\)/)
+  assert.match(flow, /--assignee aarmenia10/)
+  assert.match(flow, /if \[ -z "\$open" \]/)
+  assert.match(flow, /FIREBASE_SERVICE_ACCOUNT is not set[^\n]*\n\s*exit 1/)
 })
 
 test('the erasing code never logs an error message', async () => {

@@ -27,8 +27,8 @@ function markDismissed() {
 /**
  * The small beta pop-up on /enterprise. It shows until dismissed, once per
  * browser session. It is not modal: the page behind stays usable, and it sits
- * under the welcome pop-up and every other dialog. On phones it lies over the
- * headline, inside the landing's text column, so it never covers a button.
+ * under the welcome pop-up and every other dialog. On phones it is a slim
+ * one-line bar in the page flow above the headline, so it covers nothing.
  */
 export function EnterpriseBetaNotice() {
   const [open, setOpen] = useState(() => !alreadyDismissed())
@@ -65,30 +65,33 @@ export function EnterpriseBetaNotice() {
       role="dialog"
       aria-labelledby={titleId}
       aria-describedby={textId}
-      className="absolute inset-x-0 top-7 z-40 rounded-2xl border border-line bg-surface p-4 shadow-lift md:fixed md:inset-x-auto md:top-auto md:right-8 md:bottom-8 md:w-88 md:p-5"
+      className="relative flex w-full items-center gap-2 rounded-xl border border-line bg-surface-2 py-1 pr-1 pl-3 text-sm md:fixed md:inset-x-auto md:right-8 md:bottom-8 md:z-40 md:block md:w-88 md:rounded-2xl md:bg-surface md:p-5 md:shadow-lift"
     >
       <button
         type="button"
         onClick={dismiss}
         aria-label="Close"
-        className="absolute top-1 right-1 grid size-10 place-items-center rounded-full text-fg-muted transition hover:bg-surface-2 hover:text-fg"
+        className="order-2 ml-auto grid size-10 shrink-0 place-items-center rounded-full text-fg-muted transition hover:bg-surface hover:text-fg md:absolute md:top-1 md:right-1 md:order-none md:ml-0 md:hover:bg-surface-2"
       >
         <X className="size-5" />
       </button>
       <h2
         id={titleId}
-        className="pr-8 text-base font-semibold tracking-normal md:text-lg"
+        className="sr-only md:not-sr-only md:pr-8 md:text-lg md:font-semibold md:tracking-normal"
       >
         Enterprise Beta
       </h2>
-      <p id={textId} className="mt-1 text-sm text-fg-muted">
-        AgentLemon Enterprise is currently in beta testing. Some features may
-        change as we improve the experience.
+      <p id={textId} className="text-fg-muted md:mt-1">
+        <span className="md:hidden">Beta: features may change.</span>
+        <span className="hidden md:inline">
+          AgentLemon Enterprise is currently in beta testing. Some features may
+          change as we improve the experience.
+        </span>
       </p>
       <button
         type="button"
         onClick={dismiss}
-        className={`${primaryButtonClass} mt-3`}
+        className={`${primaryButtonClass} mt-3 max-md:hidden`}
       >
         Got it
       </button>

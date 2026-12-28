@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#1c1814" />
+    <title>AgentLemon · You are offline</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fffdf5;
+        --fg: #1c1814;
+        --muted: #5d564d;
+        --line: #1c1814;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1c1814;
+          --fg: #fdf8e6;
+          --muted: #b9b09f;
+          --line: #fad628;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 440px;
+        border: 2px solid var(--line);
+        padding: 32px 28px;
+      }
+      svg {
+        width: 48px;
+        height: 48px;
+        display: block;
+        margin-bottom: 20px;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 1.6rem;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      button {
+        margin-top: 12px;
+        min-height: 44px;
+        padding: 0 24px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        background: #fad628;
+        color: #1c1814;
+        border: 2px solid #1c1814;
+        border-radius: 0;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      button:focus-visible {
+        outline: 3px solid var(--fg);
+        outline-offset: 2px;
+      }
+      #status {
+        min-height: 1.5em;
+        margin: 12px 0 0;
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="#fad628"
+          stroke="#1c1814"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+          d="M7 7V3a1.25 1.25 0 0 1 2.5 0v4h5V3A1.25 1.25 0 0 1 17 3v4h1.3c.8 0 1.4.5 1.7 1.2 2.6 6-.3 11.5-5.7 13.7-.9.4-1 1.35-2.3 1.35s-1.4-.95-2.3-1.35C4.3 19.7 1.4 14.2 4 8.2 4.3 7.5 4.9 7 5.7 7H7Z"
+        />
+      </svg>
+      <h1>You are offline</h1>
+      <p>
+        AgentLemon cannot reach the internet right now. Check your connection,
+        then try again.
+      </p>
+      <p>Anything already saved to your account is safe.</p>
+      <button id="retry" type="button">Try again</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script>
+      // Plain script on purpose: this page must work with nothing else loaded.
+      ;(function () {
+        var button = document.getElementById('retry')
+        var status = document.getElementById('status')
+        function retry() {
+          button.disabled = true
+          status.textContent = 'Checking...'
+          // A fetch that is not a page visit goes straight to the network.
+          fetch(location.href, { cache: 'no-store' })
+            .then(function () {
+              location.reload()
+            })
+            .catch(function () {
+              button.disabled = false
+              status.textContent = 'Still offline. Try again in a moment.'
+            })
+        }
+        button.addEventListener('click', retry)
+        window.addEventListener('online', function () {
+          location.reload()
+        })
+      })()
+    </script>
+  </body>
+</html>

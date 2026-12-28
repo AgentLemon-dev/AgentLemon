@@ -13,9 +13,10 @@ decided yet. Decision row: README section 4, 2026-12-27 (proposed).
 2. The browser writes one document, `account_deletions/<account id>`, holding
    only `requested_at`, then signs the person out and clears this browser's
    memory of them. It deletes nothing itself.
-3. `.github/workflows/account-deletion.yml` runs on GitHub's timer (set to every
-   15 minutes; **in this repository GitHub in practice runs it only every few
-   hours**, so the page promises "within a day"). Each run handles up to 10
+3. `.github/workflows/account-deletion.yml` is started every 30 minutes by the
+   connector Worker's timer, so a deletion takes about two hours. GitHub's own
+   timer is the backup; **in practice it fires only every few hours here**, so
+   the page promises "within a day". Each run handles up to 10
    requests, oldest first. A request that fails is retried an hour later and
    never blocks the others.
 4. **Pass 1.** Before anything is erased the job runs every query it needs
@@ -28,6 +29,12 @@ decided yet. Decision row: README section 4, 2026-12-27 (proposed).
 
 Every step is safe to repeat. The repository is public, so job logs carry step
 names and error codes only.
+
+**When a run fails** (an error, a time limit or a missing key), the workflow
+opens one issue, "Account deletion failed", assigned to Aidan, unless one is
+already open. It names no account. Close it only once the stuck request is gone from `account_deletions`:
+runs between retries skip that request and pass. Left open after that, the
+next failure stays quiet. It cannot notice that no timer is starting the job.
 
 Why a job and not the browser: the security rules rightly stop a browser from
 deleting other people's copies of a person's votes, follows and comments, from
@@ -128,9 +135,8 @@ number of items and people.
    backups repository (`restore.mjs`).
 3. **Bans.** Decided by Aidan (decision card, 2026-12-27): an active chat ban
    is kept as a scrambled copy of the email, as described above.
-4. **Speed.** GitHub's timer is slow here. For "within about an hour", have the
-   connector's Cloudflare timer start this workflow with `dry_run=false` sent
-   explicitly, and let the catalog rebuild step run for that trigger.
+4. **Speed.** The Worker's timer brings a deletion to about two hours. The page
+   still says "within a day", which also covers that timer stopping.
 5. **Narrower key.** The job uses the whole-project deploy key (as the other
    jobs do). A key limited to this job is a follow-up.
 6. **Content reports** (PR 228): a filed report is kept and made anonymous.
