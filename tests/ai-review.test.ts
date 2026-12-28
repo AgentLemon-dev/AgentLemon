@@ -540,3 +540,18 @@ test('an edit that keeps its version number is checked again, not carried over',
     stored.content_hash,
   )
 })
+
+test("an admin's own item that was queued again is marked Verified, without the model", async () => {
+  const item = agent('boss-item', { owner_uid: 'boss' })
+  const { d, calls, store } = deps([], [], [item])
+  store.set('agent_boss-item', { state: 'queued', content_hash: 'export' })
+  const summary = await runReview(d)
+  assert.equal(calls.ask, 0)
+  assert.equal(summary.approved, 1)
+  assert.deepEqual(calls.finished, ['boss-item'])
+  assert.equal(store.get('agent_boss-item')?.state, 'approved')
+  assert.equal(
+    store.get('agent_boss-item')?.content_hash,
+    contentHash(reviewText('agent', item.record)),
+  )
+})

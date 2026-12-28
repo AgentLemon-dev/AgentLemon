@@ -250,11 +250,21 @@ export async function runReview(deps: Deps): Promise<Summary> {
   )
   let handled = 0
   for (const c of live) {
-    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) continue
     const key = reviewKey(c)
     const text = reviewText(c.kind, c.record)
     const hash = contentHash(text)
     const seen = await deps.getReview(key)
+    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) {
+      // Admins skip the model. Their item can still be queued, when its text
+      // changed after the verdict, so record the new text as Verified.
+      if (seen?.state !== 'approved' || seen.content_hash !== hash) {
+        await save(c, hash, 'approved', [], null)
+        summary.approved += 1
+        deps.log(`${key}: approve (owner is an admin)`)
+      }
+      await deps.finish(c)
+      continue
+    }
     if (handled >= MAX_PER_RUN) {
       summary.waiting += 1
       continue

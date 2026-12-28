@@ -8,13 +8,25 @@ import type { CouncilManifest } from '../types/council'
 export type ReviewKind = 'agent' | 'skill' | 'council'
 export type ReviewRecord = AgentManifest | SkillManifest | CouncilManifest
 
+/**
+ * Object keys in one fixed order. Firestore returns map keys sorted, while the
+ * catalog export puts them back in schema order, so without this the same
+ * item would read as two different texts and never stay Verified.
+ */
+const sortKeys = (_key: string, value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      )
+    : value
+
 /** Everything a reviewer reads, in a fixed order. Every skill file is included. */
 export function reviewText(kind: ReviewKind, record: ReviewRecord): string {
   const parts: string[] = []
   const add = (label: string, value: unknown) => {
     if (value === undefined || value === null || value === '') return
     parts.push(
-      `## ${label}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 1)}`,
+      `## ${label}\n${typeof value === 'string' ? value : JSON.stringify(value, sortKeys, 1)}`,
     )
   }
   add('name', record.name)

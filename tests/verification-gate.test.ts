@@ -86,4 +86,13 @@ describe('Verified is tied to the exact text that was read', () => {
     assert.deepEqual(gate.verified, [])
     assert.deepEqual(gate.stale, [])
   })
+  it('gives one fingerprint whatever order the stored keys come back in', () => {
+    // Firestore returns map keys sorted; the export uses schema order.
+    const tool = { name: 'search', description: 'Look it up', required: true }
+    const sorted = { description: 'Look it up', name: 'search', required: true }
+    assert.equal(
+      itemHash('agent', { ...base, tools_required: [tool] } as typeof base),
+      itemHash('agent', { ...base, tools_required: [sorted] } as typeof base),
+    )
+  })
 })

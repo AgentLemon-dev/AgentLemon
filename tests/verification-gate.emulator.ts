@@ -28,6 +28,21 @@ import { skill } from './skillFixture'
 // The review job and the catalog export read the same item through different
 // paths. This proves they agree on what "the same text" is, and that an edit
 // published without a fresh check loses its Verified badge at the next export.
+// Production Firestore returns map keys sorted; the emulator keeps write order.
+// Hand the job sorted records, as it gets them live.
+const asStored = <T>(value: T): T =>
+  (Array.isArray(value)
+    ? value.map(asStored)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((k) => [k, asStored((value as Record<string, unknown>)[k])]),
+        )
+      : value) as T
+const sorted = <C extends { record: unknown }>(items: C[]) =>
+  items.map((c) => ({ ...c, record: asStored(c.record) as C['record'] }))
+
 test('Verified follows the exact text, through the real job and the real export', async (t) => {
   const projectId = 'demo-agentlemon'
   const env = await initializeTestEnvironment({
@@ -49,6 +64,10 @@ test('Verified follows the exact text, through the real job and the real export'
       id: 'fine-agent',
       version: '1.0.0',
       visibility: 'public',
+      // Serialised into the reviewed text, so key order matters.
+      tools_required: [
+        { name: 'web_search', type: 'mcp_tool', description: 'Search.' },
+      ],
     })
     await createSkillStore(as('alice'), 'alice').createSkill(
       skill({ visibility: 'public' }),
@@ -61,11 +80,11 @@ test('Verified follows the exact text, through the real job and the real export'
     }
     const run = () =>
       runReview({
-        list: () => listCandidates(stores),
+        list: async () => sorted(await listCandidates(stores)),
         isHeld: async (c) =>
           (await admin.doc(`moderation_holds/${holdId(c.kind, c.id)}`).get())
             .exists,
-        listToVerify: () => listToVerify(admin),
+        listToVerify: async () => sorted(await listToVerify(admin)),
         finish: (c) => finishRequest(admin, c),
         isAdmin: async (uid) => (await admin.doc(`admins/${uid}`).get()).exists,
         getReview: async (key) => {
