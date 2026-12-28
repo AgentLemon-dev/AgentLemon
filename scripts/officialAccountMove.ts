@@ -183,8 +183,14 @@ export async function planMove(
 ): Promise<Plan> {
   const plan = emptyPlan()
   const author = officialAuthor(uid)
-  const handOver = (kind: Kind, path: string, live: boolean, id: string) =>
-    plan.ops.push({
+  const handOver = (
+    group: Op[],
+    kind: Kind,
+    path: string,
+    live: boolean,
+    id: string,
+  ) =>
+    group.push({
       type: 'update',
       path,
       data: { owner_uid: uid, author },
@@ -198,15 +204,19 @@ export async function planMove(
     const livePath = `${COLLECTIONS[kind].live}/${id}`
     const snap = await db.doc(livePath).get()
     const data = snap.data()
+    const group: Op[] = []
+    let moving = true
     if (!snap.exists) {
       // Never stored (skills and councils live in the source until now).
-      plan.ops.push({
+      // Step 1 stores it with the seed owner, step 3 hands it over.
+      plan.prepare.push({
         type: 'set',
         path: livePath,
-        data: item.record(uid, author),
+        data: item.record(SEED_OWNER, item.seedAuthor as never),
         mark: markOf(kind, true, id),
       })
-      bump(plan, `${kind}s to create`)
+      handOver(group, kind, livePath, true, id)
+      bump(plan, `${kind}s to store`)
     } else if (data?.owner_uid === SEED_OWNER) {
       if (kind === 'agent') {
         // Same test the export uses: the stored copy must equal the source.
@@ -232,9 +242,10 @@ export async function planMove(
         )
       )
         plan.edited.push(label)
-      handOver(kind, livePath, true, id)
+      handOver(group, kind, livePath, true, id)
       bump(plan, `${kind}s to hand over`)
     } else if (data?.owner_uid === uid) {
+      moving = false
       bump(plan, `${kind}s already moved`)
       if (data.author && !isDeepStrictEqual(data.author, author))
         plan.problems.push(
@@ -247,14 +258,20 @@ export async function planMove(
       continue
     }
 
-    // Old versions: owned by the seed owner today (agents), or not stored yet.
+    // Versions: owned by the seed owner today (agents), or not stored yet.
     const versions = await versionDocs(db, kind, id)
     let hasCurrent = false
     for (const doc of versions) {
       if (doc.id === `${id}@${item.version}`) hasCurrent = true
       const owner = doc.get('owner_uid')
       if (owner === SEED_OWNER) {
-        handOver(kind, `${COLLECTIONS[kind].versions}/${doc.id}`, false, doc.id)
+        handOver(
+          group,
+          kind,
+          `${COLLECTIONS[kind].versions}/${doc.id}`,
+          false,
+          doc.id,
+        )
         bump(plan, `${kind} versions to hand over`)
       } else if (owner === uid) bump(plan, `${kind} versions already moved`)
       else
@@ -263,19 +280,22 @@ export async function planMove(
         )
     }
     if (!hasCurrent) {
-      const record = {
-        ...item.record(uid, author),
-        visibility: 'public',
-        review_status: 'approved',
-      }
-      plan.ops.push({
+      const versionPath = `${COLLECTIONS[kind].versions}/${id}@${item.version}`
+      plan.prepare.push({
         type: 'set',
-        path: `${COLLECTIONS[kind].versions}/${id}@${item.version}`,
-        data: record,
+        path: versionPath,
+        data: {
+          ...item.record(SEED_OWNER, item.seedAuthor as never),
+          visibility: 'public',
+          review_status: 'approved',
+        },
         mark: markOf(kind, false, `${id}@${item.version}`),
       })
-      bump(plan, `${kind} versions to create`)
+      if (moving)
+        handOver(group, kind, versionPath, false, `${id}@${item.version}`)
+      bump(plan, `${kind} versions to store`)
     }
+    if (group.length) plan.handover.push(group)
   }
   if (plan.edited.length)
     plan.problems.push(
@@ -299,17 +319,17 @@ export async function planMove(
         `The username "${OFFICIAL_HANDLE}" belongs to someone else.`,
       )
     else {
-      plan.ops.push({
+      plan.profile.push({
         type: 'update',
         path: `users/${uid}`,
         data: { handle: OFFICIAL_HANDLE },
       })
-      plan.ops.push({
+      plan.profile.push({
         type: 'set',
         path: `handles/${OFFICIAL_HANDLE}`,
         data: { uid },
       })
-      plan.ops.push({ type: 'delete', path: `handles/${INTERIM_HANDLE}` })
+      plan.profile.push({ type: 'delete', path: `handles/${INTERIM_HANDLE}` })
       bump(plan, 'username to change')
     }
   }
@@ -320,53 +340,104 @@ export async function planMove(
   return plan
 }
 
-/** Runs a plan's writes. Refuses a plan with problems. Safe to run again. */
-export async function applyPlan(
-  db: Firestore,
-  plan: Plan,
-  keys: readonly string[],
-): Promise<void> {
-  if (plan.problems.length)
-    throw new Error('Refused: the plan has problems, nothing was written.')
-  const writer = db.bulkWriter()
-  const failures: string[] = []
-  writer.onWriteError((error) => {
-    failures.push(`${error.documentRef.path}: ${error.message}`)
-    return false
-  })
-  for (const op of plan.ops) {
-    const ref = db.doc(op.path)
-    if (op.type === 'set') void writer.set(ref, op.data)
-    else if (op.type === 'update') void writer.update(ref, op.data)
-    else void writer.delete(ref)
-    if ('mark' in op && op.mark)
-      void writer.set(db.doc(op.mark), { revision: randomUUID() })
-  }
-  await writer.close()
-  if (failures.length)
-    throw new Error(`Some writes failed (${failures.length}): ${failures[0]}`)
-  // Verified stays: the starter items were Verified because the maintainers
-  // own them; now the list says so.
-  if (keys.length)
-    await db.doc('moderation_state/verification').set(
-      {
-        verified: FieldValue.arrayUnion(...keys),
-        unverified: FieldValue.arrayRemove(...keys),
-      },
-      { merge: true },
-    )
+function write(db: Firestore, batch: FirebaseFirestore.WriteBatch, op: Op) {
+  const ref = db.doc(op.path)
+  if (op.type === 'set') batch.set(ref, op.data)
+  else if (op.type === 'update') batch.update(ref, op.data)
+  else batch.delete(ref)
+  if ('mark' in op && op.mark)
+    batch.set(db.doc(op.mark), { revision: randomUUID() })
 }
 
-/** Step two: fill the one setting. The export reads the starter items from the database from then on. */
+/** Writes ops in atomic batches of at most 200 ops (each may add a marker). */
+export async function commitOps(db: Firestore, ops: readonly Op[]) {
+  for (let i = 0; i < ops.length; i += 200) {
+    const batch = db.batch()
+    for (const op of ops.slice(i, i + 200)) write(db, batch, op)
+    await batch.commit()
+  }
+}
+
+export type Stage = 'stored' | 'filled' | 'handed over'
+
+/**
+ * Runs the three steps (see the top of this file). `check` is called after
+ * each step and throws to stop; the plan is refused when it has problems.
+ * Safe to run again: every step only does what is still left.
+ */
+export async function moveAll(
+  db: Firestore,
+  seeds: Seeds,
+  uid: string,
+  options: { email?: string; check?: (stage: Stage) => Promise<void> } = {},
+): Promise<Plan> {
+  const plan = await planMove(db, seeds, uid)
+  if (plan.problems.length)
+    throw new Error('Refused: the plan has problems, nothing was written.')
+  // 1. Store what only the source holds, and the Verified list.
+  await commitOps(db, plan.prepare)
+  await db.doc('moderation_state/verification').set(
+    {
+      verified: FieldValue.arrayUnion(...plan.keys),
+      unverified: FieldValue.arrayRemove(...plan.keys),
+    },
+    { merge: true },
+  )
+  await options.check?.('stored')
+  // 2. Fill the setting.
+  await fillSetting(db, uid, options.email)
+  await options.check?.('filled')
+  // 3. Hand each item over in one atomic write, then the username.
+  for (const group of plan.handover) await commitOps(db, group)
+  await commitOps(db, plan.profile)
+  await options.check?.('handed over')
+  return plan
+}
+
+/** Fill the one setting. The export reads the starter items from the database from then on. */
 export async function fillSetting(db: Firestore, uid: string, email?: string) {
-  const previous = (await db.doc(`users/${uid}`).get()).exists
-  if (!previous) throw new Error('Refused: the account has no profile.')
+  if (!(await db.doc(`users/${uid}`).get()).exists)
+    throw new Error('Refused: the account has no profile.')
+  // Every starter record must be stored first, or the export would lose them.
+  const missing = await planMove(db, await loadSeeds(), uid)
+  if (missing.prepare.length)
+    throw new Error('Refused: starter records are not stored yet (step 1).')
   if (email)
     await db.doc(PRIVATE_PATH).set({
       email: email.trim().toLowerCase(),
       previous_handle: INTERIM_HANDLE,
     })
   await db.doc(SETTING_PATH).set({ uid })
+}
+
+/** The public items an export would publish, by kind, from a throwaway run. */
+export async function exportedIds(): Promise<{
+  agents: string[]
+  skills: string[]
+  councils: string[]
+}> {
+  const { mkdtemp, readFile } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = await mkdtemp(join(tmpdir(), 'export-check-'))
+  const before = process.env.AGENTLEMON_CATALOG_OUTPUT_DIR
+  process.env.AGENTLEMON_CATALOG_OUTPUT_DIR = dir
+  try {
+    const { exportCatalog } = await import('./export-catalog')
+    await exportCatalog()
+  } finally {
+    if (before === undefined) delete process.env.AGENTLEMON_CATALOG_OUTPUT_DIR
+    else process.env.AGENTLEMON_CATALOG_OUTPUT_DIR = before
+  }
+  const read = async (name: string) =>
+    JSON.parse(await readFile(join(dir, name), 'utf8'))
+  return {
+    agents: (await read('catalog.json')).map((a: { id: string }) => a.id),
+    skills: (await read('skills.json')).skills.map((a: { id: string }) => a.id),
+    councils: (await read('councils.json')).councils.map(
+      (a: { id: string }) => a.id,
+    ),
+  }
 }
 
 function flag(name: string) {
@@ -383,7 +454,7 @@ export function describe(plan: Plan): string {
   )
   return [
     ...rows.map(([name, n]) => `  ${n}  ${name}`),
-    `  ${plan.ops.length}  writes planned`,
+    `  ${planSize(plan)}  writes planned`,
     ...plan.problems.map((p) => `PROBLEM: ${p}`),
   ].join('\n')
 }
@@ -406,24 +477,6 @@ async function main() {
   if (!uid || uid.includes('/'))
     throw new Error('Give the account id with --uid.')
   const db = await openDb()
-  if (process.argv[2] === 'fill') {
-    if (!flag('apply')) {
-      console.log('Would fill official_account/current. Add --apply to do it.')
-      return
-    }
-    // Only after the records are moved: a second plan must find nothing to do.
-    const plan = await planMove(db, await loadSeeds(), uid)
-    const left = plan.ops.filter((op) => op.type !== 'delete').length
-    if (plan.problems.length || left > 0)
-      throw new Error(
-        `Refused: the move is not finished (${left} writes left, ${plan.problems.length} problems).`,
-      )
-    await fillSetting(db, uid, process.env.OFFICIAL_ACCOUNT_EMAIL)
-    console.log(
-      'The setting is filled. The next export reads the starter items from the database.',
-    )
-    return
-  }
   const seeds = await loadSeeds()
   const plan = await planMove(db, seeds, uid)
   console.log(describe(plan))
@@ -434,8 +487,23 @@ async function main() {
     if (plan.problems.length) process.exitCode = 1
     return
   }
-  await applyPlan(db, plan, plan.keys)
-  console.log('Records moved. Next: check the export, then run "fill".')
+  const baseline = await exportedIds()
+  console.log(
+    `Export before: ${baseline.agents.length} agents, ${baseline.skills.length} skills, ${baseline.councils.length} councils.`,
+  )
+  await moveAll(db, seeds, uid, {
+    email: process.env.OFFICIAL_ACCOUNT_EMAIL,
+    async check(stage) {
+      const now = await exportedIds()
+      const same = JSON.stringify(now) === JSON.stringify(baseline)
+      console.log(`After "${stage}": export ${same ? 'unchanged' : 'DIFFERS'}.`)
+      if (!same)
+        throw new Error(
+          `Stopped after "${stage}": the public list changed. Run scripts/officialAccountUndo.ts to go back.`,
+        )
+    },
+  })
+  console.log('Done. The starter items belong to the official account.')
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)

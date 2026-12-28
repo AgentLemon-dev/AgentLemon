@@ -5,10 +5,11 @@ import { test } from 'node:test'
 import { Firestore } from 'firebase-admin/firestore'
 import { createEmulatorCatalogExport } from './emulatorCatalogExport'
 import {
-  applyPlan,
-  fillSetting,
+  exportedIds,
   loadSeeds,
+  moveAll,
   planMove,
+  planSize,
 } from '../scripts/officialAccountMove'
 import { planUndo, undo } from '../scripts/officialAccountUndo'
 import { readOfficial } from '../scripts/officialAccount'
@@ -45,6 +46,8 @@ async function snapshot(dir: string, swap: string) {
 
 test('the move, the filled export, and the undo leave the public catalog as it was', async (t) => {
   process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080'
+  process.env.AGENTLEMON_CATALOG_SOURCE = 'firestore'
+  process.env.GOOGLE_CLOUD_PROJECT = projectId
   const db = new Firestore({ projectId })
   await clearAll(db)
   const seeds = await loadSeeds()
@@ -74,12 +77,12 @@ test('the move, the filled export, and the undo leave the public catalog as it w
   const plan = await planMove(db, seeds, OFFICIAL)
   assert.deepEqual(plan.problems, [])
   assert.equal(plan.counts['agents to hand over'], 44)
-  assert.equal(plan.counts['skills to create'], 42)
-  assert.equal(plan.counts['councils to create'], 11)
+  assert.equal(plan.counts['skills to store'], 42)
+  assert.equal(plan.counts['councils to store'], 11)
   assert.equal(plan.counts['username to change'], 1)
   assert.equal(await written(), 0)
 
-  // 3. A stranger holding a sample's address stops the move.
+  // 3. A stranger holding a sample's address stops the move, writing nothing.
   await db.doc('skills/weekly-plan').set({
     id: 'weekly-plan',
     owner_uid: STRANGER,
@@ -88,39 +91,47 @@ test('the move, the filled export, and the undo leave the public catalog as it w
   })
   const blocked = await planMove(db, seeds, OFFICIAL)
   assert.ok(blocked.problems.some((p) => p.includes('skill weekly-plan')))
-  await assert.rejects(applyPlan(db, blocked, blocked.keys), /Refused/)
+  await assert.rejects(moveAll(db, seeds, OFFICIAL), /Refused/)
+  assert.equal((await db.collection('skills').get()).size, 1)
   await db.doc('skills/weekly-plan').delete()
 
-  // 4. Apply. Rerunning finds nothing left to do.
-  await applyPlan(db, plan, plan.keys)
+  // 4. Move. The public list is checked after every step and never changes.
+  const baseline = await exportedIds()
+  const stages: string[] = []
+  await moveAll(db, seeds, OFFICIAL, {
+    email: 'Official@Example.invalid',
+    async check(stage) {
+      stages.push(stage)
+      assert.deepEqual(await exportedIds(), baseline, stage)
+    },
+  })
+  assert.deepEqual(stages, ['stored', 'filled', 'handed over'])
+  // Rerunning finds nothing left to do.
   const again = await planMove(db, seeds, OFFICIAL)
   assert.deepEqual(again.problems, [])
-  assert.equal(again.ops.length, 0)
+  assert.equal(planSize(again), 0)
   assert.equal(
     (await db.doc(`users/${OFFICIAL}`).get()).get('handle'),
     'agentlemon',
+  )
+  assert.equal((await readOfficial(db))?.uid, OFFICIAL)
+  assert.equal(
+    (await db.doc('official_account/private').get()).get('email'),
+    'official@example.invalid',
+  )
+  assert.equal(
+    (await db.doc('agent_versions/valuation-analyst@1.0.0').get()).get(
+      'owner_uid',
+    ),
+    OFFICIAL,
   )
   const verified = (await db.doc('moderation_state/verification').get()).get(
     'verified',
   ) as string[]
   assert.equal(verified.length, 97)
 
-  // 5. Setting still empty: the catalog is as before (the seeds still win).
-  await exporter.run()
-  const stillSeeds = await snapshot(exporter.directory, OFFICIAL)
-  assert.deepEqual(
-    stillSeeds.catalog.map((a) => a.id),
-    before.catalog.map((a) => a.id),
-  )
-
-  // 6. Fill the setting. The same 97 items, the same addresses, all Verified,
-  // now owned by the account and read from the database.
-  await fillSetting(db, OFFICIAL, 'Official@Example.invalid')
-  assert.equal((await readOfficial(db))?.uid, OFFICIAL)
-  assert.equal(
-    (await db.doc('official_account/private').get()).get('email'),
-    'official@example.invalid',
-  )
+  // 5. Filled export: the same 97 items, same addresses, all Verified, owned
+  // by the account and read from the database.
   await exporter.run()
   const filled = await snapshot(exporter.directory, OFFICIAL)
   assert.deepEqual(
@@ -154,18 +165,19 @@ test('the move, the filled export, and the undo leave the public catalog as it w
   assert.ok(!squat.skills.skills.some((s) => s.id === 'weekly-plan'))
   await db.doc('skills/weekly-plan').update({ owner_uid: OFFICIAL })
 
-  // 8. An edit made on the site (here: straight in the database) shows up.
-  await db
-    .doc('skills/weekly-plan')
-    .update({ description: 'A new description.' })
+  // 8. An edit made on the site (here: a new version written straight to the
+  // database, live record and snapshot together) shows up.
+  const live = (await db.doc('skills/weekly-plan').get()).data()!
+  const next = { ...live, version: '1.0.9', tags: ['edited-on-site'] }
+  await db.doc('skills/weekly-plan').set(next)
+  await db.doc('skill_versions/weekly-plan@1.0.9').set(next)
   await exporter.run()
   const edited = JSON.parse(
     await readFile(join(exporter.directory, 'skills.json'), 'utf8'),
-  ) as { skills: { id: string; description: string }[] }
-  assert.equal(
-    edited.skills.find((s) => s.id === 'weekly-plan')?.description,
-    'A new description.',
-  )
+  ) as { skills: { id: string; tags: string[] }[] }
+  assert.deepEqual(edited.skills.find((s) => s.id === 'weekly-plan')?.tags, [
+    'edited-on-site',
+  ])
 
   // 9. Undo: an edited item stops it unless allowed; then records go back first
   // and the setting is emptied last.
@@ -186,7 +198,7 @@ test('the move, the filled export, and the undo leave the public catalog as it w
 
   // 10. The hourly export still runs and shows the same starter items.
   await exporter.run()
-  const after = await snapshot(exporter.directory, OFFICIAL)
+  const after = await snapshot(exporter.directory, 'agentforge')
   assert.deepEqual(after.catalog, before.catalog)
   assert.deepEqual(after.skills, before.skills)
   assert.deepEqual(after.councils, before.councils)
