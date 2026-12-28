@@ -265,7 +265,8 @@ for (const width of [1440, 375]) {
     })
     await page.goto(`${preview}/agents`)
     await page.getByText(`${good.name} brief`).first().waitFor()
-    assert.equal(await page.getByText(`${bad.name} brief`).count(), 0)
+    // The list can paint just before the block list arrives.
+    await page.getByText(`${bad.name} brief`).waitFor({ state: 'detached' })
     await page.goto(`${preview}/settings?section=blocked`)
     await page.getByText(`@${bad.handle}`).waitFor()
   })
