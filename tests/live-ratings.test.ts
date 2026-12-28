@@ -4,6 +4,7 @@ import {
   commentsFromDocs,
   countOrNull,
   LIVE_COMMENTS_SHOWN,
+  forgetComment,
   mergeComments,
 } from '../src/lib/liveRatings'
 
@@ -82,6 +83,27 @@ describe('mergeComments', () => {
     assert.deepEqual(
       out?.map((x) => x.id),
       ['old', 'dup', 'l'],
+    )
+  })
+})
+
+describe('a comment deleted in this tab', () => {
+  it('does not come back from the static file', () => {
+    const c = (id: string, at: string) => ({
+      id,
+      author_handle: 'a',
+      body: id,
+      created_at: at,
+    })
+    forgetComment('mine')
+    const out = mergeComments(
+      [c('mine', '2026-01-01'), c('other', '2026-01-02')],
+      [c('l', '2026-02-01')],
+      true,
+    )
+    assert.deepEqual(
+      out?.map((x) => x.id),
+      ['other', 'l'],
     )
   })
 })

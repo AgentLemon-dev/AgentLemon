@@ -43,6 +43,13 @@ export function countOrNull(value: unknown): number | null {
     : null
 }
 
+const deleted = new Set<string>()
+
+/** Remembers a comment deleted in this tab so the static file cannot bring it back. */
+export function forgetComment(id: string): void {
+  deleted.add(id)
+}
+
 /**
  * The page's comment list: the live newest ones, plus the older ones from the
  * static file when the live read hit its limit. Null until the live read arrives.
@@ -57,7 +64,7 @@ export function mergeComments(
   const ids = new Set(live.map((c) => c.id))
   const oldest = live[0]?.created_at ?? ''
   const older = staticList.filter(
-    (c) => !ids.has(c.id) && c.created_at < oldest,
+    (c) => !ids.has(c.id) && !deleted.has(c.id) && c.created_at < oldest,
   )
   return [...older, ...live].slice(-COMMENTS_ON_SCREEN)
 }

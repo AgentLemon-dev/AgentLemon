@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { formatRelativeTime } from '@/lib/format'
 import { hasBlockedWord } from '@/lib/blockedWords'
+import { forgetComment } from '@/lib/liveRatings'
 import {
   readProfileMemory,
   rememberProfile,
@@ -168,6 +169,8 @@ export function CommentsSection({
       const { getFirebaseServices } = await import('@/lib/firebase')
       const { db } = getFirebaseServices()
       await deleteComment(db, kind, itemId, commentId)
+      // Keep it out of the static list for the rest of this tab's life.
+      forgetComment(commentId)
       setComments((prev) => prev.filter((c) => c.id !== commentId))
     } catch {
       alert('Could not delete comment. Try again.')

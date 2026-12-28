@@ -5,6 +5,7 @@ import {
   LIVE_LIMIT,
   LIVE_REFRESH_MS,
   liveSince,
+  liveUntil,
   skillIndexEntry,
   type LiveDelta,
 } from './liveMerge'
@@ -21,16 +22,11 @@ function builtAt(): string | undefined {
 
 let current: Promise<LiveDelta> | undefined
 let fetchedAt = 0
-const counts: Partial<Record<'skills' | 'agents', number>> = {}
-const last: Record<'skills' | 'agents', { id: string; data: unknown }[]> = {
-  skills: [],
-  agents: [],
-}
 
 async function fetchDelta(since: string): Promise<LiveDelta> {
   const [
     { getFirebaseServices },
-    { collection, getCountFromServer, getDocs, limit, orderBy, query, where },
+    { collection, getDocs, limit, orderBy, query, where },
     { liveAgentManifests, liveSkillManifests },
   ] = await Promise.all([
     import('./firebase'),
@@ -38,29 +34,24 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
     import('./liveRecords'),
   ])
   const { db } = getFirebaseServices()
+  const until = liveUntil()
   const newest = (name: 'skills' | 'agents') =>
     query(
       collection(db, name),
       where('visibility', '==', 'public'),
       where('review_status', '==', 'approved'),
       where('stats.updated_at', '>', since),
+      // The author's browser writes this date. Far-future dates must not take
+      // every place and hide real new items.
+      where('stats.updated_at', '<=', until),
       orderBy('stats.updated_at', 'desc'),
       limit(LIVE_LIMIT),
     )
-  // A count costs one read and a few bytes. Whole items are downloaded only
-  // when there are some, and on a refresh only when the count has changed.
+  // Always the real list: a count would miss an item rejected while another
+  // was published, and an edit. An empty answer still costs one read.
   const read = async (name: 'skills' | 'agents') => {
-    const q = newest(name)
-    const count = (await getCountFromServer(q)).data().count
-    if (count === 0) {
-      counts[name] = 0
-      return []
-    }
-    if (counts[name] === count && last[name]) return last[name]
-    counts[name] = count
-    const snap = await getDocs(q)
-    last[name] = snap.docs.map((d) => ({ id: d.id, data: d.data() }))
-    return last[name]
+    const snap = await getDocs(newest(name))
+    return snap.docs.map((d) => ({ id: d.id, data: d.data() }))
   }
   // One kind failing (for example while its index is still building) must not
   // hide the other, and neither may break the static list.

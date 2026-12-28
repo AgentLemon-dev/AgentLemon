@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   LIVE_WINDOW_MS,
   liveSince,
+  liveUntil,
   mergeLive,
   skillIndexEntry,
 } from '../src/lib/liveMerge'
@@ -114,5 +115,13 @@ describe('live versions and index lines', () => {
       ['SKILL.md', 'references/fields.md'],
     )
     assert.ok(entry.files.every((f) => 'bytes' in f && !('content' in f)))
+  })
+})
+
+describe('liveUntil', () => {
+  it('allows five minutes of clock difference and no more', () => {
+    const now = Date.parse('2026-12-28T12:00:00Z')
+    assert.equal(liveUntil(now), '2026-12-28T12:05:00.000Z')
+    assert.ok('2099-01-01T00:00:00Z' > liveUntil(now))
   })
 })

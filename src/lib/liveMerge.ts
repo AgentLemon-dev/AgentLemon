@@ -18,6 +18,13 @@ export const LIVE_WINDOW_MS = 60 * 60 * 1000
 export const LIVE_LIMIT = 10
 /** One fetch per tab every two minutes, however many pages are opened. */
 export const LIVE_REFRESH_MS = 2 * 60 * 1000
+/** Items dated further ahead than this are ignored: the date is written by the author's browser. */
+export const LIVE_CLOCK_SLACK_MS = 5 * 60 * 1000
+
+/** The latest item date the live query accepts. */
+export function liveUntil(now = Date.now()): string {
+  return new Date(now + LIVE_CLOCK_SLACK_MS).toISOString()
+}
 
 /** The ISO time to ask from, or null when the build time is unknown. */
 export function liveSince(builtAt: string | undefined): string | null {
