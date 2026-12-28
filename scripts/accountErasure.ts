@@ -15,6 +15,7 @@ import {
   type Firestore,
 } from 'firebase-admin/firestore'
 import type { Auth } from 'firebase-admin/auth'
+import { readOfficial } from './officialAccount'
 
 export type ItemCollection = 'agents' | 'skills' | 'councils'
 export const ITEM_COLLECTIONS: readonly ItemCollection[] = [
@@ -157,6 +158,13 @@ export async function eraseAccount(
   // Admin accounts are never erased by this job, whoever asks.
   if ((await db.doc(`admins/${uid}`).get()).exists) {
     log('Refused: this is an admin account.')
+    return { report, problems: [], refused: true }
+  }
+
+  // The official account owns the starter items and is never erased, by its
+  // id (official_account/current), whether or not it is an admin.
+  if ((await readOfficial(db))?.uid === uid) {
+    log('Refused: this is the official AgentLemon account.')
     return { report, problems: [], refused: true }
   }
 

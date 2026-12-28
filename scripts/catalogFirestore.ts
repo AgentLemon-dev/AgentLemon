@@ -20,6 +20,7 @@ import { getBlockedWordsSync } from '../src/lib/blockedWords'
 import { parseFeaturedSelection } from '../src/lib/featured'
 import type { SkillManifest } from '../src/types/skill'
 import type { CouncilManifest } from '../src/types/council'
+import type { OfficialRule } from './officialAccount'
 
 type Log = (notice: ExportNotice) => void
 
@@ -106,6 +107,7 @@ export async function readFirestoreExport(
   previous?: PublicExport,
   seedSkills: readonly SkillManifest[] = [],
   seedCouncils: readonly CouncilManifest[] = [],
+  official?: OfficialRule | null,
 ) {
   // Capture receipts BEFORE reading data. Writes during a run are either
   // reflected here or remain queued for the next successful publication.
@@ -160,6 +162,7 @@ export async function readFirestoreExport(
     log,
     previous,
     seedSkills,
+    official,
   )
   async function complete(
     inventory: Pick<PublicExport, 'catalog' | 'files' | 'origins'>,
@@ -175,6 +178,7 @@ export async function readFirestoreExport(
         log,
         previous,
         seedCouncils,
+        official,
       )),
       ...(await readRatingsExport(
         db,
@@ -207,7 +211,13 @@ export async function readFirestoreExport(
       const value = recordData(doc, false, log)
       if (value && !excluded.has(doc.id)) live.set(doc.id, value)
     }
-    const catalog = buildCatalog(seeds, [...live.values()], allow, log)
+    const catalog = buildCatalog(
+      seeds,
+      [...live.values()],
+      allow,
+      log,
+      official,
+    )
     const history = await db.collection('agent_versions').get()
     const snapshots = history.docs
       .map((doc) => recordData(doc, true, log))
@@ -245,6 +255,7 @@ export async function readFirestoreExport(
       state.live ? [state.live] : [],
       allow,
       log,
+      official,
     )
     if (after) catalog.set(id, after)
     else catalog.delete(id)

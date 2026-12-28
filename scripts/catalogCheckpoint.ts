@@ -23,11 +23,18 @@ const scope = () =>
 // The encrypted checkpoint also keeps the admin's selection so a catalog
 // change can remove or restore a pick without rereading featured/current.
 // Hosting's digest verifies the reconstructed public release.
-export async function saveCheckpoint(path: string, result: PublicExport) {
+export async function saveCheckpoint(
+  path: string,
+  result: PublicExport,
+  official = '',
+) {
   await writeFile(
     path,
     JSON.stringify({
       format: 5,
+      // Which account owns the starter items. A change (the setting filled or
+      // emptied) must rebuild everything, never reuse the other mode's files.
+      official,
       featuredSelection: result.featuredSelection,
       councilIndex: result.councilIndex,
       councilVersions: [...result.councilFiles.values()],
@@ -48,6 +55,7 @@ export async function saveCheckpoint(path: string, result: PublicExport) {
 export async function readCheckpoint(
   path: string,
   liveState?: string,
+  official = '',
 ): Promise<PublicExport | undefined> {
   try {
     if (!liveState) return undefined
@@ -59,6 +67,7 @@ export async function readCheckpoint(
     if (
       data.format !== 5 ||
       data.scope !== scope() ||
+      (data.official ?? '') !== official ||
       data.day !== runDay ||
       !Array.isArray(data.versions)
     )

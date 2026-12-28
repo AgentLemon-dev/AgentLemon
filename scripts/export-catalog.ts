@@ -39,6 +39,7 @@ import type { FeaturedSelection } from '../src/lib/featured'
 import { buildFeatured } from './featuredExport'
 import { loadSeedCouncils, loadSeedSkills } from './seedItems'
 import { readVerification } from './reviewQueue'
+import { isSquatter, readOfficial, type OfficialRule } from './officialAccount'
 import { readStoredSeoNames } from './seoNames'
 import { emptySeoNames, SEO_KINDS } from '../src/lib/seoNames'
 import type { SeoNames } from '../src/lib/seoNames'
@@ -56,6 +57,7 @@ export function buildCatalog(
   live: unknown[],
   allow: readonly LinterAllowance[] = [],
   log: (notice: ExportNotice) => void = () => {},
+  official?: OfficialRule | null,
 ): AgentManifest[] {
   const safeSeeds = validateCatalog(seeds.map(validateManifest))
   for (const seed of safeSeeds) {
@@ -101,6 +103,13 @@ export function buildCatalog(
       continue
     }
     seen.add(id)
+    if (isSquatter('agent', id, record.owner_uid, official)) {
+      // The official account is set, so the starter items come from the
+      // database like any other item. Nobody else may hold their addresses.
+      excluded.add(id)
+      log({ id, reason: 'seed-id squatter' })
+      continue
+    }
     if (seedIds.has(id) && record.owner_uid !== 'agentforge') {
       // Drop the live record only. The source seed stays in the catalog, so
       // nobody can remove a seed by claiming its id first.
@@ -410,21 +419,29 @@ export async function exportCatalog() {
   ])
   // Fail on bad source seeds before making any Firestore writes.
   const seeds = buildCatalog(SEED_AGENTS, [], allow, log)
+  // The one setting (official_account/current). Empty means the source seeds
+  // are the starter items, exactly as before. Filled means the 97 starter items
+  // are read from the database like any other item, so the account that owns
+  // them can edit them on the site.
+  let official: OfficialRule | null = null
   const result = await withFirestore(async (db) => {
+    official = await readOfficial(db)
     const path = process.env.CATALOG_CHECKPOINT
+    const mode = official?.uid ?? ''
     const previous = path
-      ? await readCheckpoint(path, process.env.CATALOG_LIVE_STATE)
+      ? await readCheckpoint(path, process.env.CATALOG_LIVE_STATE, mode)
       : undefined
     const result = await readFirestoreExport(
       db,
-      SEED_AGENTS,
+      official ? [] : SEED_AGENTS,
       allow,
       log,
       previous,
-      seedSkills,
-      seedCouncils,
+      official ? [] : seedSkills,
+      official ? [] : seedCouncils,
+      official,
     )
-    if (path) await saveCheckpoint(path, result)
+    if (path) await saveCheckpoint(path, result, mode)
     if (process.env.CATALOG_RECEIPTS)
       await writeFile(
         process.env.CATALOG_RECEIPTS,
@@ -492,11 +509,15 @@ export async function exportCatalog() {
   // Which public items the review has finished with. Absent means still
   // Pending verification. The maintainers' own seed items count as Verified.
   const reviewed = await withFirestore((db) => readVerification(db))
-  const seedKeys = [
-    ...SEED_AGENTS.map((a) => `agent_${a.id}`),
-    ...seedSkills.map((k) => `skill_${k.id}`),
-    ...seedCouncils.map((c) => `council_${c.id}`),
-  ]
+  // With an official account the starter items are ordinary items, and
+  // Verified comes from moderation_state/verification alone.
+  const seedKeys = official
+    ? []
+    : [
+        ...SEED_AGENTS.map((a) => `agent_${a.id}`),
+        ...seedSkills.map((k) => `skill_${k.id}`),
+        ...seedCouncils.map((c) => `council_${c.id}`),
+      ]
   const verification = JSON.stringify({
     v: [...new Set([...seedKeys, ...(reviewed?.verified ?? [])])].sort(),
     // A sample is never marked as failing because a user item that reused
