@@ -158,8 +158,9 @@ export function BugReportForm({
           spellCheck={false}
         />
         <span className="block text-xs text-fg-muted">
-          We filled in the page you came from. Change it if the problem was
-          somewhere else.
+          {cleanPagePath(initialPage)
+            ? 'We filled in the page you came from. Change it if the problem was somewhere else.'
+            : 'Optional. Write the page where it went wrong, like /skills.'}
         </span>
       </label>
 
