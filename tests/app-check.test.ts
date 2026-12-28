@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appCheckPlan } from '../src/lib/appCheck'
+import { appCheckPlan, boundedProvider } from '../src/lib/appCheck'
 import {
   appCheckToken,
   configureAppCheck,
@@ -78,4 +78,61 @@ test('Firestore calls carry X-Firebase-AppCheck only when configured', async () 
   assert.equal(seen[1]['X-Firebase-AppCheck'], 'tok')
   assert.equal(seen[1].Authorization, 'Bearer id-token')
   configureAppCheck({}, 'proj')
+})
+
+test('a refused exchange is remembered for a minute, then retried', async () => {
+  configureAppCheck({ ...ENV, APPCHECK_DEBUG_TOKEN: 'fourth' }, 'proj')
+  let calls = 0
+  const fetcher = async () => {
+    calls++
+    return new Response('{}', { status: 403 })
+  }
+  const warn = console.warn
+  const warnings: string[] = []
+  console.warn = (message: string) => warnings.push(message)
+  try {
+    for (let i = 0; i < 3; i++) await appCheckToken(fetcher, 1000)
+    assert.equal(calls, 1)
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], /HTTP 403/)
+    await appCheckToken(fetcher, 1000 + 60_001)
+    assert.equal(calls, 2)
+  } finally {
+    console.warn = warn
+    configureAppCheck({}, 'proj')
+  }
+})
+
+test('the site gives up on a hanging bot check and then skips it for a minute', async () => {
+  let clock = 0
+  let calls = 0
+  const hanging = {
+    initialize() {},
+    getToken: () => {
+      calls++
+      return new Promise<never>(() => {})
+    },
+  }
+  const provider = boundedProvider(hanging, {
+    wait: 20,
+    retryAfter: 1000,
+    now: () => clock,
+  })
+  await assert.rejects(provider.getToken(), /timed out/)
+  await assert.rejects(provider.getToken(), /skipped/)
+  assert.equal(calls, 1)
+  clock = 2000
+  await assert.rejects(provider.getToken(), /timed out/)
+  assert.equal(calls, 2)
+  const working = boundedProvider(
+    { initialize() {}, getToken: async () => ({ token: 't' }) },
+    { wait: 20 },
+  )
+  assert.deepEqual(await working.getToken(), { token: 't' })
+})
+
+test('practice mode keeps App Check off unless a test asks for it', () => {
+  assert.equal(appCheckPlan('key', true, true), 'on')
+  assert.equal(appCheckPlan('key', true, false), 'off')
+  assert.equal(appCheckPlan(undefined, true, true), 'off')
 })

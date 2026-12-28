@@ -18,6 +18,10 @@ interface Config {
 let config: Config | null = null
 let cached: { token: string; expires: number } | undefined
 let pending: Promise<string | undefined> | undefined
+let failedUntil = 0
+
+/** After a refused exchange, wait this long before asking Google again. */
+export const RETRY_AFTER_MS = 60_000
 
 export interface AppCheckEnv {
   APPCHECK_DEBUG_TOKEN?: string
@@ -38,6 +42,7 @@ export function configureAppCheck(env: AppCheckEnv, project: string) {
   if (next?.debugToken !== config?.debugToken) {
     cached = undefined
     pending = undefined
+    failedUntil = 0
   }
   config = next
 }
@@ -56,18 +61,29 @@ async function exchange(fetcher: Fetch, now: number) {
         body: JSON.stringify({ debugToken }),
       },
     )
-    if (!response.ok) return undefined
+    if (!response.ok) return fail(now, `HTTP ${response.status}`)
     const body = (await response.json()) as { token?: string; ttl?: string }
-    if (!body.token) return undefined
+    if (!body.token) return fail(now, 'no token in the reply')
     const seconds = Number.parseInt(body.ttl ?? '', 10) || 3600
     // Renew five minutes early.
     cached = { token: body.token, expires: now + (seconds - 300) * 1000 }
     return body.token
   } catch {
-    // Not enforcing yet: send the request without a token. Enforcing: Firestore
-    // answers 403 and the caller sees the usual Firebase error.
-    return undefined
+    return fail(now, 'no answer')
   }
+}
+
+/**
+ * Not enforcing yet: send the request without a token. Enforcing: Firestore
+ * answers 403 and the caller sees the usual Firebase error. Either way say so
+ * in the Worker log (status only, nothing from a user) and do not ask again
+ * for a minute, because this API has a small quota and a Worker request may
+ * make only a few outgoing calls.
+ */
+function fail(now: number, reason: string) {
+  failedUntil = now + RETRY_AFTER_MS
+  console.warn(`App Check exchange failed (${reason}).`)
+  return undefined
 }
 
 /** The token to send as X-Firebase-AppCheck, or undefined when not configured. */
@@ -77,6 +93,7 @@ export function appCheckToken(
 ): Promise<string | undefined> {
   if (!config) return Promise.resolve(undefined)
   if (cached && cached.expires > now) return Promise.resolve(cached.token)
+  if (now < failedUntil) return Promise.resolve(undefined)
   pending ??= exchange(fetcher, now).finally(() => {
     pending = undefined
   })
