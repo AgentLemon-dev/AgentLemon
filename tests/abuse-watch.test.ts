@@ -105,7 +105,13 @@ test('parseSeries adds series together and ignores junk', () => {
 
 test('the alert text names no account and says nothing was frozen', () => {
   const text = issueBody(
-    { alert: true, lastHour: 180000, normal: 1800, threshold: 50000, reason: '' },
+    {
+      alert: true,
+      lastHour: 180000,
+      normal: 1800,
+      threshold: 50000,
+      reason: '',
+    },
     new Date(NOW),
   )
   assert.match(text, /Nothing has been frozen/)

@@ -66,10 +66,7 @@ test('account freeze rules', async (t) => {
         setDoc(doc(admin, 'frozen_accounts/fz-admin-2'), entry('fz-admin')),
       )
       await assertFails(
-        setDoc(
-          doc(admin, 'frozen_accounts/fz-bot'),
-          entry('someone-else'),
-        ),
+        setDoc(doc(admin, 'frozen_accounts/fz-bot'), entry('someone-else')),
       )
       await assertFails(
         setDoc(
@@ -101,25 +98,35 @@ test('account freeze rules', async (t) => {
       await assertFails(getDocs(query(collection(bot, 'chat_rooms'), limit(5))))
     })
 
-    await t.test('other accounts and signed-out visitors are unaffected', async () => {
-      await assertSucceeds(getDoc(doc(bystander, 'account_privacy/fz-bot')))
-      await assertSucceeds(
-        setDoc(doc(bystander, 'account_privacy/fz-person'), { private: true }),
-      )
-    })
+    await t.test(
+      'other accounts and signed-out visitors are unaffected',
+      async () => {
+        await assertSucceeds(getDoc(doc(bystander, 'account_privacy/fz-bot')))
+        await assertSucceeds(
+          setDoc(doc(bystander, 'account_privacy/fz-person'), {
+            private: true,
+          }),
+        )
+      },
+    )
 
-    await t.test('the frozen person can read only their own entry', async () => {
-      const own = await assertSucceeds(getDoc(doc(bot, 'frozen_accounts/fz-bot')))
-      assert.equal(own.get('note'), 'Looks like a bot.')
-      await assertFails(getDoc(doc(bystander, 'frozen_accounts/fz-bot')))
-      await assertFails(
-        getDocs(query(collection(bystander, 'frozen_accounts'), limit(5))),
-      )
-      await assertFails(deleteDoc(doc(bot, 'frozen_accounts/fz-bot')))
-      await assertFails(
-        setDoc(doc(bot, 'frozen_accounts/fz-bot'), entry('fz-bot')),
-      )
-    })
+    await t.test(
+      'the frozen person can read only their own entry',
+      async () => {
+        const own = await assertSucceeds(
+          getDoc(doc(bot, 'frozen_accounts/fz-bot')),
+        )
+        assert.equal(own.get('note'), 'Looks like a bot.')
+        await assertFails(getDoc(doc(bystander, 'frozen_accounts/fz-bot')))
+        await assertFails(
+          getDocs(query(collection(bystander, 'frozen_accounts'), limit(5))),
+        )
+        await assertFails(deleteDoc(doc(bot, 'frozen_accounts/fz-bot')))
+        await assertFails(
+          setDoc(doc(bot, 'frozen_accounts/fz-bot'), entry('fz-bot')),
+        )
+      },
+    )
 
     await t.test('an admin lists, and an entry cannot be edited', async () => {
       const list = await assertSucceeds(

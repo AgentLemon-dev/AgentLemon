@@ -22,13 +22,7 @@ export default function ReviewPage() {
 
 type Access = 'checking' | 'admin' | 'not-admin' | 'error'
 type Items =
-  | 'agents'
-  | 'skills'
-  | 'councils'
-  | 'reports'
-  | 'featured'
-  | 'chat'
-  | 'freeze'
+  'agents' | 'skills' | 'councils' | 'reports' | 'featured' | 'chat' | 'freeze'
 const FreezePanel = lazy(() =>
   import('@/components/review/FreezePanel').then(({ FreezePanel }) => ({
     default: FreezePanel,

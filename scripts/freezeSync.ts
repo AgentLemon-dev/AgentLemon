@@ -43,7 +43,10 @@ export async function syncFreezes(
       }
       const user = await auth.getUser(uid)
       if (user.disabled && user.customClaims?.frozen === true) continue
-      await auth.setCustomUserClaims(uid, { ...user.customClaims, frozen: true })
+      await auth.setCustomUserClaims(uid, {
+        ...user.customClaims,
+        frozen: true,
+      })
       await auth.updateUser(uid, { disabled: true })
       await auth.revokeRefreshTokens(uid)
       result.disabled += 1

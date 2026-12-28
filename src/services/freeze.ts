@@ -29,7 +29,9 @@ const PAGE = 50
 
 /** One read for a signed-in person: is this account frozen, and why? */
 export async function readOwnFreeze(uid: string): Promise<string | null> {
-  const snap = await getDoc(doc(getFirebaseServices().db, 'frozen_accounts', uid))
+  const snap = await getDoc(
+    doc(getFirebaseServices().db, 'frozen_accounts', uid),
+  )
   return snap.exists() ? ((snap.get('note') as string) ?? '') : null
 }
 

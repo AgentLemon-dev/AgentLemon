@@ -136,7 +136,9 @@ export async function fetchSlots(
 ): Promise<Slot[]> {
   const params = new URLSearchParams({
     filter: 'metric.type="firestore.googleapis.com/document/read_count"',
-    'interval.startTime': new Date(now - HISTORY_DAYS * 86_400_000 - 3_600_000).toISOString(),
+    'interval.startTime': new Date(
+      now - HISTORY_DAYS * 86_400_000 - 3_600_000,
+    ).toISOString(),
     'interval.endTime': new Date(now).toISOString(),
     'aggregation.alignmentPeriod': `${SLOT_MINUTES * 60}s`,
     'aggregation.perSeriesAligner': 'ALIGN_SUM',
@@ -151,8 +153,7 @@ export async function fetchSlots(
     },
   )
   // Monitoring says 403 when the service account lacks the Viewer role.
-  if (!response.ok)
-    throw new Error(`Monitoring answered ${response.status}`)
+  if (!response.ok) throw new Error(`Monitoring answered ${response.status}`)
   return parseSeries(await response.json())
 }
 
@@ -180,7 +181,10 @@ async function main() {
   if (!project) throw new Error('GOOGLE_CLOUD_PROJECT is not set')
   const { applicationDefault, initializeApp } =
     await import('firebase-admin/app')
-  const app = initializeApp({ credential: applicationDefault(), projectId: project })
+  const app = initializeApp({
+    credential: applicationDefault(),
+    projectId: project,
+  })
   const credential = app.options.credential
   const token = (await credential?.getAccessToken())?.access_token
   if (!token) throw new Error('No access token')
@@ -195,7 +199,10 @@ async function main() {
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, `alert=${verdict.alert}\n`)
   if (verdict.alert && process.env.ISSUE_BODY_FILE)
-    writeFileSync(process.env.ISSUE_BODY_FILE, issueBody(verdict, new Date(now)))
+    writeFileSync(
+      process.env.ISSUE_BODY_FILE,
+      issueBody(verdict, new Date(now)),
+    )
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
