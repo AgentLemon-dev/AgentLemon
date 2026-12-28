@@ -78,3 +78,18 @@ export function skillIndexEntry(skill: SkillManifest): SkillIndexEntry {
     })),
   } as SkillIndexEntry
 }
+
+/**
+ * Ids of live items whose text is newer than the static catalog: not in it, or
+ * at another version. The review file belongs to the static text, so these must
+ * show as Pending verification, not carry an older Verified badge.
+ */
+export function newerThanStatic(
+  live: readonly { id: string; version?: string }[],
+  base: readonly { id: string; version?: string }[],
+): string[] {
+  const versions = new Map(base.map((item) => [item.id, item.version]))
+  return live
+    .filter((item) => versions.get(item.id) !== item.version)
+    .map((item) => item.id)
+}

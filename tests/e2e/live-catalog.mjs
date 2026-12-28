@@ -163,6 +163,18 @@ for (const width of [1440, 375]) {
       .getByText('EDITED description from the live copy.')
       .first()
       .waitFor({ timeout: 10000 })
+    // The edit is newer than the review file, so it must not show Verified.
+    const badge = await list
+      .getByText('EDITED description from the live copy.')
+      .first()
+      .evaluate((el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const m = n.innerText.match(/Pending verification|Verified/)
+          if (m) return m[0]
+        }
+        return ''
+      })
+    assert.equal(badge, 'Pending verification')
     assert.equal(await list.getByText(`Live ${waiting}`).count(), 0)
     assert.equal(await list.getByText(`Live ${held}`).count(), 0)
     if (shots)

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   LIVE_WINDOW_MS,
   liveSince,
+  newerThanStatic,
   liveUntil,
   mergeLive,
   skillIndexEntry,
@@ -123,5 +124,20 @@ describe('liveUntil', () => {
     const now = Date.parse('2026-12-28T12:00:00Z')
     assert.equal(liveUntil(now), '2026-12-28T12:05:00.000Z')
     assert.ok('2099-01-01T00:00:00Z' > liveUntil(now))
+  })
+})
+
+describe('newerThanStatic', () => {
+  it('lists new items and items at another version, not unchanged ones', () => {
+    const base = [
+      { id: 'same', version: '1.0.0' },
+      { id: 'edited', version: '1.0.0' },
+    ]
+    const live = [
+      { id: 'same', version: '1.0.0' },
+      { id: 'edited', version: '1.0.1' },
+      { id: 'fresh', version: '1.0.0' },
+    ]
+    assert.deepEqual(newerThanStatic(live, base), ['edited', 'fresh'])
   })
 })

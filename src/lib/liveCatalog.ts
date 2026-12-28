@@ -5,6 +5,7 @@ import {
   LIVE_LIMIT,
   LIVE_REFRESH_MS,
   liveSince,
+  newerThanStatic,
   liveUntil,
   skillIndexEntry,
   type LiveDelta,
@@ -61,10 +62,31 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
   ])
   const manifests = liveSkillManifests(skills)
   rememberLiveVersions(manifests)
-  return {
+  const delta = {
     skills: manifests.map(skillIndexEntry),
     agents: liveAgentManifests(agents),
   }
+  await markUnchecked(delta)
+  return delta
+}
+
+/** New or edited text is not covered by the review file yet: show Pending. */
+async function markUnchecked(delta: LiveDelta): Promise<void> {
+  const [{ skillRepository }, { agentRepository }, { markPending }] =
+    await Promise.all([
+      import('./skillRepository'),
+      import('./agentRepository'),
+      import('./verification'),
+    ])
+  const [index, agents] = await Promise.all([
+    skillRepository.listSkills(),
+    agentRepository.listAgents(),
+  ])
+  markPending(
+    'skill',
+    newerThanStatic(delta.skills, index.state === 'ready' ? index.skills : []),
+  )
+  markPending('agent', newerThanStatic(delta.agents, agents))
 }
 
 /**
