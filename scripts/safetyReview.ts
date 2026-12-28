@@ -421,6 +421,43 @@ function webConfig() {
   }
 }
 
+/**
+ * The bot reads and writes through the browser SDK, so once Firestore turns on
+ * App Check enforcement it needs a token too. The service account can mint
+ * one (docs/ABUSE_PROTECTION.md). Until the owner switches enforcement on this
+ * changes nothing, and if minting fails the run carries on without a token.
+ */
+async function startBotAppCheck(
+  adminApp: import('firebase-admin/app').App,
+  app: import('firebase/app').FirebaseApp,
+  appId: string | undefined,
+) {
+  if (!appId) return
+  try {
+    const { getAppCheck } = await import('firebase-admin/app-check')
+    const { initializeAppCheck, CustomProvider } =
+      await import('firebase/app-check')
+    const mint = async () => {
+      const { token, ttlMillis } = await getAppCheck(adminApp).createToken(
+        appId,
+        { ttlMillis: 60 * 60 * 1000 },
+      )
+      return { token, expireTimeMillis: Date.now() + ttlMillis }
+    }
+    await mint()
+    initializeAppCheck(app, {
+      provider: new CustomProvider({ getToken: mint }),
+      isTokenAutoRefreshEnabled: true,
+    })
+  } catch (error) {
+    console.warn(
+      `::warning::App Check token for the review bot not available: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    )
+  }
+}
+
 async function main() {
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) {
@@ -465,7 +502,9 @@ async function main() {
     getDoc,
     setDoc,
   } = await import('firebase/firestore')
-  const app = initializeApp(webConfig())
+  const config = webConfig()
+  const app = initializeApp(config)
+  await startBotAppCheck(adminApp, app, config.appId)
   await signInWithCustomToken(clientAuth(app), token)
   const db = clientDb(app)
 

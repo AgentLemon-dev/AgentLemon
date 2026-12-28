@@ -1,4 +1,5 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
+import { startAppCheck } from './appCheck'
 
 /** Sign-in domains the site is served from, besides the configured one. */
 const OWN_AUTH_HOSTS = ['agentlemon.dev']
@@ -28,15 +29,16 @@ export function getFirebaseApp() {
     throw new Error(
       'Firebase requires VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, and VITE_FIREBASE_APP_ID',
     )
-  return getApps().length
-    ? getApp()
-    : initializeApp({
-        apiKey: env.VITE_FIREBASE_API_KEY,
-        projectId: env.VITE_FIREBASE_PROJECT_ID,
-        appId: env.VITE_FIREBASE_APP_ID,
-        authDomain: authDomainFor(
-          globalThis.location?.hostname,
-          env.VITE_FIREBASE_AUTH_DOMAIN,
-        ),
-      })
+  if (getApps().length) return getApp()
+  const app = initializeApp({
+    apiKey: env.VITE_FIREBASE_API_KEY,
+    projectId: env.VITE_FIREBASE_PROJECT_ID,
+    appId: env.VITE_FIREBASE_APP_ID,
+    authDomain: authDomainFor(
+      globalThis.location?.hostname,
+      env.VITE_FIREBASE_AUTH_DOMAIN,
+    ),
+  })
+  startAppCheck(app)
+  return app
 }

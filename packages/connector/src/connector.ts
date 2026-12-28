@@ -43,7 +43,8 @@ import {
   type OAuthEnv,
   type OAuthOptions,
 } from './oauth'
-import { FirestoreError } from './firebase'
+import { configureAppCheck } from './appCheck'
+import { FirestoreError, PROJECT } from './firebase'
 
 export const CATALOG_URL = `${SITE_ORIGIN}/catalog.json`
 export const SITE_URL = SITE_ORIGIN
@@ -204,6 +205,7 @@ export function createConnector(options: ConnectorOptions = {}) {
     env: OAuthEnv = {},
   ): Promise<Response> {
     const url = new URL(request.url)
+    configureAppCheck(env, options.project ?? PROJECT)
     if (url.pathname !== '/mcp' && url.pathname !== '/account/mcp') {
       const response = await oauth.handle(request, url, env)
       if (response)

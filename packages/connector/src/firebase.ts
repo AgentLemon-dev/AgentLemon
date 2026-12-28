@@ -1,3 +1,4 @@
+import { appCheckToken } from './appCheck'
 import { decode64url } from './tokens'
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
@@ -85,10 +86,12 @@ export function firestore(fetcher: Fetch, idToken: string, project = PROJECT) {
   const url = `${FIRESTORE_ORIGIN}/v1/${root}`
 
   async function call<T>(suffix: string, body?: object): Promise<T> {
+    const appCheck = await appCheckToken(fetcher)
     const response = await fetcher(url + suffix, {
       method: body ? 'POST' : 'GET',
       headers: {
         Authorization: `Bearer ${idToken}`,
+        ...(appCheck && { 'X-Firebase-AppCheck': appCheck }),
         ...(body && { 'Content-Type': 'application/json' }),
       },
       redirect: 'manual',

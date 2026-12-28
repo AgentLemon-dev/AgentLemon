@@ -12,6 +12,8 @@ preview_urls = false
 # The secret GITHUB_DISPATCH_TOKEN is set by the owner in Cloudflare, never here.
 [vars]
 GITHUB_REPO = "AgentLemon-dev/AgentLemon"
+# Public web app id (same as VITE_FIREBASE_APP_ID). Used only for App Check.
+FIREBASE_APP_ID = "1:1090755022709:web:6697432442f7e88eca8d3c"
 
 [triggers]
 # Hourly export, then the safety review every minute (REVIEW_CRON in worker.ts).

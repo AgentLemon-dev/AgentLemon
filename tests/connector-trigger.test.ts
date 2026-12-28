@@ -229,7 +229,11 @@ test('wrangler.toml has the two crons and no bindings', async () => {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean),
-    ['GITHUB_REPO = "AgentLemon-dev/AgentLemon"'],
+    [
+      'GITHUB_REPO = "AgentLemon-dev/AgentLemon"',
+      // Public web app id, used only to ask App Check for a token.
+      'FIREBASE_APP_ID = "1:1090755022709:web:6697432442f7e88eca8d3c"',
+    ],
   )
   // A token must never be committed.
   assert.doesNotMatch(settings, /GITHUB_DISPATCH_TOKEN|ghp_|github_pat_/)
