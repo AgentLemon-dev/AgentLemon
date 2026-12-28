@@ -32,8 +32,9 @@ names and error codes only.
 
 **When a run fails** (an error, a time limit or a missing key), the workflow
 opens one issue, "Account deletion failed", assigned to Aidan, unless one is
-already open. It names no account. Close it once a run succeeds, or the next
-failure stays quiet. It cannot notice that no timer is starting the job.
+already open. It names no account. Close it only once the stuck request is gone from `account_deletions`:
+runs between retries skip that request and pass. Left open after that, the
+next failure stays quiet. It cannot notice that no timer is starting the job.
 
 Why a job and not the browser: the security rules rightly stop a browser from
 deleting other people's copies of a person's votes, follows and comments, from

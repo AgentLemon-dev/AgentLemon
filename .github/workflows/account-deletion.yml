@@ -93,7 +93,7 @@ jobs:
           TITLE: Account deletion failed
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          body="An account deletion run did not finish, so a deletion request may be stuck. Failed requests are tried again on a later run. Close this once a run succeeds. Run: $RUN"
+          body="An account deletion run did not finish, so a deletion request may be stuck. Failed requests are tried again on a later run. Do not close this until the stuck request is gone from account_deletions: later runs skip it for an hour and pass. Run: $RUN"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
           # Failed requests retry about hourly, so an open issue is left alone.
           if [ -z "$open" ]; then
