@@ -8,6 +8,7 @@ import {
   type CopyUpdate,
   type CurrentOriginal,
 } from '@/lib/savedCopies'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
 import type { Stack, StacksDoc } from '@/types/stack'
@@ -93,7 +94,14 @@ export function useCopyUpdates() {
     setUpdates((list) => list.filter((update) => update.key !== key))
   }, [])
 
-  return { updates, done }
+  // Nothing from someone the person has blocked.
+  const blocked = useBlockedUsers()
+  return {
+    updates: updates.filter(
+      (update) => !isBlockedUser(blocked, { handle: update.author }),
+    ),
+    done,
+  }
 }
 
 const pill =

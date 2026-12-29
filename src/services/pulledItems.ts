@@ -43,16 +43,41 @@ export async function offerPull(kind: CopyKind, id: string): Promise<void> {
   }
 }
 
-/** Approving an item again takes it off the removed list, unlocking copies. */
-export async function releasePull(kind: CopyKind, id: string): Promise<void> {
-  try {
+export const RELEASE_QUESTION =
+  'This was removed as harmful, so saved copies of it are locked. If removing it was a mistake, type UNLOCK to unlock every saved copy. Leave this empty to keep them locked. While it stays on the removed list, new saves of it are locked too.'
+
+interface Release {
+  listed: (key: string) => Promise<boolean>
+  ask: (question: string) => string | null
+  remove: (kind: CopyKind, id: string) => Promise<void>
+  warn: (message: string) => void
+}
+
+const release: Release = {
+  listed: async (key) => {
     const { savedCopiesStore } = await import('./savedCopiesStore')
-    if (!(await (await savedCopiesStore()).pulled()).has(`${kind}:${id}`))
-      return
-    await setPulled(kind, id, false)
+    return (await (await savedCopiesStore()).pulled()).has(key)
+  },
+  ask: (question) => window.prompt(question),
+  remove: (kind, id) => setPulled(kind, id, false),
+  warn: (message) => window.alert(message),
+}
+
+/**
+ * Asked when a removed item is approved or restored. Approval alone never
+ * unlocks: an author may have corrected the item while people still hold the
+ * harmful text.
+ */
+export async function releasePull(
+  kind: CopyKind,
+  id: string,
+  using: Release = release,
+): Promise<void> {
+  try {
+    if (!(await using.listed(`${kind}:${id}`))) return
+    if (using.ask(RELEASE_QUESTION)?.trim().toUpperCase() !== 'UNLOCK') return
+    await using.remove(kind, id)
   } catch {
-    window.alert(
-      'Approved, but saved copies are still locked. Approve or restore it again to unlock them.',
-    )
+    using.warn('Approved, but the saved copies could not be unlocked.')
   }
 }

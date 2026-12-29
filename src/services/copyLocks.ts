@@ -7,6 +7,7 @@ import { lockedCopies, LOCKED_TEXT } from '../lib/pulled'
 import {
   copyKey,
   linkMovedCopy,
+  linkNewAddress,
   mentionsCopy,
   removeCopies,
   type CopyKind,
@@ -25,6 +26,21 @@ export async function assertUnlocked(
   id: string,
 ): Promise<void> {
   if (await isLocked(kind, id)) throw new Error(LOCKED_TEXT)
+}
+
+/** Before sharing at a new address: refuse a locked copy, link the address. */
+export async function prepareMove(
+  kind: CopyKind,
+  from: string,
+  to: string,
+): Promise<void> {
+  await assertUnlocked(kind, from)
+  const store = await savedCopiesStore()
+  const key = copyKey(kind, from)
+  if (!(await store.load()).copies[key]) return
+  await store.change((doc) =>
+    linkNewAddress(doc, key, copyKey(kind, to), new Date()),
+  )
 }
 
 export async function moveCopyRecord(

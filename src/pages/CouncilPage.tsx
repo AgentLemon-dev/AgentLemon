@@ -246,7 +246,7 @@ export default function CouncilPage() {
         void act(async () => {
           await (
             await import('@/services/copyLocks')
-          ).assertUnlocked('council', record.id)
+          ).prepareMove('council', record.id, address)
           const s = await store()
           const created = await s.create({
             ...record,

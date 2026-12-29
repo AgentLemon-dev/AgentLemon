@@ -449,7 +449,7 @@ export function Studio({ editId }: { editId: string | null }) {
         if (moveFrom)
           await (
             await import('@/services/copyLocks')
-          ).assertUnlocked('agent', moveFrom)
+          ).prepareMove('agent', moveFrom, final.id)
         await createAgent(final)
         message = savedMessage(final.visibility, false, null)
         if (moveFrom) {

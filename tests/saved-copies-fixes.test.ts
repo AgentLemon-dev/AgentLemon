@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { lockedCopies, opensWider } from '../src/lib/pulled'
 import { runReplaceCouncil, type NewMember } from '../src/lib/replaceCouncil'
+import { releasePull } from '../src/services/pulledItems'
 import {
   addCopies,
   detachMembers,
@@ -193,4 +194,30 @@ test('6. a member the author dropped stops bringing the notice back', async () =
     findCopyUpdates(after, new Map([['skill:two', { version: '1.1.0' }]])),
     [],
   )
+})
+
+test('7. approving a corrected item keeps old copies locked unless the admin says so', async () => {
+  const removed: string[] = []
+  const run = (answer: string | null, listed = true) =>
+    releasePull('skill', 'bad', {
+      listed: async () => listed,
+      ask: (question) => {
+        assert.match(question, /new saves of it are locked too/)
+        return answer
+      },
+      remove: async (_, id) => void removed.push(id),
+      warn: assert.fail,
+    })
+  // Enter on the empty box, or Cancel.
+  await run('')
+  await run(null)
+  assert.deepEqual(removed, [])
+  await run(' unlock ')
+  assert.deepEqual(removed, ['bad'])
+  await run('UNLOCK', false)
+  assert.equal(removed.length, 1)
+  // Restore in Reports asks the same question.
+  const reports = source('src/components/ratings/AdminReportsView.tsx')
+  assert.ok(reports.includes('await releasePull('))
+  assert.ok(!reports.includes('setPulled'))
 })

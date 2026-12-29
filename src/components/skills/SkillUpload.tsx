@@ -459,7 +459,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
       if (moveFrom)
         await (
           await import('@/services/copyLocks')
-        ).assertUnlocked('skill', moveFrom)
+        ).prepareMove('skill', moveFrom, manifest.id)
       const result = await saveSkill(
         skillsApi,
         manifest,

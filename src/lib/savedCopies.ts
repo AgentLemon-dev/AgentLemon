@@ -218,6 +218,20 @@ export function linkMovedCopy(
   return addCopies(doc, copies, now)
 }
 
+/**
+ * Link the new address before the copy is made there, so it can never exist
+ * unrecorded. Council pointers move later, with linkMovedCopy.
+ */
+export function linkNewAddress(
+  doc: SavedCopiesDoc,
+  from: CopyKey,
+  to: CopyKey,
+  now: Date,
+): SavedCopiesDoc {
+  const entry = doc.copies[from]
+  return entry ? addCopies(doc, { [to]: entry }, now) : doc
+}
+
 /** Forget deleted copies. Members of a deleted council stand on their own. */
 export function removeCopies(
   doc: SavedCopiesDoc,
