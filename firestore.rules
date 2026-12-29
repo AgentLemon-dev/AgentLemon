@@ -21,7 +21,7 @@ service cloud.firestore {
       return handle is string && handle.matches('^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$')
         && !(handle in ['agentforge', 'agentlemon', 'admin', 'support']);
     }
-    // The official AgentLemon account (README section 4, proposed 2026-12-27).
+    // The official AgentLemon account (README section 4, 2026-12-28).
     // official_account/current holds its id; missing or empty means there is
     // none, and every rule below behaves as it did before this setting existed.
     function officialDoc() { return /databases/$(database)/documents/official_account/current; }

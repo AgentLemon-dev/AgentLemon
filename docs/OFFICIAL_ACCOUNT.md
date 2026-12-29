@@ -1,6 +1,6 @@
 # The official AgentLemon account
 
-Proposed 2026-12-27 (README section 4, waiting for approval). One account owns the 97 starter items (44 agents, 42 skills, 11 councils) so they can be edited on the site like any other item.
+Approved 2026-12-28 (README section 4). Running the move needs a separate yes. One account owns the 97 starter items (44 agents, 42 skills, 11 councils) so they can be edited on the site like any other item.
 
 ## The one setting
 

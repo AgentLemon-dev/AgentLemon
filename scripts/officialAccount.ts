@@ -1,4 +1,4 @@
-// The official AgentLemon account (README section 4, proposed 2026-12-27).
+// The official AgentLemon account (README section 4, 2026-12-28).
 //
 // One setting names it: the document official_account/current, {uid}. Empty or
 // missing means there is no official account, and the export, the safety
