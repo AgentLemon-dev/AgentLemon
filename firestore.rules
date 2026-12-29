@@ -163,13 +163,23 @@ service cloud.firestore {
         && data.by_item is map && data.by_item.size() <= 600
         && data.updated_at is string && data.updated_at.size() <= 40;
     }
+    // Where saved copies came from (README section 4, 2026-12-29). Shape and
+    // size only; readSavedCopies in src/lib/savedCopies.ts checks every entry.
+    function validSavedCopies(data) {
+      return data.keys().hasOnly(['saved_copies_schema_version', 'copies', 'updated_at'])
+        && data.keys().hasAll(['saved_copies_schema_version', 'copies', 'updated_at'])
+        && data.saved_copies_schema_version == 1
+        && data.copies is map && data.copies.size() <= 600
+        && data.updated_at is string && data.updated_at.size() <= 40;
+    }
     function validPrivateDoc(doc, data) {
       return (doc == 'preferences' && validPreferences(data))
         || (doc == 'stacks' && validStacks(data))
         || (doc == 'stack_activity' && validStackActivity(data))
         || (doc == 'stack_pins' && validStackPins(data))
         || (doc == 'bell_seen' && validBellSeen(data))
-        || (doc == 'work_categories' && validWorkCategories(data));
+        || (doc == 'work_categories' && validWorkCategories(data))
+        || (doc == 'saved_copies' && validSavedCopies(data));
     }
     match /users/{uid} {
       allow get: if signedIn();
@@ -230,11 +240,11 @@ service cloud.firestore {
       }
       match /private/{doc} {
         allow read: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies'];
         allow create, update: if signedIn() && request.auth.uid == uid
           && validPrivateDoc(doc, request.resource.data);
         allow delete: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies'];
       }
       match /chat_blocks/{blockedUid} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
@@ -245,6 +255,16 @@ service cloud.firestore {
           // A block removes the blocked user as a follower in the same write.
           && !existsAfter(followPath(uid, blockedUid));
       }
+    }
+    // Items removed as harmful, so saved copies can be locked (README section
+    // 4, 2026-12-29). Keys only; admins write it.
+    match /pulled_items/current {
+      allow get: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['keys', 'updated_at'])
+        && request.resource.data.keys is list
+        && request.resource.data.keys.size() <= 2000
+        && request.resource.data.updated_at is string;
     }
     // One-way follows and public/private accounts. A private account holds new
     // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.

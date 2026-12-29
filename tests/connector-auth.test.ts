@@ -611,6 +611,8 @@ test('account calls stay within the Firestore budget, overwrite nothing, and pre
   assert.equal(duplicate.existing.id, manifest.id)
   const full = await invoke('get_item', { kind: 'agent', id: manifest.id }, [
     'agents/new-agent',
+    // Is this copy locked as harmful? (2026-12-29)
+    'pulled_items/current',
     'users/alice/private/stacks',
   ])
   assert.equal(full.agent.author.handle, 'alice')
@@ -647,6 +649,7 @@ test('account calls stay within the Firestore budget, overwrite nothing, and pre
     (
       await invoke('get_item', { kind: 'skill', id: scripted.id }, [
         'skills/pdf-forms',
+        'pulled_items/current',
         'users/alice/private/stacks',
       ])
     ).notice,

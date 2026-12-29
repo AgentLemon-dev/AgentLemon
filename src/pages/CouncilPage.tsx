@@ -1,10 +1,6 @@
+import { useSavedCopy } from '@/components/me/SavedOrigin'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
-import { BookmarkButton } from '@/components/profile/BookmarkButton'
-import {
-  HoverExplainer,
-  InfoExplainer,
-  explainers,
-} from '@/components/detail/SaveExplainer'
+import { ItemSaveActions } from '@/components/detail/ItemSaveActions'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
 import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
@@ -59,10 +55,6 @@ type View = {
 }
 const store = () =>
   import('@/services/councilStore').then(({ councilStore }) => councilStore())
-const copyId = (id: string) =>
-  id.slice(0, 1400).replace(/-+$/, '') +
-  '-copy-' +
-  crypto.randomUUID().slice(0, 8)
 
 export default function CouncilPage() {
   const { reviewBeforeSharing, publishingReview } =
@@ -83,6 +75,8 @@ export default function CouncilPage() {
   const [notice, setNotice] = useState('')
   const [showReport, setShowReport] = useState(false)
   const [error, setError] = useState('')
+  // A locked copy shows no edit or sharing controls.
+  const savedCopy = useSavedCopy('council', id)
   const [editing, setEditing] = useState(false)
   const [revision, setRevision] = useState(0)
   /** Sharing a private council first claims its public web address. */
@@ -251,11 +245,11 @@ export default function CouncilPage() {
       (shared) =>
         void act(async () => {
           const s = await store()
-          const created = await s.create({
-            ...record,
-            id: address,
-            visibility: 'private',
-          })
+          const created = await (
+            await import('@/services/copyLocks')
+          ).createCopyAtAddress('council', record.id, address, () =>
+            s.create({ ...record, id: address, visibility: 'private' }),
+          )
           await s.setVisibility(
             created,
             visibility,
@@ -287,27 +281,6 @@ export default function CouncilPage() {
       council.version +
       '. Load each exact member pin and use the coordination instructions for my task.'
 
-  function saveCopy() {
-    if (!uid) {
-      openSignIn({
-        reason: 'Sign in to make your own version of this council.',
-      })
-      return
-    }
-    if (!user?.emailVerified) {
-      setNotice('')
-      setError(
-        'Confirm your email address before making your own version of a council. Settings can send the link again.',
-      )
-      return
-    }
-    void act(async () => {
-      await (
-        await store()
-      ).create({ ...council, id: copyId(council.id), visibility: 'private' })
-      return 'Your version is in My items. Edit it any time; the author’s updates won’t change it.'
-    })
-  }
   if (
     view.public &&
     uid !== council.author.uid &&
@@ -350,6 +323,7 @@ export default function CouncilPage() {
             <InstallDialog
               key={ref}
               kind="Council"
+              copy={{ kind: 'council', id: council.id }}
               name={council.name}
               directText={view.directText}
               connectedText={prompt}
@@ -358,21 +332,16 @@ export default function CouncilPage() {
               limitation="Includes council members and instructions for working together. AI apps without separate agents may simulate their roles; external tools require integrations."
             />
             {view.public && (
-              <HoverExplainer {...explainers('council').mine}>
-                <button
-                  type="button"
-                  className={secondaryButton}
-                  disabled={busy}
-                  onClick={saveCopy}
-                >
-                  Make my version
-                </button>
-              </HoverExplainer>
+              <ItemSaveActions
+                key={council.id}
+                kind="council"
+                id={council.id}
+                members={council.members.map(({ ref }, index) => ({
+                  kind: ref.kind,
+                  name: view.details[index]?.name ?? ref.id,
+                }))}
+              />
             )}
-            {view.public && (
-              <BookmarkButton kind="council" id={council.id} explain />
-            )}
-            {view.public && <InfoExplainer kind="council" />}
             {view.public && uid && uid !== council.author.uid && (
               <button
                 type="button"
@@ -391,7 +360,7 @@ export default function CouncilPage() {
             )}
           </div>
         )}
-        {owned && (
+        {owned && !savedCopy.locked && (
           <div className="space-y-3 rounded-3xl bg-surface p-5">
             <div className="flex flex-wrap items-center gap-3">
               <VisibilityLabel visibility={owned.visibility} />

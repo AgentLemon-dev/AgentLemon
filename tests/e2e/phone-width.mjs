@@ -1,6 +1,6 @@
 // Run against the emulator preview with Auth and Firestore emulators running.
 // Nothing may be wider than a phone screen (which makes the page slide
-// sideways), and the Bookmark explanation must still work where it shows.
+// sideways), and the Save explanation must still work where it shows.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
@@ -104,19 +104,21 @@ test('nothing is wider than a phone screen', async (t) => {
       if (signedIn)
         for (const path of ['/stacks', '/me', `/u/${theirs}`])
           await fits(page, path, width)
-      // Tapping the info button still opens both explanations.
+      // Tapping the info button still opens the explanation.
       await page.goto(`${preview}/skills/lbo-model`)
-      await page.getByRole('button', { name: /What is the difference/ }).click()
+      await page.getByRole('button', { name: /What does Save do/ }).click()
       const dialog = page.getByRole('dialog', {
-        name: 'Make my version or Bookmark',
+        name: 'What Save does',
       })
-      await dialog.getByText('You can’t edit a bookmark.').waitFor()
+      await dialog
+        .getByText('Puts your own private copy', { exact: false })
+        .waitFor()
       await page.close()
     }
   }
 })
 
-test('the Bookmark card still opens on hover and keyboard focus', async (t) => {
+test('the Save card still opens on hover and keyboard focus', async (t) => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -124,8 +126,8 @@ test('the Bookmark card still opens on hover and keyboard focus', async (t) => {
     localStorage.setItem('agentlemon.firstVisit.seen', '1'),
   )
   await page.goto(`${preview}/skills/lbo-model`)
-  const button = page.getByRole('button', { name: /^Bookmark/ }).first()
-  const card = page.getByRole('tooltip').filter({ hasText: 'edit a bookmark' })
+  const button = page.getByRole('button', { name: 'Save', exact: true }).first()
+  const card = page.getByRole('tooltip').filter({ hasText: 'private copy' })
   await button.hover()
   await card.waitFor({ state: 'visible' })
   await page.mouse.move(0, 0)

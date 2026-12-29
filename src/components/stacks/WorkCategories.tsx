@@ -246,8 +246,7 @@ export function WorkCategories({
         (total === 0 ? (
           <p className="text-fg-muted">
             You have no items yet. Save one from an AI chat, or open a public
-            skill, agent or council and choose Make my version. It shows up
-            here.
+            skill, agent or council and choose Save. It shows up here.
           </p>
         ) : (
           <StackGraph

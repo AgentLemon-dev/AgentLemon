@@ -24,6 +24,7 @@ import {
 } from './BellAlerts'
 import { cn } from '../ui'
 import { ReviewNoticeRow, useReviewNotices } from './ReviewNotices'
+import { CopyUpdateRow, useCopyUpdates } from './CopyUpdates'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -69,6 +70,7 @@ const pinAlertId = (update: PinUpdate) =>
 
 function BellPanel({ uid }: { uid: string }) {
   const { notices, dismiss } = useReviewNotices(uid)
+  const copies = useCopyUpdates()
   const [phase, setPhase] = useState<Phase>('idle')
   const [updates, setUpdates] = useState<PinUpdate[]>([])
   const [open, setOpen] = useState(false)
@@ -160,8 +162,17 @@ function BellPanel({ uid }: { uid: string }) {
     }
   }
 
-  const count = updates.length + extra.alerts.length + notices.length
+  const count =
+    updates.length +
+    copies.updates.length +
+    extra.alerts.length +
+    notices.length
   const feed = newestFirst([
+    ...copies.updates.map((update) => ({
+      type: 'copy' as const,
+      at: update.updated,
+      update,
+    })),
     ...updates.map((update) => ({
       type: 'pin' as const,
       at: update.updated ?? extra.pinAt[pinAlertId(update)] ?? '',
@@ -225,17 +236,25 @@ function BellPanel({ uid }: { uid: string }) {
               <p className="px-4 py-6 text-sm text-fg-muted">
                 {phase === 'error'
                   ? 'Updates could not be checked right now. Try again later.'
-                  : 'Checking your bookmarks…'}
+                  : 'Checking for updates…'}
               </p>
             ) : count === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
-                Nothing new. New versions of items you bookmarked or saved,
-                review results for your own items, and follow requests show up
-                here.
+                Nothing new. Changes to the originals of items you saved, review
+                results for your own items, and follow requests show up here.
               </p>
             ) : (
               <ul className="max-md:space-y-2.5 max-md:p-3">
                 {feed.map((entry) => {
+                  if (entry.type === 'copy')
+                    return (
+                      <CopyUpdateRow
+                        key={`copy:${entry.update.key}`}
+                        update={entry.update}
+                        onDone={copies.done}
+                        onNavigate={() => setOpen(false)}
+                      />
+                    )
                   if (entry.type === 'review')
                     return (
                       <ReviewNoticeRow
@@ -338,8 +357,7 @@ function BellPanel({ uid }: { uid: string }) {
               </ul>
             )}
             <p className="border-t border-line bg-surface px-4 py-3 text-xs text-fg-muted max-md:border-0 max-md:bg-transparent">
-              Nothing updates on its own. Paste the prompt into your AI to see
-              what changed, then decide on the item page.
+              Nothing changes your copy unless you choose it.
             </p>
           </div>
         </>

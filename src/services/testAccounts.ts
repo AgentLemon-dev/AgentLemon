@@ -201,6 +201,7 @@ export async function wipeOwnAccount(uid: string): Promise<string[]> {
     'stack_pins',
     'bell_seen',
     'work_categories',
+    'saved_copies',
   ])
     await step(name, () => deleteDoc(doc(db, 'users', uid, 'private', name)))
   await wipeProfileRecords(async (name) => {

@@ -1,3 +1,4 @@
+import { LockedNotice, useSavedCopy } from '@/components/me/SavedOrigin'
 import { Loader2 } from 'lucide-react'
 import {
   useCallback,
@@ -108,6 +109,7 @@ export function Studio({ editId }: { editId: string | null }) {
   const { go } = useRoute()
   const storageKey = draftStorageKey(editId)
   const editing = editId !== null
+  const savedCopy = useSavedCopy('agent', editId ?? '')
   const officialUid = useOfficialUid(!!user)
   const isOfficial = !!officialUid && officialUid === user?.uid
 
@@ -444,7 +446,13 @@ export function Studio({ editId }: { editId: string | null }) {
     try {
       let message: string
       if (!editing || moveFrom) {
-        await createAgent(final)
+        if (moveFrom)
+          await (
+            await import('@/services/copyLocks')
+          ).createCopyAtAddress('agent', moveFrom, final.id, () =>
+            createAgent(final),
+          )
+        else await createAgent(final)
         message = savedMessage(final.visibility, false, null)
         if (moveFrom) {
           const moved = await moveItemAddress(
@@ -509,6 +517,19 @@ export function Studio({ editId }: { editId: string | null }) {
   }
 
   /* ----- rendering ----- */
+
+  // A copy of an item removed as harmful can only be deleted.
+  if (editing && savedCopy.locked)
+    return (
+      <div className="mt-4 space-y-3">
+        <LockedNotice />
+        <p>
+          <Link to="/me" className={textLink}>
+            Go to My items
+          </Link>
+        </p>
+      </div>
+    )
 
   if (load.state === 'loading' || (editing && officialUid === undefined))
     return (

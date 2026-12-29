@@ -1,3 +1,4 @@
+import { LockedNotice, useSavedCopy } from '@/components/me/SavedOrigin'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { choicesFor } from '@/lib/privateAccount'
 import { FolderOpen, Loader2, Upload } from 'lucide-react'
@@ -109,6 +110,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   const isPrivate = useAccountPrivate()
   const { go } = useRoute()
   const editing = editId !== null
+  const savedCopy = useSavedCopy('skill', editId ?? '')
   const ids = useId()
   const officialUid = useOfficialUid(!!user)
 
@@ -454,11 +456,12 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   async function savePrepared(manifest: SkillManifest) {
     setSaving(true)
     try {
-      const result = await saveSkill(
-        skillsApi,
-        manifest,
-        moveFrom ? null : live,
-      )
+      const save = () => saveSkill(skillsApi, manifest, moveFrom ? null : live)
+      const result = moveFrom
+        ? await (
+            await import('@/services/copyLocks')
+          ).createCopyAtAddress('skill', moveFrom, manifest.id, save)
+        : await save()
       if (result.kind === 'created') {
         flash = result.message
         if (moveFrom && live) {
@@ -518,6 +521,19 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   }
 
   /* ----- rendering ----- */
+
+  // A copy of an item removed as harmful can only be deleted.
+  if (editing && savedCopy.locked)
+    return (
+      <div className="mt-4 space-y-3">
+        <LockedNotice />
+        <p>
+          <Link to="/me" className={textLink}>
+            Go to My items
+          </Link>
+        </p>
+      </div>
+    )
 
   if (load.state === 'loading' || (editing && officialUid === undefined))
     return (

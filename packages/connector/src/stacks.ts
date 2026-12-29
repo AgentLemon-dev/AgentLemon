@@ -34,6 +34,7 @@ import type {
   StacksDoc,
 } from '../../../src/types/stack'
 import type { Firestore } from './firebase'
+import { readLocks } from './locked'
 import { FirestoreError, fieldPath } from './firebase'
 
 export interface StacksContext {
@@ -715,7 +716,10 @@ export async function getMyStack(
       }
     stack = mine[0]
   }
-  const items = await listItems()
+  const { pulled, locked } = await readLocks(context.db, context.access.uid)
+  const every = await listItems()
+  const items = every.filter((item) => !locked.has(`${item.kind}:${item.id}`))
+  const lockedCount = every.length - items.length
   const chosen = stack
   const councils = items.filter(
     (item): item is OwnItem & { members: readonly StackCouncilMember[] } =>
@@ -723,13 +727,18 @@ export async function getMyStack(
   )
   const pinned = await withUpdates(
     context,
-    await readPinned(context, chosen.id),
+    (await readPinned(context, chosen.id)).filter(
+      (pin) => !pulled.has(`${pin.kind}:${pin.id}`),
+    ),
   )
   const notices = await readNotices(context, chosen.id)
   const brief =
     buildStackBrief(doc, chosen.id, items, councils) +
     pinnedBrief(pinned) +
-    noticesBrief(notices)
+    noticesBrief(notices) +
+    (lockedCount > 0
+      ? `\n\nLocked: ${lockedCount} of the user's saved items were removed as harmful and are left out. Tell them they can delete these in My items.`
+      : '')
   const on = itemsOn(doc, chosen.id, items)
   const name = (id: string) =>
     doc.stacks.find((item) => item.id === id)?.name ?? id
