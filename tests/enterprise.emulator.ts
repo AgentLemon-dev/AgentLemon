@@ -19,7 +19,7 @@ import {
 
 test('enterprise rules enforce membership, verified email, and tenant boundaries', async () => {
   const env = await initializeTestEnvironment({
-    projectId: 'demo-agentlemon',
+    projectId: 'demo-agentlemon-enterprise',
     firestore: { rules: await readFile('firestore.rules', 'utf8') },
   })
   try {
@@ -101,7 +101,7 @@ test('enterprise rules enforce membership, verified email, and tenant boundaries
 
 test('demo workspaces require verified invited and approved members', async () => {
   const env = await initializeTestEnvironment({
-    projectId: 'demo-agentlemon',
+    projectId: 'demo-agentlemon-enterprise',
     firestore: { rules: await readFile('firestore.rules', 'utf8') },
   })
   try {
@@ -181,7 +181,7 @@ test('demo workspaces require verified invited and approved members', async () =
 
 test('demo inquiries accept public creates and enforce verified founder access', async () => {
   const env = await initializeTestEnvironment({
-    projectId: 'demo-agentlemon',
+    projectId: 'demo-agentlemon-enterprise',
     firestore: { rules: await readFile('firestore.rules', 'utf8') },
   })
   try {
