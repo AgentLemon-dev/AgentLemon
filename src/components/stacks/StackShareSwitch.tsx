@@ -60,13 +60,13 @@ export function StackShareSwitch({
         <span className="text-sm font-medium text-fg">
           {on
             ? isPrivate
-              ? 'Shared with friends'
+              ? 'Shared with followers'
               : 'Public on your profile'
             : 'Private'}
           <span className="font-normal text-fg-muted">
             {on
               ? isPrivate
-                ? ' · only friends see this stack'
+                ? ' · only approved followers see this stack'
                 : ' · anyone can see this stack'
               : ' · only you see this stack'}
           </span>
@@ -122,7 +122,7 @@ export function StackShareSwitch({
         >
           <p>
             {isPrivate
-              ? 'Friends can open only items shared with them or already public.'
+              ? 'Followers you approved see this stack. Items set to Friends open only for friends, and public items open for anyone.'
               : 'A public stack is open to everyone signed in, so every item on it must already be public.'}{' '}
             {blockers.length === 1
               ? 'This one is not:'

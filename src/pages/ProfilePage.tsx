@@ -299,7 +299,7 @@ export default function ProfilePage() {
           }
           note={
             extras?.hidden
-              ? 'Bio and links are shown only to approved followers, and stacks only to friends.'
+              ? 'Bio, links and stacks are shown only to approved followers.'
               : status === 'signed-in'
                 ? friendUid
                   ? 'Counts include items shared with friends. You are friends, so you can open them.'

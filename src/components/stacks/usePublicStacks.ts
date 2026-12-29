@@ -72,8 +72,8 @@ export function usePublicStacks(
     }
   }, [uid])
 
-  // A private account shares with friends, so its friends-only items may be on
-  // a shared stack too.
+  // A private account has no new public items, so its friends-only items may be
+  // on a shared stack too.
   useEffect(() => {
     if (!uid || !isPrivate) return
     let active = true

@@ -76,12 +76,13 @@ test('a private account cannot make anything public', async () => {
         })
     })
 
-    // Older Public choices reach friends only.
-    for (const path of ['profile_saves/alice', 'profile_stacks/alice']) {
-      await assertSucceeds(read('alice', path))
-      await assertSucceeds(read('bob', path))
-      await assertFails(read('carol', path))
-    }
+    // An older Public bookmarks tab reaches friends only; shared stacks reach
+    // every approved follower.
+    for (const uid of ['alice', 'bob'])
+      await assertSucceeds(read(uid, 'profile_saves/alice'))
+    await assertFails(read('carol', 'profile_saves/alice'))
+    for (const uid of ['alice', 'bob', 'carol'])
+      await assertSucceeds(read(uid, 'profile_stacks/alice'))
     // The old list can still be saved; it cannot be made Public again after.
     await assertSucceeds(saves('public'))
     await assertSucceeds(saves('friends'))

@@ -194,7 +194,7 @@ for (const width of [1440, 375]) {
     await owner.getByText(`Bio of ${closed.name}.`).waitFor()
     await owner.goto(`${preview}/settings#settings-privacy`)
     const settings = owner.locator('#settings-privacy').locator('xpath=..')
-    await settings.getByText(/can see your bio, links, follower list/).waitFor()
+    await settings.getByText(/can see your bio, links, shared stacks/).waitFor()
     await shot(owner, '2-settings')
     await settings.getByRole('button', { name: 'Approve' }).click()
     await settings.getByText('Follow requests (0)').waitFor()
@@ -204,10 +204,9 @@ for (const width of [1440, 375]) {
     const about = await db.doc(`profile_about/${closed.uid}`).get()
     assert.equal(about.data().bio, `Bio of ${closed.name}.`)
 
-    // An approved follower sees bio and links; stacks are for friends.
+    // An approved follower sees bio, links and the shared stack.
     await profile(closed)
-    await main.getByText(`Bio of ${closed.name}.`).waitFor()
-    assert.equal(await main.getByRole('tab', { name: /Stacks/ }).count(), 0)
+    await seesAll(closed)
     await shot(page, '3-approved')
 
     // Once both follow each other, a friends-only item on the stack opens too.

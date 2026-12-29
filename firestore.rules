@@ -340,9 +340,8 @@ service cloud.firestore {
           && d.stacks is list && d.stacks.size() <= 12
           && d.updated_at == request.time;
       }
-      // A private account's shared stacks reach friends (mutual follows) only.
-      allow get: if signedIn() && (request.auth.uid == uid || !accountPrivate(uid)
-        || mutualFollow(uid, request.auth.uid));
+      // A private account's shared stacks reach approved followers only.
+      allow get: if signedIn() && canSeePrivate(uid);
       allow create, update: if signedIn() && request.auth.uid == uid && validPublicStacks();
       allow delete: if signedIn() && request.auth.uid == uid;
     }
