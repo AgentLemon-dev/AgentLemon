@@ -21,6 +21,7 @@ import {
 } from '@/lib/testAccounts'
 import { getFirebaseServices } from '@/lib/firebase'
 import { wipeProfileRecords } from '../lib/profileWipe'
+import { readOfficialUid } from '@/services/officialAccount'
 
 export interface TestAccountEntry {
   email: string
@@ -92,6 +93,14 @@ export async function resetIfTestAccount(user: Signer): Promise<boolean> {
   } catch {
     // The check itself failed, not "this is not a test account": ask again
     // on the next page load instead of waiting for the next sign-in.
+    forgetSignIn(user.uid)
+    return false
+  }
+  // The official account is never wiped, listed or not. If the setting cannot
+  // be read, nothing is wiped: ask again on the next page load.
+  try {
+    if ((await readOfficialUid()) === user.uid) return false
+  } catch {
     forgetSignIn(user.uid)
     return false
   }

@@ -29,11 +29,74 @@ service cloud.firestore {
       return handle is string && handle.matches('^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$')
         && !(handle in ['agentforge', 'agentlemon', 'admin', 'support']);
     }
+    // The official AgentLemon account (README section 4, 2026-12-28).
+    // official_account/current holds its id; missing or empty means there is
+    // none, and every rule below behaves as it did before this setting existed.
+    function officialDoc() { return /databases/$(database)/documents/official_account/current; }
+    function isOfficialUid(uid) {
+      return uid is string && uid.size() > 0 && exists(officialDoc())
+        && get(officialDoc()).data.get('uid', '') == uid;
+    }
+    // Only the official account may use the username "agentlemon".
+    function validHandleFor(handle, uid) {
+      return validHandle(handle)
+        || (handle == 'agentlemon' && isOfficialUid(uid));
+    }
+    // Sample addresses (src/lib/reservedIds.ts; tests/official-account.test.ts
+    // keeps these lists in step). Only the official account may create an item
+    // on one. Existing items on a sample address are left as they are.
+    function reservedAgentId(id) {
+      return id in [
+      'academic-paper-synthesizer', 'assignment-rubric-reviewer', 'bug-reproduction-coach',
+      'campaign-brief-crew', 'career-transition-mapper', 'churn-risk-forecaster',
+      'code-change-review-coach', 'contract-plain-language-reviewer', 'corpus-evidence-reviewer',
+      'course-project-planner', 'customer-case-resolution-coach', 'debt-payoff-strategy-coach',
+      'decision-evidence-mapper', 'exam-prep-coach', 'executive-strategy-memo',
+      'fastapi-mcp-scaffolder', 'financial-model-reviewer', 'freelance-scope-and-quote-planner',
+      'household-money-review-coach', 'incident-hypothesis-review', 'interview-theme-synthesizer',
+      'job-offer-compensation-coach', 'k8s-manifest-hardening', 'money-goals-planner',
+      'networking-outreach-coach', 'podcast-episode-producer', 'portfolio-rebalancing-coach',
+      'postgres-index-tuner', 'presentation-coach', 'python-regex-deobfuscator',
+      'react19-tailwind-modernizer', 'release-readiness-coach', 'research-claim-auditor',
+      'research-scope-interviewer', 'scholarship-application-planner', 'sec-10k-auditor',
+      'solidity-reentrancy-guard', 'spreadsheet-automation-builder', 'story-continuity-editor',
+      'thirteen-week-cash-flow-planner', 'valuation-analyst', 'vendor-quote-decision-coach',
+      'weekly-business-review-facilitator', 'workflow-handoff-designer'
+      ];
+    }
+    function reservedSkillId(id) {
+      return id in [
+      'binomial-option-pricing', 'black-scholes-option-pricing', 'bond-pricing-duration-convexity',
+      'break-even-analysis', 'capital-budgeting-npv-irr', 'capm-beta-regression',
+      'cheat-sheet-builder', 'comparable-companies-analysis', 'concept-explainer',
+      'cover-letter-drafter', 'dcf-valuation-model', 'earnings-report-summary',
+      'economic-calendar-brief', 'email-reply-drafter', 'email-to-action-items',
+      'fed-decision-explainer', 'flashcard-maker', 'interview-prep-questions',
+      'job-posting-analyzer', 'lbo-model', 'lecture-notes-cleanup', 'loan-amortization-schedule',
+      'market-close-brief', 'market-open-brief', 'meeting-notes-cleanup', 'mistake-log-review',
+      'monte-carlo-simulation', 'morning-news-brief', 'portfolio-optimization-efficient-frontier',
+      'practice-exam-simulator', 'practice-quiz-maker', 'research-source-check',
+      'resume-bullet-rewriter', 'sensitivity-and-scenario-tables', 'spaced-review-planner',
+      'stock-snapshot', 'study-packet-builder', 'three-statement-model', 'value-at-risk',
+      'wacc-calculator', 'weak-spot-finder', 'weekly-plan'
+      ];
+    }
+    function reservedCouncilId(id) {
+      return id in [
+      'bug-fix-council', 'career-pivot-council', 'exam-prep-council', 'financial-model-council',
+      'household-money-review-council', 'investment-memo-council', 'job-application-council',
+      'podcast-episode-council', 'research-brief-council', 'small-business-cash-review-council',
+      'student-capstone-council'
+      ];
+    }
+    function mayUseAddress(reserved) {
+      return !reserved || isOfficialUid(request.auth.uid);
+    }
     function validProfile(uid) {
       let data = request.resource.data;
       return data.keys().hasAll(['handle', 'display_name', 'avatar_url', 'created_at'])
         && data.keys().hasOnly(['handle', 'display_name', 'avatar_url', 'created_at'])
-        && validHandle(data.handle)
+        && validHandleFor(data.handle, uid)
         && data.display_name is string && data.display_name.size() > 0 && data.display_name.size() <= 100
         && data.display_name.matches('.*[^ ].*')
         && (data.avatar_url == null || (data.avatar_url is string && data.avatar_url.size() <= 2048 && data.avatar_url.matches('https://.+')))
@@ -190,6 +253,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['requested_at'])
         && request.resource.data.requested_at == request.time
         && !exists(/databases/$(database)/documents/admins/$(uid))
+        && !isOfficialUid(uid)
         && request.auth.token.auth_time * 1000 > request.time.toMillis() - 600000;
       allow list, update, delete: if false;
     }
@@ -275,11 +339,13 @@ service cloud.firestore {
     }
     match /handles/{handle} {
       allow get: if signedIn();
-      allow create: if signedIn() && validHandle(handle)
+      allow create: if signedIn() && validHandleFor(handle, request.auth.uid)
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid
         && getAfter(userPath(request.auth.uid)).data.handle == handle;
+      // The official account also keeps its old username, so nobody takes it.
       allow delete: if signedIn() && resource.data.uid == request.auth.uid
+        && !(handle == 'agentlemonhq' && isOfficialUid(request.auth.uid))
         && (!existsAfter(userPath(request.auth.uid))
           || getAfter(userPath(request.auth.uid)).data.handle != handle);
     }
@@ -413,6 +479,18 @@ service cloud.firestore {
       return !exists(config) || get(config).data.allow_self_approval == true || request.auth.uid != owner;
     }
     match /config/{configId} { allow read, write: if false; }
+    // The one setting: {uid}. Signed-in people may read it (the editors need to
+    // know whose items keep their sample addresses). Nobody can write it from
+    // the site; it is set with Admin access by scripts/officialAccount.ts.
+    // official_account/private ({email}) is for the rules only: no one reads it.
+    match /official_account/{docId} {
+      allow get: if signedIn() && docId == 'current';
+      allow list, write: if false;
+    }
+    function isOfficialEmail(email) {
+      return exists(/databases/$(database)/documents/official_account/private)
+        && get(/databases/$(database)/documents/official_account/private).data.get('email', '') == email;
+    }
     function isAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
@@ -424,6 +502,7 @@ service cloud.firestore {
       allow list: if isAdmin() && bounded();
       allow create: if isAdmin() && validChatUid(uid)
         && !exists(/databases/$(database)/documents/admins/$(uid))
+        && !isOfficialUid(uid)
         && request.resource.data.keys().hasOnly(['frozen_at', 'frozen_by', 'note'])
         && request.resource.data.frozen_at == request.time
         && request.resource.data.frozen_by == request.auth.uid
@@ -441,7 +520,8 @@ service cloud.firestore {
     function testAccountPath(email) { return /databases/$(database)/documents/test_accounts/$(email); }
     function ownTestEmail(email) { return verifiedEmail() && request.auth.token.email.lower() == email; }
     function isTestAccount() {
-      return verifiedEmail() && exists(testAccountPath(request.auth.token.email.lower()));
+      return verifiedEmail() && !isOfficialUid(request.auth.uid)
+        && exists(testAccountPath(request.auth.token.email.lower()));
     }
     match /test_accounts/{email} {
       function validTestAccount() {
@@ -455,8 +535,9 @@ service cloud.firestore {
       }
       allow get: if ownTestEmail(email) || isAdmin();
       allow list: if isAdmin() && bounded();
-      allow create: if isAdmin() && validTestAccount();
-      allow update: if (isAdmin() && validTestAccount())
+      // The official account is never listed, by its email or its id.
+      allow create: if isAdmin() && validTestAccount() && !isOfficialEmail(email);
+      allow update: if (isAdmin() && validTestAccount() && !isOfficialEmail(email))
         || (ownTestEmail(email)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wiped_at'])
           && request.resource.data.wiped_at == request.time);
@@ -598,7 +679,7 @@ service cloud.firestore {
     function validComment(data) {
       return data.keys().hasOnly(['author_uid', 'author_handle', 'body', 'created_at', 'deleted'])
         && data.author_uid == request.auth.uid
-        && validHandle(data.author_handle)
+        && validHandleFor(data.author_handle, request.auth.uid)
         && exists(userPath(request.auth.uid))
         && data.author_handle == get(userPath(request.auth.uid)).data.handle
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
@@ -680,6 +761,7 @@ service cloud.firestore {
         && request.resource.data.author.verified == false
         && request.resource.data.stats.stars == 0 && request.resource.data.stats.views == 0
         && request.resource.data.shared_with == []
+        && mayUseAddress(reservedAgentId(agentId))
         && validAgent(request.resource.data, agentId);
       allow update: if isAgentVoteDelta()
         ? (signedIn() && readableAgent(resource.data)
@@ -905,6 +987,7 @@ service cloud.firestore {
         && request.resource.data.author.verified == false
         && request.resource.data.stats.get('thumbs_up', 0) == 0
         && request.resource.data.stats.get('thumbs_down', 0) == 0
+        && mayUseAddress(reservedSkillId(skillId))
         && validSkill(request.resource.data, skillId);
       allow update: if (((!liveApproved(resource.data) && !liveApproved(request.resource.data))
             || exportMarked('skills', skillId))
@@ -1127,6 +1210,7 @@ service cloud.firestore {
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
         && request.resource.data.author.name == get(userPath(request.auth.uid)).data.display_name
         && request.resource.data.author.verified == false && request.resource.data.review_status == 'pending'
+        && mayUseAddress(reservedCouncilId(id))
         && validCouncil(request.resource.data, id) && councilSharing(request.resource.data);
       allow update: if ((!liveApproved(resource.data) && !liveApproved(request.resource.data))
           || councilExportMarked('councils', id))
@@ -1452,7 +1536,7 @@ service cloud.firestore {
       return publicPremadeRoom(room) && room.archived == false
         && messageId.matches('[a-zA-Z0-9]{20}')
         && data.keys().hasOnly(['author_uid', 'author_handle', 'text', 'items', 'created_at', 'deleted'])
-        && data.author_uid == uid && validHandle(data.author_handle)
+        && data.author_uid == uid && validHandleFor(data.author_handle, uid)
         && get(userPath(uid)).data.handle == data.author_handle
         && validChatText(data.text, 1000) && validChatItems(data.items)
         && data.created_at == request.time && data.deleted == false

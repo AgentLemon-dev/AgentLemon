@@ -50,7 +50,8 @@ import { UsernamePrompt } from './UsernamePrompt'
 import * as skillsApi from '@/services/skills'
 import { AddressPicker } from '@/components/AddressPicker'
 import { moveSkillAddress } from '@/services/moveSkillAddress'
-import { isReservedId } from '@/lib/reservedIds'
+import { claimsPublicAddress } from '@/lib/reservedIds'
+import { useOfficialUid } from '@/lib/useOfficialUid'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
 import { entriesFromDrop, entriesFromFileList } from './filePickers'
 import {
@@ -106,6 +107,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   const { go } = useRoute()
   const editing = editId !== null
   const ids = useId()
+  const officialUid = useOfficialUid(!!user)
 
   const [load, setLoad] = useState<Load>(() =>
     editing ? { state: 'loading' } : { state: 'ready' },
@@ -215,11 +217,16 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     : PLACEHOLDER_IDENTITY
   // A private skill being shared, or one on a sample's address, claims its
   // public web address now; a different address means a move.
+  // The official account keeps the sample addresses it owns, so a public edit
+  // stays on the same page (README section 4, proposed 2026-12-27).
   const claiming =
     editing &&
-    live !== null &&
-    draft.visibility !== 'private' &&
-    (live.visibility === 'private' || isReservedId('skill', live.id))
+    claimsPublicAddress(
+      'skill',
+      live,
+      draft.visibility !== 'private',
+      officialUid,
+    )
   const claimAvoid = {
     taken: takenIds,
     handle: profile?.handle,
@@ -243,9 +250,20 @@ export function SkillUpload({ editId }: { editId: string | null }) {
         takenIds,
         live: moveFrom ? null : live,
         hidden: editing ? undefined : hidden,
+        official: !!officialUid && officialUid === user?.uid,
       }),
     // identity is derived from profile, so profile stands in for it here.
-    [checked, profile, takenIds, live, moveFrom, editing, hidden],
+    [
+      checked,
+      profile,
+      takenIds,
+      live,
+      moveFrom,
+      editing,
+      hidden,
+      officialUid,
+      user,
+    ],
   )
   const stale = checked !== forCheck
   const avoid = {
@@ -492,7 +510,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
 
   /* ----- rendering ----- */
 
-  if (load.state === 'loading')
+  if (load.state === 'loading' || (editing && officialUid === undefined))
     return (
       <p className="mt-4 inline-flex items-center gap-2" role="status">
         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
