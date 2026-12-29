@@ -14,6 +14,7 @@ import { unallowedFindings, type LinterAllowance } from './catalogSafety'
 import type { ExportNotice } from './export-catalog'
 import type { Receipt } from './catalogChanges'
 import { assertPortable, isOfficialAuthor } from './seedItems'
+import { isSquatter, type OfficialRule } from './officialAccount'
 
 export interface SkillExport {
   skillIndex: SkillIndex
@@ -96,6 +97,7 @@ export async function readSkillExport(
   log: (n: ExportNotice) => void,
   previous?: SkillExport,
   seeds: readonly SkillManifest[] = [],
+  official?: OfficialRule | null,
 ): Promise<SkillExport> {
   const entries = new Map(
     previous?.skillIndex.skills.map((entry) => [entry.id, entry]),
@@ -118,6 +120,11 @@ export async function readSkillExport(
     }
     const { owner_uid, review_status, ...manifest } = parsed.value
     delete manifest.saved_from_chat
+    // With an official account, nothing else keeps a stranger off a sample's address.
+    if (isSquatter('skill', manifest.id, owner_uid, official)) {
+      log({ id: doc.id, reason: 'seed-id squatter' })
+      return
+    }
     if (
       manifest.author.uid !== owner_uid ||
       doc.id !== (snapshot ? manifest.id + '@' + manifest.version : manifest.id)

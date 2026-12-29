@@ -6,6 +6,7 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { contentHash, reviewText } from './aiReview'
 import type { ReviewKind, ReviewRecord } from './aiReview'
 import type { Candidate } from './safetyReview'
+import { SEED_OWNER, readOfficial } from './officialAccount'
 
 const COLLECTIONS: Record<ReviewKind, string> = {
   agent: 'agents',
@@ -14,10 +15,15 @@ const COLLECTIONS: Record<ReviewKind, string> = {
 }
 const KINDS = Object.keys(COLLECTIONS) as ReviewKind[]
 /** The maintainers' own seed items are never screened. */
-export const SEED_OWNER = 'agentforge'
+export { SEED_OWNER }
 
+/** Admins, the seed owner and the official account skip the model. */
 export async function isAdminUid(db: Firestore, uid: string) {
-  return uid === SEED_OWNER || (await db.doc(`admins/${uid}`).get()).exists
+  return (
+    uid === SEED_OWNER ||
+    (await db.doc(`admins/${uid}`).get()).exists ||
+    (await readOfficial(db))?.uid === uid
+  )
 }
 
 export const requestKey = (kind: string, id: string) => `${kind}_${id}`
