@@ -43,6 +43,7 @@ async function seed(db: Firestore, app: App) {
   for (const name of [
     'account_privacy',
     'profile_details',
+    'profile_about',
     'profile_saves',
     'profile_stacks',
     'connector_grants',
@@ -171,6 +172,30 @@ async function seed(db: Firestore, app: App) {
   await getAuth(app).createUser({ uid: OTHER, email: 'other@example.com' })
 }
 
+test('a run that stops while erasing a profile keeps the account private', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-order' }, 'order')
+  const db = getFirestore(app)
+  try {
+    process.env.GCLOUD_PROJECT = 'demo-agentlemon-order'
+    for (const name of ['account_privacy', 'profile_about', 'profile_stacks'])
+      await db.doc(`${name}/${ME}`).set({ private: true })
+    const real = db.doc.bind(db)
+    db.doc = (path: string) => {
+      const ref = real(path)
+      if (path === `profile_about/${ME}`)
+        ref.delete = async () => {
+          throw new Error('stopped')
+        }
+      return ref
+    }
+    const result = await eraseAccount(db, getAuth(app), ME)
+    assert.ok(result.problems.length > 0)
+    assert.ok((await real(`account_privacy/${ME}`).get()).exists)
+  } finally {
+    await deleteApp(app)
+  }
+})
+
 test('an account request erases the person and leaves everyone else alone', async () => {
   const app = initializeApp({ projectId: 'demo-agentlemon-erase' }, 'erase')
   const db = getFirestore(app)
@@ -217,6 +242,7 @@ test('an account request erases the person and leaves everyone else alone', asyn
       `users/${ME}/followers/${OTHER}`,
       'handles/me-handle',
       `profile_details/${ME}`,
+      `profile_about/${ME}`,
       `connector_grants/${ME}`,
       'skills/my-skill',
       'skill_edits/my-skill',

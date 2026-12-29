@@ -1,3 +1,4 @@
+import { useAccountPrivacy } from '@/components/profile/useAccountPrivate'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { agentRepository } from '@/lib/agentRepository'
@@ -39,8 +40,11 @@ export function usePublicStacks(
 ) {
   const { user } = useAuth()
   const uid = user?.uid ?? null
+  const privacy = useAccountPrivacy()
+  const isPrivate = privacy === true
+  const [friendKeys, setFriendKeys] = useState<Set<string> | null>(null)
   const [published, setPublished] = useState<PublicStack[] | null>(null)
-  const [keys, setKeys] = useState<Set<string> | null>(null)
+  const [publicKeys, setPublicKeys] = useState<Set<string> | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -52,13 +56,13 @@ export function usePublicStacks(
     void (async () => {
       try {
         const api = await import('@/services/profileStacks')
-        const [mine, publicKeys] = await Promise.all([
+        const [mine, loaded] = await Promise.all([
           api.getProfileStacks(uid),
           loadPublicKeys(),
         ])
         if (!active) return
         setPublished(mine)
-        setKeys(publicKeys)
+        setPublicKeys(loaded)
       } catch {
         // Sharing is an extra; the page works without it.
       }
@@ -67,6 +71,27 @@ export function usePublicStacks(
       active = false
     }
   }, [uid])
+
+  // A private account has no new public items, so its friends-only items may be
+  // on a shared stack too.
+  useEffect(() => {
+    if (!uid || !isPrivate) return
+    let active = true
+    void import('@/services/friendKeys')
+      .then((api) => api.loadFriendKeys(uid))
+      .then((loaded) => active && setFriendKeys(loaded))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [uid, isPrivate])
+  /** Keys a shared stack may hold. Null until everything needed is loaded. */
+  const keys = useMemo(() => {
+    // Not knowing yet must not look like "public": it would unshare stacks.
+    if (privacy === null) return null
+    if (!publicKeys || !isPrivate) return publicKeys
+    return friendKeys && new Set([...publicKeys, ...friendKeys])
+  }, [publicKeys, friendKeys, privacy, isPrivate])
 
   const write = useCallback(async (next: PublicStack[]) => {
     const api = await import('@/services/profileStacks')

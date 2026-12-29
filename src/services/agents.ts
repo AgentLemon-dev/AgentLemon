@@ -16,7 +16,18 @@ export async function createAgent(manifest: AgentManifest) {
   return (await store()).createAgent(manifest)
 }
 export async function updateAgent(manifest: AgentManifest) {
-  return (await store()).updateAgent(manifest)
+  const items = await store()
+  // The rules take a visibility change and an edit of a live public item only
+  // one at a time, and a private account's form cannot keep it Public.
+  if (manifest.visibility !== 'public') {
+    const live = await items.getAgentRecord(manifest.id)
+    if (live?.visibility === 'public') {
+      const { isAccountPrivate } = await import('./follows')
+      if (await isAccountPrivate(live.owner_uid))
+        await items.setAgentVisibility(manifest.id, manifest.visibility)
+    }
+  }
+  return items.updateAgent(manifest)
 }
 export async function setAgentVisibility(
   agentId: string,

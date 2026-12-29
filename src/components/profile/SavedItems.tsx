@@ -21,7 +21,7 @@ interface Row {
  * longer public simply drops out, so the tab never shows or links to anything
  * that is not public. Reads only static files.
  */
-function useRows(keys: readonly SavedKey[]) {
+function useRows(keys: readonly SavedKey[], extra: readonly Row[]) {
   const [data, setData] = useState<{
     agents: AgentManifest[]
     skills: { id: string; name: string; description: string }[]
@@ -59,9 +59,13 @@ function useRows(keys: readonly SavedKey[]) {
           name: source.name,
           description: source.description,
         })
+      else {
+        const shared = extra.find((row) => row.key === key)
+        if (shared) found.push(shared)
+      }
     }
     return found
-  }, [data, keys])
+  }, [data, keys, extra])
   return { rows, agents: data?.agents ?? [] }
 }
 
@@ -71,17 +75,22 @@ const kindLabel = {
   council: 'Council',
 } as const
 
+const NONE: readonly Row[] = []
+
 export function SavedItems({
   keys,
   onRemove,
   emptyText,
+  shared = NONE,
 }: {
   keys: readonly SavedKey[]
   /** Given on your own profile. Visitors cannot remove anything. */
   onRemove?: (key: SavedKey) => void
   emptyText: string
+  /** Friends-only items the viewer may open, for keys not in the catalog. */
+  shared?: readonly Row[]
 }) {
-  const { rows, agents } = useRows(keys)
+  const { rows, agents } = useRows(keys, shared)
   const [open, setOpen] = useState<string | null>(null)
   const opened = agents.find((agent) => agent.id === open) ?? null
   if (!rows) return <p role="status">Loading saved items…</p>

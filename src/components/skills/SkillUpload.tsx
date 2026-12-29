@@ -1,3 +1,5 @@
+import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
+import { choicesFor } from '@/lib/privateAccount'
 import { FolderOpen, Loader2, Upload } from 'lucide-react'
 import {
   useDeferredValue,
@@ -104,6 +106,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   const { reviewBeforeSharing, publishingReview } =
     usePublishingReview<SkillManifest>()
   const { user, needsEmailVerification } = useAuth()
+  const isPrivate = useAccountPrivate()
   const { go } = useRoute()
   const editing = editId !== null
   const ids = useId()
@@ -276,6 +279,12 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     () => checkSelfContained({ files: draftFiles(checked) }, 'skill'),
     [checked],
   )
+
+  // A draft that was Public falls back to Friends once the account is private.
+  useEffect(() => {
+    if (isPrivate && draft.visibility === 'public')
+      setDraft((current) => ({ ...current, visibility: 'friends' }))
+  }, [isPrivate, draft.visibility])
 
   function update(patch: Partial<SkillDraft>) {
     setDraft((current) => ({ ...current, ...patch }))
@@ -848,8 +857,8 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             Who can see this skill?
           </legend>
           <div className="space-y-2">
-            {SKILL_VISIBILITY_CHOICES.map(
-              ({ value, label, line, icon: Icon }) => (
+            {choicesFor(SKILL_VISIBILITY_CHOICES, isPrivate).map(
+              ({ value, label, line, icon: Icon, disabled }) => (
                 <label
                   key={value}
                   className="flex cursor-pointer gap-3 rounded-3xl border border-line bg-surface p-4 has-[:checked]:border-accent-fg has-[:checked]:bg-accent/10"
@@ -859,6 +868,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
                     name={`${ids}-visibility`}
                     value={value}
                     checked={draft.visibility === value}
+                    disabled={disabled}
                     onChange={() => update({ visibility: value })}
                     className="mt-1 size-4 accent-[var(--lm-accent)]"
                   />

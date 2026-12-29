@@ -1,3 +1,4 @@
+import type { PublicThings } from '@/services/goPrivate'
 import { Lock } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -20,6 +21,24 @@ export function FollowSettings() {
   const me = user?.uid ?? ''
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [isPrivate, setIsPrivate] = useState(false)
+  const [review, setReview] = useState<PublicThings | null>(null)
+  const [left, setLeft] = useState<PublicThings | null>(null)
+  const [outcome, setOutcome] = useState<{
+    madePrivate: string[]
+    failed: string[]
+  } | null>(null)
+  // An account that was already private may still have public things.
+  useEffect(() => {
+    if (!isPrivate) return
+    let live = true
+    import('@/services/goPrivate')
+      .then((api) => api.findPublic(me))
+      .then((found) => live && setLeft(found))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [isPrivate, me])
   const [count, setCount] = useState(0)
   const [pending, setPending] = useState<Follow[]>([])
   const [followers, setFollowers] = useState<Follow[]>([])
@@ -91,11 +110,44 @@ export function FollowSettings() {
     }
   }
 
+  /** Shows what going private will move, before anything changes. */
+  const onReview = () =>
+    run('privacy', async () => {
+      const api = await import('@/services/goPrivate')
+      setOutcome(null)
+      setReview(await api.findPublic(me))
+    })
+  const onMove = async (found: PublicThings) => {
+    const api = await import('@/services/goPrivate')
+    setOutcome(await api.movePublic(me, found))
+    setReview(null)
+    setLeft(await api.findPublic(me))
+  }
   const onToggle = () =>
     run('privacy', async () => {
       const f = await import('@/services/follows')
-      await f.setAccountPrivate(!isPrivate)
+      // Move an older bio and links first, so the picture stays visible.
+      if (!isPrivate && user)
+        await import('@/services/profileDetails')
+          .then((api) => api.getProfileDetails(user.uid))
+          .catch(() => {})
+      // Shared stacks were for friends only; going public must not widen them.
       if (isPrivate) {
+        await import('@/services/profileStacks').then((api) =>
+          api.saveProfileStacks([]),
+        )
+        const api = await import('@/services/goPrivate')
+        await api.keepBookmarksFromPublic(me)
+      }
+      await f.setAccountPrivate(!isPrivate)
+      if (!isPrivate && review) {
+        setIsPrivate(true)
+        await onMove(review)
+        return
+      }
+      if (isPrivate) {
+        setLeft(null)
+        setOutcome(null)
         // Going public approved every pending request, including any beyond
         // the first page, so read the count again instead of adding.
         setFollowers((current) => [
@@ -155,12 +207,12 @@ export function FollowSettings() {
       <div>
         <p className="mb-3">
           {isPrivate
-            ? 'Your account is private. People must request to follow you, and you approve each request. Your name, picture and published agents stay visible, and anything you post in a public chat room stays public.'
+            ? 'Your account is private. People must request to follow you, and you approve each request. Only you and followers you approved can see your bio, links, shared stacks, follower list and follower count. Agents, skills, councils and bookmarks can be shared with friends or kept private, not made public. Your name, username, picture and banner stay visible, and anything you post in a public chat room stays public.'
             : 'Your account is public. Anyone signed in can follow you without asking and see your followers.'}
         </p>
         <button
           type="button"
-          onClick={onToggle}
+          onClick={isPrivate ? onToggle : onReview}
           aria-pressed={isPrivate}
           aria-disabled={busy === 'privacy' || undefined}
           className={primaryButton}
@@ -170,8 +222,77 @@ export function FollowSettings() {
         </button>
         {isPrivate && (
           <p className="mt-2 text-fg-muted">
-            Going public approves every request still waiting.
+            Going public approves every request still waiting and turns shared
+            stacks off. Nothing else becomes public by itself.
           </p>
+        )}
+        {review && !isPrivate && (
+          <div
+            role="group"
+            aria-label="Confirm private account"
+            className="mt-3 space-y-3 rounded-3xl bg-surface p-5"
+          >
+            <p>
+              {review.unchecked.length > 0 &&
+                `Could not check ${review.unchecked.join(', ')}. You can still go private. `}
+              {review.items.length === 0
+                ? review.unchecked.length > 0
+                  ? ''
+                  : 'You have no public agents, skills or councils.'
+                : `${review.items.length === 1 ? 'This is' : 'These are'} public now and will move to Friends: ${review.items.map((i) => i.name).join(', ')}.`}
+              {review.bookmarks && ' Your Bookmarks tab will move to Friends.'}{' '}
+              Shared stacks will be visible to approved followers only.
+              Switching back does not make anything public again.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={primaryButton}
+                aria-disabled={busy === 'privacy' || undefined}
+                onClick={onToggle}
+              >
+                Confirm private
+              </button>
+              <button
+                type="button"
+                className={smallButton}
+                onClick={() => setReview(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {outcome && outcome.madePrivate.length > 0 && (
+          <p role="status" className="mt-2">
+            Could not be shared with friends, so now Private:{' '}
+            {outcome.madePrivate.join(', ')}.
+          </p>
+        )}
+        {outcome && outcome.failed.length > 0 && (
+          <p role="alert" className="mt-2 text-danger-text">
+            Still public, could not be moved: {outcome.failed.join(', ')}.
+          </p>
+        )}
+        {isPrivate && left && (left.items.length > 0 || left.bookmarks) && (
+          <div className="mt-3 space-y-2 rounded-3xl bg-surface p-5">
+            <p>
+              Still public from before:{' '}
+              {[
+                ...left.items.map((i) => i.name),
+                ...(left.bookmarks ? ['Bookmarks tab (friends see it)'] : []),
+              ].join(', ')}
+              .
+            </p>
+            <button
+              type="button"
+              className={primaryButton}
+              aria-disabled={busy === 'privacy' || undefined}
+              onClick={() => run('privacy', () => onMove(left))}
+            >
+              Move them to Friends
+            </button>
+          </div>
         )}
       </div>
 
