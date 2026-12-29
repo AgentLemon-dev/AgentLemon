@@ -17,6 +17,16 @@ service cloud.firestore {
     function privacyPath(uid) { return /databases/$(database)/documents/account_privacy/$(uid); }
     function followPath(target, follower) { return /databases/$(database)/documents/users/$(target)/followers/$(follower); }
     function accountPrivate(uid) { return exists(privacyPath(uid)) && get(privacyPath(uid)).data.private == true; }
+    // Who may see what a private account keeps back (its follower lists, bio,
+    // links and public stacks): the owner and followers the owner approved.
+    function canSeePrivate(uid) {
+      return !accountPrivate(uid)
+        || request.auth.uid == uid
+        || exists(followPath(uid, request.auth.uid))
+           && get(followPath(uid, request.auth.uid)).data.status == 'active'
+        || exists(relationshipPath(uid, request.auth.uid))
+           && get(relationshipPath(uid, request.auth.uid)).data.status == 'accepted'; // legacy, see legacyFriend
+    }
     function validHandle(handle) {
       return handle is string && handle.matches('^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$')
         && !(handle in ['agentforge', 'agentlemon', 'admin', 'support']);
@@ -130,18 +140,11 @@ service cloud.firestore {
       }
       match /followers/{follower} {
         function followData() { return request.resource.data; }
-        function canSeeFollowers() {
-          return !accountPrivate(uid)
-            || exists(followPath(uid, request.auth.uid))
-               && get(followPath(uid, request.auth.uid)).data.status == 'active'
-            || exists(relationshipPath(uid, request.auth.uid))
-               && get(relationshipPath(uid, request.auth.uid)).data.status == 'accepted'; // legacy, see legacyFriend
-        }
         allow get: if signedIn() && (request.auth.uid in [uid, follower]
-          || resource.data.status == 'active' && canSeeFollowers());
+          || resource.data.status == 'active' && canSeePrivate(uid));
         // Not bounded(): count() queries carry no limit. The client always pages.
         allow list: if signedIn()
-          && (request.auth.uid == uid || resource.data.status == 'active' && canSeeFollowers());
+          && (request.auth.uid == uid || resource.data.status == 'active' && canSeePrivate(uid));
         allow create: if activeVerified() && request.auth.uid == follower && follower != uid
           && followData().keys().hasOnly(['follower_uid', 'target_uid', 'status', 'created_at'])
           && followData().keys().hasAll(['follower_uid', 'target_uid', 'status', 'created_at'])
@@ -200,8 +203,11 @@ service cloud.firestore {
         && request.resource.data.private is bool;
       allow delete: if signedIn() && request.auth.uid == uid;
     }
-    // Bio, links, banner and avatar choice. Preset ids only: nothing is uploaded.
-    // Signed-in people can read it; only the owner can write it.
+    // Banner and avatar choice. Preset ids only: nothing is uploaded. Signed-in
+    // people can read it, so a private account still shows its picture. Older
+    // documents also hold the bio and links; while they do, a private account's
+    // document is readable only by the owner and approved followers.
+    // Only the owner can write it.
     match /profile_details/{uid} {
       function validDetails() {
         let d = request.resource.data;
@@ -213,8 +219,25 @@ service cloud.firestore {
           && d.avatar is string && d.avatar.size() >= 1 && d.avatar.size() <= 24
           && d.updated_at == request.time;
       }
-      allow get: if signedIn();
+      allow get: if signedIn() && (resource == null
+        || resource.data.get('bio', '') == '' && resource.data.get('links', []).size() == 0
+        || canSeePrivate(uid));
       allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validDetails();
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    // Bio and links, in their own document so a private account can hide them
+    // while its picture stays visible.
+    match /profile_about/{uid} {
+      function validAbout() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['bio', 'links', 'updated_at'])
+          && d.keys().hasAll(['bio', 'links', 'updated_at'])
+          && d.bio is string && d.bio.size() <= 240
+          && d.links is list && d.links.size() <= 4
+          && d.updated_at == request.time;
+      }
+      allow get: if signedIn() && canSeePrivate(uid);
+      allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validAbout();
       allow delete: if signedIn() && request.auth.uid == uid;
     }
     // Bookmarks of public items for the Saved tab: keys like agent:<id>, never copies.
@@ -244,7 +267,7 @@ service cloud.firestore {
           && d.stacks is list && d.stacks.size() <= 12
           && d.updated_at == request.time;
       }
-      allow get: if signedIn();
+      allow get: if signedIn() && canSeePrivate(uid);
       allow create, update: if signedIn() && request.auth.uid == uid && validPublicStacks();
       allow delete: if signedIn() && request.auth.uid == uid;
     }

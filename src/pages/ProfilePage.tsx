@@ -40,6 +40,8 @@ type Extras = {
   /** Null when the owner hides the Saved tab from this visitor. */
   saves: ProfileSaves | null
   stacks: PublicStack[]
+  /** A private account that has not approved this visitor. */
+  hidden: boolean
 }
 
 /**
@@ -114,6 +116,7 @@ export default function ProfilePage() {
             friend: false,
             saves: null,
             stacks: [],
+            hidden: false,
           })
         return
       }
@@ -146,6 +149,11 @@ export default function ProfilePage() {
             (mine?.status === 'active' && theirs?.status === 'active'),
           saves,
           stacks,
+          hidden:
+            isPrivate &&
+            other &&
+            mine?.status !== 'active' &&
+            relationship?.status !== 'accepted',
         })
     })().catch(() => live && setExtras(null))
     return () => {
@@ -253,11 +261,13 @@ export default function ProfilePage() {
             ) : undefined
           }
           note={
-            status === 'signed-in'
-              ? friendUid
-                ? 'Counts include items shared with friends. You are friends, so you can open them.'
-                : 'Counts show what you can open: public items, and friends-only items if you are friends.'
-              : 'Counts show public items. Sign in to follow, add friends, and see bios and photos.'
+            extras?.hidden
+              ? 'Bio, links and stacks are shown only to approved followers.'
+              : status === 'signed-in'
+                ? friendUid
+                  ? 'Counts include items shared with friends. You are friends, so you can open them.'
+                  : 'Counts show what you can open: public items, and friends-only items if you are friends.'
+                : 'Counts show public items. Sign in to follow, add friends, and see bios and photos.'
           }
         />
 

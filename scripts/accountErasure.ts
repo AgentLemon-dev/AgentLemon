@@ -518,6 +518,7 @@ export async function eraseAccount(
     for (const path of [
       `account_privacy/${uid}`,
       `profile_details/${uid}`,
+      `profile_about/${uid}`,
       `profile_saves/${uid}`,
       `profile_stacks/${uid}`,
       `connector_grants/${uid}`,

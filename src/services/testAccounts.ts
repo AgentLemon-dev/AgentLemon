@@ -196,6 +196,7 @@ export async function wipeOwnAccount(uid: string): Promise<string[]> {
   for (const path of [
     ['account_privacy', uid],
     ['profile_details', uid],
+    ['profile_about', uid],
     ['profile_saves', uid],
     ['profile_stacks', uid],
   ] as const)

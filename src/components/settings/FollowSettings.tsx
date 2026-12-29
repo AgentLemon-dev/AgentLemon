@@ -94,6 +94,11 @@ export function FollowSettings() {
   const onToggle = () =>
     run('privacy', async () => {
       const f = await import('@/services/follows')
+      // Move an older bio and links first, so the picture stays visible.
+      if (!isPrivate && user)
+        await import('@/services/profileDetails')
+          .then((api) => api.getProfileDetails(user.uid))
+          .catch(() => {})
       await f.setAccountPrivate(!isPrivate)
       if (isPrivate) {
         // Going public approved every pending request, including any beyond
@@ -155,7 +160,7 @@ export function FollowSettings() {
       <div>
         <p className="mb-3">
           {isPrivate
-            ? 'Your account is private. People must request to follow you, and you approve each request. Your name, picture and published agents stay visible, and anything you post in a public chat room stays public.'
+            ? 'Your account is private. People must request to follow you, and you approve each request. Only you and followers you approved can see your bio, links, public stacks, follower list and follower count. Your name, username, picture, banner and published agents, skills and councils stay visible. Bookmarks follow their own setting, and anything you post in a public chat room stays public.'
             : 'Your account is public. Anyone signed in can follow you without asking and see your followers.'}
         </p>
         <button

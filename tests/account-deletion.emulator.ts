@@ -43,6 +43,7 @@ async function seed(db: Firestore, app: App) {
   for (const name of [
     'account_privacy',
     'profile_details',
+    'profile_about',
     'profile_saves',
     'profile_stacks',
     'connector_grants',
@@ -217,6 +218,7 @@ test('an account request erases the person and leaves everyone else alone', asyn
       `users/${ME}/followers/${OTHER}`,
       'handles/me-handle',
       `profile_details/${ME}`,
+      `profile_about/${ME}`,
       `connector_grants/${ME}`,
       'skills/my-skill',
       'skill_edits/my-skill',
