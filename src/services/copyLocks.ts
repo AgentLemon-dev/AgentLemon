@@ -10,8 +10,11 @@ import {
   linkNewAddress,
   mentionsCopy,
   removeCopies,
+  restoreEntry,
   type CopyKind,
+  type SavedCopy,
 } from '../lib/savedCopies'
+import { createAtAddress } from '../lib/newAddress'
 import { savedCopiesStore } from './savedCopiesStore'
 
 export async function isLocked(kind: CopyKind, id: string): Promise<boolean> {
@@ -28,18 +31,61 @@ export async function assertUnlocked(
   if (await isLocked(kind, id)) throw new Error(LOCKED_TEXT)
 }
 
-/** Before sharing at a new address: refuse a locked copy, link the address. */
-export async function prepareMove(
+/** Is the signed-in person's own item at this address? */
+async function ownsItem(kind: CopyKind, id: string): Promise<boolean> {
+  try {
+    const record =
+      kind === 'agent'
+        ? await (await import('./agents')).getAgentRecord(id)
+        : kind === 'skill'
+          ? await (await import('./skills')).getSkillRecord(id)
+          : await (
+              await (await import('./councilStore')).councilStore()
+            ).get(id)
+    if (!record) return false
+    const { getFirebaseServices } = await import('../lib/firebase')
+    return record.owner_uid === getFirebaseServices().auth.currentUser?.uid
+  } catch (error) {
+    // Refused means it is not mine: I can always read my own.
+    if ((error as { code?: string }).code === 'permission-denied') return false
+    throw error
+  }
+}
+
+/**
+ * Makes a copy of my item at a new web address (before the old one moves).
+ * A locked copy is refused, and only a copy actually made stays linked.
+ */
+export async function createCopyAtAddress<Made>(
   kind: CopyKind,
   from: string,
   to: string,
-): Promise<void> {
+  create: () => Promise<Made>,
+): Promise<Made> {
   await assertUnlocked(kind, from)
   const store = await savedCopiesStore()
-  const key = copyKey(kind, from)
-  if (!(await store.load()).copies[key]) return
-  await store.change((doc) =>
-    linkNewAddress(doc, key, copyKey(kind, to), new Date()),
+  const key = copyKey(kind, to)
+  return createAtAddress<SavedCopy, Made>(
+    {
+      taken: `${kind[0].toUpperCase()}${kind.slice(1)} id is taken. You already have an item at ${to}.`,
+      mine: () => ownsItem(kind, to),
+      link: async () => {
+        const doc = await store.load()
+        const previous = doc.copies[key]
+        if (doc.copies[copyKey(kind, from)])
+          await store.change((current) =>
+            linkNewAddress(current, copyKey(kind, from), key, new Date()),
+          )
+        return previous
+      },
+      restore: async (previous) => {
+        if (!(await store.load()).copies[key] && !previous) return
+        await store.change((current) =>
+          restoreEntry(current, key, previous, new Date()),
+        )
+      },
+    },
+    create,
   )
 }
 

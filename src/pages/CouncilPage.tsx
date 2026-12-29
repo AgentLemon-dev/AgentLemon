@@ -244,15 +244,12 @@ export default function CouncilPage() {
       candidate,
       (shared) =>
         void act(async () => {
-          await (
-            await import('@/services/copyLocks')
-          ).prepareMove('council', record.id, address)
           const s = await store()
-          const created = await s.create({
-            ...record,
-            id: address,
-            visibility: 'private',
-          })
+          const created = await (
+            await import('@/services/copyLocks')
+          ).createCopyAtAddress('council', record.id, address, () =>
+            s.create({ ...record, id: address, visibility: 'private' }),
+          )
           await s.setVisibility(
             created,
             visibility,

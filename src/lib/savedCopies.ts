@@ -232,6 +232,19 @@ export function linkNewAddress(
   return entry ? addCopies(doc, { [to]: entry }, now) : doc
 }
 
+/** Put one address's record back to what it was. */
+export function restoreEntry(
+  doc: SavedCopiesDoc,
+  key: CopyKey,
+  previous: SavedCopy | undefined,
+  now: Date,
+): SavedCopiesDoc {
+  const copies = { ...doc.copies }
+  if (previous) copies[key] = previous
+  else delete copies[key]
+  return { ...doc, copies, updated_at: now.toISOString() }
+}
+
 /** Forget deleted copies. Members of a deleted council stand on their own. */
 export function removeCopies(
   doc: SavedCopiesDoc,

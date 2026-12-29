@@ -449,8 +449,10 @@ export function Studio({ editId }: { editId: string | null }) {
         if (moveFrom)
           await (
             await import('@/services/copyLocks')
-          ).prepareMove('agent', moveFrom, final.id)
-        await createAgent(final)
+          ).createCopyAtAddress('agent', moveFrom, final.id, () =>
+            createAgent(final),
+          )
+        else await createAgent(final)
         message = savedMessage(final.visibility, false, null)
         if (moveFrom) {
           const moved = await moveItemAddress(

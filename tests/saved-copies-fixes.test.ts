@@ -5,6 +5,7 @@ import test from 'node:test'
 import { lockedCopies, opensWider } from '../src/lib/pulled'
 import { runReplaceCouncil, type NewMember } from '../src/lib/replaceCouncil'
 import { releasePull } from '../src/services/pulledItems'
+import { createAtAddress } from '../src/lib/newAddress'
 import {
   addCopies,
   detachMembers,
@@ -13,6 +14,8 @@ import {
   linkMovedCopy,
   MAX_SAVED_COPIES,
   removeCopies,
+  linkNewAddress,
+  restoreEntry,
   type CopyKey,
   type CopyUpdate,
   type SavedCopiesDoc,
@@ -220,4 +223,61 @@ test('7. approving a corrected item keeps old copies locked unless the admin say
   const reports = source('src/components/ratings/AdminReportsView.tsx')
   assert.ok(reports.includes('await releasePull('))
   assert.ok(!reports.includes('setPulled'))
+})
+
+function address(owned: boolean) {
+  let doc: SavedCopiesDoc = council
+  const state = { exists: owned }
+  const key: CopyKey = 'skill:new-address'
+  return {
+    state,
+    doc: () => doc,
+    ops: {
+      taken: 'Skill id is taken',
+      mine: async () => state.exists,
+      link: async () => {
+        const previous = doc.copies[key]
+        doc = linkNewAddress(doc, 'skill:one-copy', key, now)
+        return previous
+      },
+      restore: async (previous: SavedCopy | undefined) => {
+        doc = restoreEntry(doc, key, previous, now)
+      },
+    },
+  }
+}
+
+test('8. a failed share leaves the record unchanged', async () => {
+  const w = address(false)
+  await assert.rejects(
+    createAtAddress(w.ops, async () => {
+      assert.ok(w.doc().copies['skill:new-address'], 'linked before making')
+      throw new Error('Skill id is taken')
+    }),
+    /taken/,
+  )
+  assert.deepEqual(w.doc().copies, council.copies)
+  // The write landed but still reported an error: the link stays.
+  await assert.rejects(
+    createAtAddress(w.ops, async () => {
+      w.state.exists = true
+      throw new Error('offline')
+    }),
+  )
+  assert.ok(w.doc().copies['skill:new-address'])
+})
+
+test('9. an item I already own is never linked', async () => {
+  const w = address(true)
+  await assert.rejects(
+    createAtAddress(w.ops, async () => assert.fail('must not create')),
+    /taken/,
+  )
+  assert.deepEqual(w.doc().copies, council.copies)
+  for (const path of [
+    'src/components/skills/SkillUpload.tsx',
+    'src/components/studio/Studio.tsx',
+    'src/pages/CouncilPage.tsx',
+  ])
+    assert.ok(source(path).includes('createCopyAtAddress('), path)
 })

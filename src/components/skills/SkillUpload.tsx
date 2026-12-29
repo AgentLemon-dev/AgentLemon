@@ -456,15 +456,12 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   async function savePrepared(manifest: SkillManifest) {
     setSaving(true)
     try {
-      if (moveFrom)
-        await (
-          await import('@/services/copyLocks')
-        ).prepareMove('skill', moveFrom, manifest.id)
-      const result = await saveSkill(
-        skillsApi,
-        manifest,
-        moveFrom ? null : live,
-      )
+      const save = () => saveSkill(skillsApi, manifest, moveFrom ? null : live)
+      const result = moveFrom
+        ? await (
+            await import('@/services/copyLocks')
+          ).createCopyAtAddress('skill', moveFrom, manifest.id, save)
+        : await save()
       if (result.kind === 'created') {
         flash = result.message
         if (moveFrom && live) {
