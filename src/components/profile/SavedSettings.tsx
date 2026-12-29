@@ -45,6 +45,11 @@ export function SavedSettings({
               checked={shown === option}
               disabled={busy || (isPrivate && option === 'public')}
               onChange={() => onChange(option)}
+              // A radio already ticked fires no change. This stores Friends
+              // over an older Public choice.
+              onClick={() => {
+                if (option === shown && value !== shown) onChange(option)
+              }}
               className="size-4 accent-[var(--lm-accent-text)]"
             />
             {VISIBILITY_LABELS[option]}

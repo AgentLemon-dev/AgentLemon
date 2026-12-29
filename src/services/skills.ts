@@ -24,7 +24,18 @@ export async function createSkill(manifest: SkillManifest) {
   return (await store()).createSkill(manifest)
 }
 export async function updateSkill(manifest: SkillManifest) {
-  return (await store()).updateSkill(manifest)
+  const items = await store()
+  // The rules take a visibility change and an edit of a live public item only
+  // one at a time, and a private account's form cannot keep it Public.
+  if (manifest.visibility !== 'public') {
+    const live = await items.getSkillRecord(manifest.id)
+    if (live?.visibility === 'public') {
+      const { isAccountPrivate } = await import('./follows')
+      if (await isAccountPrivate(live.owner_uid))
+        await items.setSkillVisibility(manifest.id, manifest.visibility)
+    }
+  }
+  return items.updateSkill(manifest)
 }
 export async function setSkillVisibility(
   skillId: string,

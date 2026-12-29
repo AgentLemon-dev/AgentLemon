@@ -2,16 +2,27 @@
  * What changes when an account goes private: Public items and bookmarks move
  * to Friends. Nothing moves back when the account goes public again.
  */
-import { listMyAgents, setAgentVisibility } from './agents'
+import {
+  collection,
+  documentId,
+  getDocsFromServer,
+  limit,
+  orderBy,
+  query,
+  startAfter,
+  where,
+} from 'firebase/firestore'
+import { setAgentVisibility } from './agents'
 import { councilStore } from './councilStore'
 import { getProfileSaves, saveProfileSaves } from './profileSaves'
-import type { Page } from './profiles'
-import { listMySkills, setSkillVisibility, SKILL_PAGE_MAX } from './skills'
+import { setSkillVisibility } from './skills'
 
 type Visibility = 'friends' | 'private'
 
 export interface PublicThing {
   name: string
+  /** Councils get a second try once their members have moved. */
+  council?: boolean
   move: (to: Visibility) => Promise<unknown>
 }
 
@@ -19,47 +30,83 @@ export interface PublicThings {
   /** Councils first: they are checked against members that are still public. */
   items: PublicThing[]
   bookmarks: boolean
+  /** What could not be read. Going private must still work. */
+  unchecked: string[]
 }
 
-async function every<T>(page: (after?: string) => Promise<Page<T>>) {
-  const items: T[] = []
+/**
+ * Reads own documents as stored. The item stores validate everything they
+ * read, so one old or damaged item would hide all the others.
+ */
+async function own(name: 'agents' | 'skills' | 'councils', uid: string) {
+  const { getFirebaseServices } = await import('../lib/firebase')
+  const { db } = getFirebaseServices()
+  const found: { id: string; name: string }[] = []
   let after: string | undefined
   for (let n = 0; n < 50; n += 1) {
-    const next = await page(after)
-    items.push(...next.items)
-    if (!next.cursor) return items
-    after = next.cursor
+    const page = await getDocsFromServer(
+      query(
+        collection(db, name),
+        where('owner_uid', '==', uid),
+        orderBy(documentId()),
+        limit(20),
+        ...(after ? [startAfter(after)] : []),
+      ),
+    )
+    for (const snapshot of page.docs) {
+      const data = snapshot.data()
+      if (data.visibility === 'public')
+        found.push({
+          id: snapshot.id,
+          name: String(data.title || data.name || snapshot.id),
+        })
+    }
+    if (page.docs.length < 20) return found
+    after = page.docs[page.docs.length - 1].id
   }
   throw new Error('Too many items to check.')
 }
 
 export async function findPublic(uid: string): Promise<PublicThings> {
-  const councils = await councilStore()
+  const unchecked: string[] = []
+  const read = <T>(label: string, work: Promise<T>, empty: T) =>
+    work.catch(() => {
+      unchecked.push(label)
+      return empty
+    })
   const [groups, agents, skills, saves] = await Promise.all([
-    every((after) => councils.listMine(after)),
-    every((after) => listMyAgents(50, after)),
-    every((after) => listMySkills(SKILL_PAGE_MAX, after)),
-    getProfileSaves(uid),
+    read('your councils', own('councils', uid), []),
+    read('your agents', own('agents', uid), []),
+    read('your skills', own('skills', uid), []),
+    read('your Bookmarks tab', getProfileSaves(uid), null),
   ])
-  const isPublic = (item: { visibility: string }) =>
-    item.visibility === 'public'
   return {
     items: [
-      ...groups.filter(isPublic).map((c) => ({
-        name: c.name,
-        move: (to: Visibility) => councils.setVisibility(c.id, to),
+      ...groups.map(({ id, name }) => ({
+        name,
+        council: true,
+        move: async (to: Visibility) =>
+          (await councilStore()).setVisibility(id, to),
       })),
-      ...agents.filter(isPublic).map((a) => ({
-        name: a.name,
-        move: (to: Visibility) => setAgentVisibility(a.id, to),
+      ...agents.map(({ id, name }) => ({
+        name,
+        move: (to: Visibility) => setAgentVisibility(id, to),
       })),
-      ...skills.filter(isPublic).map((s) => ({
-        name: s.name,
-        move: (to: Visibility) => setSkillVisibility(s.id, to),
+      ...skills.map(({ id, name }) => ({
+        name,
+        move: (to: Visibility) => setSkillVisibility(id, to),
       })),
     ],
     bookmarks: saves?.visibility === 'public',
+    unchecked,
   }
+}
+
+/** A stored Public bookmarks choice would apply again on a public account. */
+export async function keepBookmarksFromPublic(uid: string) {
+  const saves = await getProfileSaves(uid)
+  if (saves?.visibility === 'public')
+    await saveProfileSaves({ ...saves, visibility: 'friends' })
 }
 
 /**
@@ -73,7 +120,7 @@ export async function movePublic(
 ): Promise<{ madePrivate: string[]; failed: string[] }> {
   const madePrivate: string[] = []
   const failed: string[] = []
-  for (const item of found.items) {
+  const settle = async (item: PublicThing) => {
     try {
       await item.move('friends')
     } catch {
@@ -85,10 +132,16 @@ export async function movePublic(
       }
     }
   }
+  // A council can be refused only because a member has not moved yet.
+  const retry: PublicThing[] = []
+  for (const item of found.items) {
+    if (!item.council) await settle(item)
+    else await item.move('friends').catch(() => retry.push(item))
+  }
+  for (const item of retry) await settle(item)
   if (found.bookmarks) {
     try {
-      const saves = await getProfileSaves(uid)
-      if (saves) await saveProfileSaves({ ...saves, visibility: 'friends' })
+      await keepBookmarksFromPublic(uid)
     } catch {
       failed.push('Bookmarks tab')
     }

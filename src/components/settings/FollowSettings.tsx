@@ -132,10 +132,13 @@ export function FollowSettings() {
           .then((api) => api.getProfileDetails(user.uid))
           .catch(() => {})
       // Shared stacks were for friends only; going public must not widen them.
-      if (isPrivate)
+      if (isPrivate) {
         await import('@/services/profileStacks').then((api) =>
           api.saveProfileStacks([]),
         )
+        const api = await import('@/services/goPrivate')
+        await api.keepBookmarksFromPublic(me)
+      }
       await f.setAccountPrivate(!isPrivate)
       if (!isPrivate && review) {
         setIsPrivate(true)
@@ -230,8 +233,12 @@ export function FollowSettings() {
             className="mt-3 space-y-3 rounded-3xl bg-surface p-5"
           >
             <p>
+              {review.unchecked.length > 0 &&
+                `Could not check ${review.unchecked.join(', ')}. You can still go private. `}
               {review.items.length === 0
-                ? 'You have no public agents, skills or councils.'
+                ? review.unchecked.length > 0
+                  ? ''
+                  : 'You have no public agents, skills or councils.'
                 : `${review.items.length === 1 ? 'This is' : 'These are'} public now and will move to Friends: ${review.items.map((i) => i.name).join(', ')}.`}
               {review.bookmarks && ' Your Bookmarks tab will move to Friends.'}{' '}
               Shared stacks will be visible to approved followers only.
@@ -264,7 +271,7 @@ export function FollowSettings() {
         )}
         {outcome && outcome.failed.length > 0 && (
           <p role="alert" className="mt-2 text-danger-text">
-            Still public, try again: {outcome.failed.join(', ')}.
+            Still public, could not be moved: {outcome.failed.join(', ')}.
           </p>
         )}
         {isPrivate && left && (left.items.length > 0 || left.bookmarks) && (

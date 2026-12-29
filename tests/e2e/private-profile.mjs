@@ -286,3 +286,107 @@ for (const width of [1440, 375]) {
     assert.deepEqual(errors, [])
   })
 }
+
+for (const width of [1440, 375]) {
+  test(`Old items cannot block going private or reopen bookmarks at ${width}px`, async (t) => {
+    const browser = await chromium.launch({
+      channel: process.env.CHROME_CHANNEL,
+    })
+    t.after(() => browser.close())
+    const stamp = String(Date.now()).slice(-7)
+    const broken = await person(`broken-${stamp}`, 'Broken Person')
+    const older = await person(`older-${stamp}`, 'Older Person', true)
+    // A stored item that today's validation rejects.
+    await db.doc(`agents/${broken.handle}-old`).set({
+      owner_uid: broken.uid,
+      visibility: 'public',
+      name: 'Damaged agent',
+    })
+    const saves = db.doc(`profile_saves/${older.uid}`)
+    const stored = async () => (await saves.get()).data().visibility
+    await saves.set({
+      items: ['agent:concept-explainer'],
+      visibility: 'public',
+      updated_at: FieldValue.serverTimestamp(),
+    })
+    async function visitor(who) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } })
+      page.setDefaultTimeout(12000)
+      await page.addInitScript(() =>
+        localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+      )
+      await signIn(page, who.email)
+      return page
+    }
+
+    const first = await visitor(broken)
+    await first.goto(`${preview}/settings#settings-privacy`)
+    await first.getByRole('button', { name: 'Make my account private' }).click()
+    await first
+      .getByRole('group', { name: 'Confirm private account' })
+      .getByText(/Damaged agent/)
+      .waitFor()
+    await first.getByRole('button', { name: 'Confirm private' }).click()
+    await first.getByText(/could not be moved: Damaged agent/).waitFor()
+    const privacy = await db.doc(`account_privacy/${broken.uid}`).get()
+    assert.equal(privacy.data().private, true)
+
+    // Clicking the already ticked Friends stores it.
+    const second = await visitor(older)
+    await second.goto(`${preview}/me`)
+    await second.getByRole('button', { name: /^Bookmarks/ }).click()
+    const friends = second.getByRole('radio', { name: 'Friends only' })
+    await second.locator('input[type=radio][value=public]:disabled').waitFor()
+    assert.equal(await friends.isChecked(), true)
+    assert.equal(await stored(), 'public')
+    await friends.click()
+    await second.waitForTimeout(1500)
+    assert.equal(await stored(), 'friends')
+
+    // Editing a still-Public skill: it moves to Friends, then the edit saves.
+    const id = `${older.handle}-skill`
+    const text = `---\nname: ${id}\ndescription: Fill in forms.\n---\n\n# Forms\n\nRead the input, then write the report.\n`
+    await db.doc(`skills/${id}`).set({
+      skill_schema_version: 1,
+      id,
+      name: id,
+      version: '1.0.0',
+      description: 'Fill in forms.',
+      visibility: 'public',
+      review_status: 'approved',
+      owner_uid: older.uid,
+      author: {
+        uid: older.uid,
+        name: older.name,
+        handle: older.handle,
+        verified: false,
+      },
+      tags: ['documents'],
+      files: [{ path: 'SKILL.md', kind: 'instructions', content: text }],
+      stats: { updated_at: new Date().toISOString() },
+    })
+    await second.goto(`${preview}/skills/new?edit=${id}`)
+    await second.getByText('Advanced: version').click()
+    await second.locator('main details input').fill('1.0.1')
+    await second.waitForTimeout(1000)
+    await second
+      .getByRole('button', { name: 'Save and share with friends' })
+      .click()
+    await second.waitForTimeout(3000)
+    const edited = (await db.doc(`skills/${id}`).get()).data()
+    assert.deepEqual(
+      [edited.visibility, edited.version],
+      ['friends', '1.0.1'],
+      (await second.locator('main').innerText()).slice(-900),
+    )
+
+    // Going public never brings back an older Public choice.
+    await saves.update({ visibility: 'public' })
+    await second.goto(`${preview}/settings#settings-privacy`)
+    await second.getByRole('button', { name: 'Make my account public' }).click()
+    await second
+      .getByRole('button', { name: 'Make my account private' })
+      .waitFor()
+    assert.equal(await stored(), 'friends')
+  })
+}
