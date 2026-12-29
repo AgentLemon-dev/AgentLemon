@@ -25,6 +25,9 @@ export function commentsFromDocs(docs: LiveCommentDoc[]): RatingComment[] {
       id,
       author_handle:
         typeof data.author_handle === 'string' ? data.author_handle : '',
+      ...(typeof data.author_uid === 'string' && {
+        author_uid: data.author_uid,
+      }),
       body,
       created_at:
         typeof data.created_at === 'string'

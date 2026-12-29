@@ -97,6 +97,8 @@ export type ItemKind = 'agent' | 'skill'
 export interface RatingComment {
   id: string
   author_handle: string
+  /** Known only for comments read from the database, not the ratings files. */
+  author_uid?: string
   body: string
   created_at: string
 }

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { ItemSaveActions } from './ItemSaveActions'
 import { formatCount, formatRelativeTime } from '@/lib/format'
 import { lockBodyScroll } from '@/lib/scrollLock'
@@ -226,6 +227,13 @@ export function AgentDetailModal({
                   >
                     Report
                   </button>
+                )}
+                {uid && uid !== agent.author.uid && (
+                  <BlockPersonButton
+                    uid={agent.author.uid}
+                    handle={agent.author.handle}
+                    className="text-xs text-fg-muted hover:text-danger-text"
+                  />
                 )}
               </div>
               {agent.visibility === 'public' && (

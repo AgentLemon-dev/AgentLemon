@@ -82,6 +82,10 @@ for (const width of [1440, 375]) {
     adminPage.setDefaultTimeout(12000)
     adminPage.on('pageerror', (e) => errors.push(e.message))
     await signIn(adminPage, admin.email)
+    // The first-visit prompt would sit over the button for a few seconds.
+    await adminPage.evaluate(() =>
+      localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+    )
     await adminPage.goto(`${preview}/settings?section=testaccounts`)
     await adminPage.getByText('Your test accounts').waitFor()
     await adminPage.getByLabel('Add a test account').fill(tester.email)
@@ -114,6 +118,14 @@ for (const width of [1440, 375]) {
     mine.setDefaultTimeout(20000)
     mine.on('pageerror', (e) => errors.push(e.message))
     await signIn(mine, tester.email)
+    // The welcome can show before the wipe ends, so wait for the wipe itself.
+    for (let i = 0; i < 60; i += 1) {
+      const listed = await db.doc(`test_accounts/${tester.email}`).get()
+      if (listed.data()?.wiped_at) break
+      await mine.waitForTimeout(250)
+    }
+    await mine.waitForLoadState('load')
+    await mine.waitForTimeout(1000)
     await mine.getByRole('dialog').waitFor()
     if (shots) await mine.screenshot({ path: `${shots}/welcome-${width}.png` })
     assert.equal((await db.doc(`users/${tester.uid}`).get()).exists, false)
