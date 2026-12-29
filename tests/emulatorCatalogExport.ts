@@ -7,7 +7,10 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
-export async function createEmulatorCatalogExport(t: TestContext) {
+export async function createEmulatorCatalogExport(
+  t: TestContext,
+  projectId = 'demo-agentlemon',
+) {
   const directory = await mkdtemp(join(tmpdir(), 'emulator-catalog-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
 
@@ -22,7 +25,7 @@ export async function createEmulatorCatalogExport(t: TestContext) {
             ...process.env,
             AGENTLEMON_CATALOG_SOURCE: 'firestore',
             AGENTLEMON_CATALOG_OUTPUT_DIR: directory,
-            GOOGLE_CLOUD_PROJECT: 'demo-agentlemon',
+            GOOGLE_CLOUD_PROJECT: projectId,
             CATALOG_CHECKPOINT: undefined,
             CATALOG_RECEIPTS: undefined,
           },

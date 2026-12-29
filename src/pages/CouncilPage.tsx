@@ -5,11 +5,15 @@ import {
   explainers,
 } from '@/components/detail/SaveExplainer'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
+import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
 import { InstallDialog } from '@/components/detail/InstallDialog'
 import { councilInstallText } from '@/lib/installText'
 import { useAuth } from '@/auth/AuthProvider'
+import { useOfficialUid } from '@/lib/useOfficialUid'
 import { CouncilEditor } from '@/components/councils/CouncilEditor'
 import {
   ItemNeeds,
@@ -38,7 +42,7 @@ import {
   addressInUse,
   addressStatus,
   freeItemId,
-  isReservedId,
+  isReservedFor,
 } from '@/lib/reservedIds'
 import { suggestCouncilId } from '@/lib/councilBuilder'
 import { moveItemAddress } from '@/services/moveSkillAddress'
@@ -69,6 +73,8 @@ export default function CouncilPage() {
   const account = params.has('mine') || params.has('shared')
   const { user, status, openSignIn } = useAuth()
   const uid = user?.uid
+  const officialUid = useOfficialUid(!!user)
+  const blockedUsers = useBlockedUsers()
   const [view, setView] = useState<View | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -198,7 +204,8 @@ export default function CouncilPage() {
     view.council.id !== id ||
     view.public === account ||
     (version && view.public && view.council.version !== version) ||
-    (account && view.accountUid !== uid)
+    (account && view.accountUid !== uid) ||
+    (account && officialUid === undefined)
   )
     return <PageHold />
   const { council, owned, edit, details } = view
@@ -226,7 +233,10 @@ export default function CouncilPage() {
   }
   /** A private council (or one on a sample's id) picks its address first. */
   function needsAddress(record: CouncilRecord) {
-    return record.visibility === 'private' || isReservedId('council', record.id)
+    return (
+      record.visibility === 'private' ||
+      isReservedFor('council', record.id, record.owner_uid, officialUid)
+    )
   }
   function moveAndShare(
     record: CouncilRecord,
@@ -296,6 +306,19 @@ export default function CouncilPage() {
       return 'Your version is in My items. Edit it any time; the author’s updates won’t change it.'
     })
   }
+  if (
+    view.public &&
+    uid !== council.author.uid &&
+    isBlockedUser(blockedUsers, council.author)
+  )
+    return (
+      <PageShell
+        title="Council hidden"
+        onClose={() => closeDetail(go, account ? '/me' : '/councils')}
+      >
+        <BlockedItemNotice author={council.author} noun="council" />
+      </PageShell>
+    )
   return (
     <PageShell
       title={council.name}
@@ -357,6 +380,13 @@ export default function CouncilPage() {
                 Report
               </button>
             )}
+            {view.public && uid !== council.author.uid && (
+              <BlockPersonButton
+                uid={council.author.uid}
+                handle={council.author.handle}
+                className={secondaryButton}
+              />
+            )}
           </div>
         )}
         {owned && (
@@ -392,7 +422,12 @@ export default function CouncilPage() {
                     type="button"
                     disabled={busy}
                     onClick={() =>
-                      isReservedId('council', owned.id)
+                      isReservedFor(
+                        'council',
+                        owned.id,
+                        owned.owner_uid,
+                        officialUid,
+                      )
                         ? setShare({ visibility: 'public', typed: null })
                         : changeVisibility(owned, 'public')
                     }
@@ -429,7 +464,7 @@ export default function CouncilPage() {
                   publicIds === null ||
                   (address !== owned.id &&
                     addressInUse('council', address, publicIds)) ||
-                  isReservedId('council', address) ||
+                  isReservedFor('council', address, uid, officialUid) ||
                   !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
                 return (
                   <div className="space-y-3 border-t border-line pt-3">

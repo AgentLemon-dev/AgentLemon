@@ -16,6 +16,7 @@ import type {
 import type { ItemRef } from '../src/types/skill'
 import type { Receipt } from './catalogChanges'
 import type { ExportNotice, PublicExport } from './export-catalog'
+import { isSquatter, type OfficialRule } from './officialAccount'
 
 export interface CouncilExport {
   councilIndex: CouncilIndex
@@ -141,6 +142,7 @@ export async function readCouncilExport(
   log: (notice: ExportNotice) => void,
   checkpoint?: PublicExport,
   seeds: readonly CouncilManifest[] = [],
+  official?: OfficialRule | null,
 ): Promise<CouncilExport> {
   // A withdrawn pin removes dependent councils, including historical versions.
   // A restored pin can revive councils absent from the public-only checkpoint.
@@ -172,6 +174,11 @@ export async function readCouncilExport(
     }
     const { owner_uid, review_status } = parsed.value
     const manifest = councilManifestSchema.strip().parse(parsed.value)
+    // With an official account, nothing else keeps a stranger off a sample's address.
+    if (isSquatter('council', manifest.id, owner_uid, official)) {
+      log({ id: doc.id, reason: 'seed-id squatter' })
+      return
+    }
     if (manifest.visibility !== 'public' || review_status !== 'approved') return
     if (
       owner_uid !== manifest.author.uid ||

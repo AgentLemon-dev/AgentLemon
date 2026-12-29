@@ -12,6 +12,7 @@ import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import type { Firestore } from 'firebase-admin/firestore'
 import type { Auth } from 'firebase-admin/auth'
+import { readOfficial } from './officialAccount'
 
 export interface SyncResult {
   disabled: number
@@ -39,6 +40,10 @@ export async function syncFreezes(
       doc.get('frozen_at')?.toMillis?.() ?? 0,
     ]),
   )
+  // The official account is never locked out, whoever wrote the entry.
+  const official = (await readOfficial(db))?.uid
+  if (official && frozen.delete(official))
+    log('Skipped: the official account cannot be frozen.')
   for (const [uid, frozenAt] of frozen) {
     try {
       if ((await db.doc(`admins/${uid}`).get()).exists) {

@@ -167,6 +167,15 @@ interface PublicSkillEntry {
   author?: { uid?: string }
 }
 
+/**
+ * The maintainers' starter items. Before the move to the official account their
+ * owner is the name 'agentforge'; after it the username 'agentlemon' is the
+ * official account's alone, so either marks a starter item.
+ */
+function isSample(author?: { uid?: string; handle?: string }) {
+  return author?.uid === 'agentforge' || author?.handle === 'agentlemon'
+}
+
 export async function fetchCandidates(
   origin: string,
   fetchImpl: typeof fetch = fetch,
@@ -192,7 +201,7 @@ export async function fetchCandidates(
       description: agent.description,
       tags: agent.tags ?? [],
       body: (agent.prompt_blueprint?.instructions ?? []).join('\n'),
-      sample: agent.author?.uid === 'agentforge',
+      sample: isSample(agent.author),
     })
   }
   const skills = (await get('/skills.json')) as { skills?: PublicSkillEntry[] }
@@ -220,7 +229,7 @@ export async function fetchCandidates(
       description: skill.description,
       tags: skill.tags ?? [],
       body,
-      sample: skill.author?.uid === 'agentforge',
+      sample: isSample(skill.author),
     })
   }
   return out

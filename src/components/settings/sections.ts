@@ -6,6 +6,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'General', account: false },
   { id: 'appearance', label: 'Appearance', account: false },
   { id: 'privacy', label: 'Privacy and followers', account: true },
+  { id: 'blocked', label: 'Blocked people', account: true },
   { id: 'email', label: 'Email', account: true },
   { id: 'connections', label: 'AI connections', account: true },
   { id: 'account', label: 'Account', account: true },
