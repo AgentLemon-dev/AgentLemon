@@ -3,8 +3,8 @@ import { Info } from 'lucide-react'
 import { secondaryButtonClass } from '@/components/ui'
 
 /**
- * What "Make my version" and "Bookmark" do (README section 4, 2026-12-17).
- * Two short paragraphs each: a hover card where a pointer can hover, and at
+ * What Save does (README section 4, 2026-12-17 and 2026-12-29).
+ * Two short paragraphs: a hover card where a pointer can hover, and at
  * every width a circled info button that opens both (a bottom sheet on
  * phones, a small dialog on wider screens). Tablets with a mouse get the
  * button too: their hover is unreliable (Aidan, 2026-12-17).
@@ -14,17 +14,10 @@ export type ExplainKind = 'agent' | 'skill' | 'council'
 export function explainers(kind: ExplainKind) {
   return {
     mine: {
-      title: 'Make my version',
+      title: 'Save',
       lines: [
-        'Puts your own copy in My items, in the category and AIs you pick. Change it however you like, here or by asking your AI.',
-        'It is yours now, so the author’s later updates won’t change it.',
-      ],
-    },
-    bookmark: {
-      title: 'Bookmark',
-      lines: [
-        `Keeps this ${kind} exactly as the author shares it. When they publish an update, your bookmark gets it and the bell tells you.`,
-        'You can’t edit a bookmark. To change it, make your own version.',
+        `Puts your own private copy of this ${kind} in My items. Change it however you like.`,
+        'When the original changes, the bell lets you replace yours, keep it, or save both.',
       ],
     },
   }
@@ -95,7 +88,7 @@ export function InfoExplainer({ kind }: { kind: ExplainKind }) {
     <>
       <button
         type="button"
-        aria-label="What is the difference between Make my version and Bookmark?"
+        aria-label="What does Save do?"
         aria-expanded={open}
         onClick={() => setOpen(true)}
         className="inline-flex size-9 shrink-0 items-center justify-center self-center text-fg-muted hover:text-fg"
@@ -113,7 +106,7 @@ export function InfoExplainer({ kind }: { kind: ExplainKind }) {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Make my version or Bookmark"
+            aria-label="What Save does"
             className="absolute inset-x-0 bottom-0 border-t border-fg bg-surface px-5 pb-6 pt-4 shadow-lift sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[24rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:border sm:pt-5"
           >
             <span
@@ -121,8 +114,6 @@ export function InfoExplainer({ kind }: { kind: ExplainKind }) {
               className="mx-auto mb-4 block h-1 w-9 rounded-full bg-fg/25 sm:hidden"
             />
             <Body {...text.mine} />
-            <hr className="my-4 border-line" />
-            <Body {...text.bookmark} />
             <button
               type="button"
               autoFocus

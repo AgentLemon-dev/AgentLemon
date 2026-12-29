@@ -6,7 +6,6 @@ import {
   type ProfileSaves,
   type SavedVisibility,
 } from '@/lib/profileSaves'
-import { forgetMySaves } from './BookmarkButton'
 import { SavedItems } from './SavedItems'
 import { SavedSettings } from './SavedSettings'
 
@@ -47,7 +46,6 @@ export function MySaved({
     try {
       const api = await import('@/services/profileSaves')
       setSaves(await api.saveProfileSaves(next))
-      forgetMySaves(uid)
     } catch {
       setSaves(before)
       setError('Could not save the change. Try again.')
@@ -76,7 +74,7 @@ export function MySaved({
         <SavedItems
           keys={saves.items}
           onRemove={(key) => update(removeSaved(saves, key))}
-          emptyText="Nothing saved yet. Press Bookmark on any public agent, skill or council to add it here."
+          emptyText="Nothing here. Press Save on any public agent, skill or council for your own copy."
         />
       ) : (
         !error && <p role="status">Loading your Bookmarks tab…</p>

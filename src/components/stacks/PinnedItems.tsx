@@ -8,8 +8,6 @@ import {
   type StackPinsDoc,
 } from '@/lib/stackPins'
 import { copyItem, itemKey } from '@/lib/stacks'
-import type { AgentManifest } from '@/types/agent'
-import type { SkillManifest } from '@/types/skill'
 import { Link } from '@/router/Router'
 import type { Stack } from '@/types/stack'
 import { smallButton, textLink } from '../studio/parts'
@@ -104,29 +102,14 @@ export function usePinsDoc(): PinsState {
       if (!pin) return
       const [kind, ...rest] = key.split(':')
       const id = rest.join(':')
-      const { loadPublicManifest, copyId } =
-        await import('@/components/detail/ItemSaveActions')
+      const { loadPublicManifest, saveItem } =
+        await import('@/services/saveCopy')
       const { skillRepository } = await import('@/lib/skillRepository')
       const manifest =
         kind === 'skill'
           ? await skillRepository.getSkillVersion(id, pin.version)
           : await loadPublicManifest('agent', id)
-      const copyOf = copyId(manifest.id)
-      if (kind === 'agent') {
-        const { createAgent } = await import('@/services/agents')
-        await createAgent({
-          ...(manifest as AgentManifest),
-          id: copyOf,
-          visibility: 'private',
-        })
-      } else {
-        const { createSkill } = await import('@/services/skills')
-        await createSkill({
-          ...(manifest as SkillManifest),
-          id: copyOf,
-          visibility: 'private',
-        })
-      }
+      const copyOf = await saveItem(kind as PinKind, manifest)
       const { stackStore, stackPinStore } =
         await import('@/services/stackStore')
       await (

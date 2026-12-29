@@ -1,0 +1,37 @@
+/**
+ * Items an admin removed as harmful (README section 4, 2026-12-29).
+ *
+ * `pulled_items/current` lists their `kind:id`. A saved copy of a listed item
+ * is locked: it cannot be installed, shared or loaded, only deleted. Files a
+ * person already installed on their own computer are out of reach.
+ */
+import {
+  readSavedCopies,
+  type CopyKey,
+  type SavedCopiesDoc,
+} from './savedCopies'
+
+export function readPulled(value: unknown): ReadonlySet<string> {
+  const keys = (value as { keys?: unknown } | undefined)?.keys
+  return new Set(
+    Array.isArray(keys)
+      ? keys.filter((key): key is string => typeof key === 'string')
+      : [],
+  )
+}
+
+/** The person's own copies that are locked, including council copies. */
+export function lockedCopies(
+  doc: SavedCopiesDoc | null,
+  pulled: ReadonlySet<string>,
+): ReadonlySet<CopyKey> {
+  const locked = new Set<CopyKey>()
+  if (!doc || !readSavedCopies(doc)) return locked
+  for (const [key, entry] of Object.entries(doc.copies)) {
+    if (!pulled.has(entry.source)) continue
+    locked.add(key as CopyKey)
+    // A council that runs a pulled member is locked with it.
+    if (entry.council) locked.add(entry.council)
+  }
+  return locked
+}

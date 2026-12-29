@@ -2,6 +2,8 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { ACCOUNT_RESOURCE } from '@/services/connectorConfig'
 import { ConnectorCard } from '../ConnectorCard'
 import { CopyButton, primaryButtonClass } from '../ui'
+import { LockedNotice, useSavedCopy } from '../me/SavedOrigin'
+import type { CopyKind } from '@/lib/savedCopies'
 
 const SEEN_KEY = 'agentlemon.connectorSteps.seen'
 
@@ -36,16 +38,26 @@ const guidance: Record<Platform, string> = {
     'Open Cursor Settings → Tools & MCP and add a custom MCP server. Name it AgentLemon and use the copied link as its URL in the server configuration. Enable it for Agent chat. Workspace permissions may apply.',
 }
 
-export function InstallDialog({
-  kind,
-  name,
-  directText,
-  connectedText,
-  account = false,
-  restricted = false,
-  limitation,
-  advanced,
-}: {
+/** Install, or for a locked saved copy the reason there is none. */
+export function InstallDialog(
+  props: InstallProps & { copy?: { kind: CopyKind; id: string } },
+) {
+  return props.copy ? (
+    <CheckedInstall {...props} copy={props.copy} />
+  ) : (
+    <InstallButton {...props} />
+  )
+}
+
+function CheckedInstall({
+  copy,
+  ...props
+}: InstallProps & { copy: { kind: CopyKind; id: string } }) {
+  const { locked } = useSavedCopy(copy.kind, copy.id)
+  return locked ? <LockedNotice /> : <InstallButton {...props} />
+}
+
+interface InstallProps {
   kind: Kind
   name: string
   directText: string | null
@@ -54,7 +66,18 @@ export function InstallDialog({
   restricted?: boolean
   limitation?: string
   advanced?: ReactNode
-}) {
+}
+
+function InstallButton({
+  kind,
+  name,
+  directText,
+  connectedText,
+  account = false,
+  restricted = false,
+  limitation,
+  advanced,
+}: InstallProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const [platform, setPlatform] = useState<Platform>('ChatGPT')

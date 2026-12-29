@@ -108,7 +108,7 @@ test('nothing is wider than a phone screen', async (t) => {
       await page.goto(`${preview}/skills/lbo-model`)
       await page.getByRole('button', { name: /What is the difference/ }).click()
       const dialog = page.getByRole('dialog', {
-        name: 'Make my version or Bookmark',
+        name: 'What Save does',
       })
       await dialog.getByText('You can’t edit a bookmark.').waitFor()
       await page.close()

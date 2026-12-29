@@ -1,3 +1,4 @@
+import { offerPull, setPulled } from '@/services/pulledItems'
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { smallButton } from '@/components/studio/parts'
@@ -119,6 +120,8 @@ export function AdminReportsView() {
       const { getFirebaseServices } = await import('@/lib/firebase')
       const { db } = getFirebaseServices()
       await decide(item.kind, item.id, status)
+      if (status === 'rejected') await offerPull(item.kind, item.id)
+      else await setPulled(item.kind, item.id, false)
       await deleteItemReports(db, item.kind, item.id)
       await clearHold(db, item.kind, item.id)
       setReports(
