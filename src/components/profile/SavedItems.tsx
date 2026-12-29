@@ -87,7 +87,7 @@ export function SavedItems({
   if (!rows) return <p role="status">Loading saved items…</p>
   if (rows.length === 0)
     return (
-      <p className="rounded-3xl bg-surface p-10 text-center text-fg-muted">
+      <p className="rounded-3xl bg-surface p-10 text-center wrap-anywhere text-fg-muted">
         {emptyText}
       </p>
     )

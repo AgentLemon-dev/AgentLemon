@@ -184,7 +184,7 @@ export function WorkCategories({
                 aria-pressed={layout === value}
                 onClick={() => pickLayout(value)}
                 className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
+                  'inline-flex h-9 items-center gap-1.5 rounded-full px-3 sm:px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
                   layout === value
                     ? 'bg-fg text-page'
                     : 'text-fg-muted hover:text-fg',

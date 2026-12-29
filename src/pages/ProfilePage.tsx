@@ -213,7 +213,7 @@ export default function ProfilePage() {
   ]
   const cleanHandle = displayAuthorHandle(handle)
   const empty = (kind: string) => (
-    <p className="rounded-3xl bg-surface p-10 text-center text-fg-muted">
+    <p className="rounded-3xl bg-surface p-10 text-center wrap-anywhere text-fg-muted">
       No public {kind} from @{cleanHandle} yet.
     </p>
   )
