@@ -9,6 +9,8 @@
 export type VerificationStatus =
   'verified' | 'unverified' | 'pending_verification'
 
+export const VERIFICATION_CACHE_MS = 60_000
+
 export interface VerificationFile {
   v: string[]
   u: string[]
@@ -45,7 +47,10 @@ export function parseVerificationFile(raw: unknown): VerificationFile | null {
   return verified && unverified ? { v: verified, u: unverified } : null
 }
 
-/** One cached read of `verification.json` (five minutes). Null when it cannot load. */
+/**
+ * One cached read of `verification.json` (one minute). Null when it cannot
+ * load. Short on purpose: a longer cache can call an edited item Verified.
+ */
 export function createVerificationSource(
   fetchFile: (url: string) => Promise<Response>,
   url = 'https://agentlemon.web.app/verification.json',
@@ -53,7 +58,7 @@ export function createVerificationSource(
 ) {
   let cached: { file: VerificationFile | null; at: number } | undefined
   return async (): Promise<VerificationFile | null> => {
-    if (cached && now() - cached.at < 300_000) return cached.file
+    if (cached && now() - cached.at < VERIFICATION_CACHE_MS) return cached.file
     let file: VerificationFile | null = null
     try {
       const response = await fetchFile(url)
@@ -61,7 +66,7 @@ export function createVerificationSource(
     } catch {
       file = null
     }
-    cached = { file, at: file ? now() : now() - 240_000 }
+    cached = { file, at: now() }
     return file
   }
 }

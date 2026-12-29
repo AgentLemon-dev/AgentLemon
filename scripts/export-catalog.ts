@@ -38,7 +38,8 @@ import type { LinterAllowance } from './catalogSafety'
 import type { FeaturedSelection } from '../src/lib/featured'
 import { buildFeatured } from './featuredExport'
 import { loadSeedCouncils, loadSeedSkills } from './seedItems'
-import { readVerification } from './reviewQueue'
+import { readVerification, requeueStale } from './reviewQueue'
+import { currentHashes, gateVerification } from './verificationGate'
 import { readStoredSeoNames } from './seoNames'
 import { emptySeoNames, SEO_KINDS } from '../src/lib/seoNames'
 import type { SeoNames } from '../src/lib/seoNames'
@@ -497,8 +498,41 @@ export async function exportCatalog() {
     ...seedSkills.map((k) => `skill_${k.id}`),
     ...seedCouncils.map((c) => `council_${c.id}`),
   ]
+  // The badge covers the exact text that was read, not an id or a version
+  // number. Verified items whose published text no longer matches the verdict
+  // are shown as Pending and queued to be read again.
+  const current = currentHashes(output)
+  const gate = gateVerification({
+    verified: [...seedKeys, ...(reviewed?.verified ?? [])],
+    hashes: reviewed?.hashes ?? {},
+    current,
+    seedKeys,
+  })
+  if (gate.stale.length)
+    console.error(
+      `Verified items whose text changed after the check, now Pending: ${gate.stale.join(', ')}`,
+    )
+  if (gate.legacy.length)
+    console.error(
+      `${gate.legacy.length} Verified items have no stored fingerprint yet`,
+    )
+  if (gate.stale.length)
+    await withFirestore(async (db) => {
+      for (const key of gate.stale) {
+        const [kind, ...rest] = key.split('_')
+        await requeueStale(
+          db,
+          key,
+          kind as 'agent' | 'skill' | 'council',
+          rest.join('_'),
+          current.get(key) ?? '',
+        )
+      }
+    })
   const verification = JSON.stringify({
-    v: [...new Set([...seedKeys, ...(reviewed?.verified ?? [])])].sort(),
+    v: gate.verified,
+    // What each Verified entry covers, so a reader holding the text can check.
+    h: gate.hashes,
     // A sample is never marked as failing because a user item that reused
     // its id was rejected (the sample keeps its own review).
     u: [...new Set(reviewed?.unverified ?? [])]

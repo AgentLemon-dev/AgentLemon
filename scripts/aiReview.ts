@@ -15,8 +15,9 @@ import type { AgentManifest } from '../src/types/agent'
 import type { SkillManifest } from '../src/types/skill'
 import type { CouncilManifest } from '../src/types/council'
 
-export type ReviewKind = 'agent' | 'skill' | 'council'
-export type ReviewRecord = AgentManifest | SkillManifest | CouncilManifest
+import { reviewText } from '../src/lib/reviewText'
+import type { ReviewKind, ReviewRecord } from '../src/lib/reviewText'
+export type { ReviewKind, ReviewRecord }
 /** One model request reads at most this much (the free limit is 8000 tokens a minute). */
 export const MAX_CHARS = 14_000
 /** Longer than this many requests goes to a person; it is never cut and passed. */
@@ -39,39 +40,7 @@ export type Outcome = 'approve' | 'reject' | 'unsure'
 const clip = (text: string, size: number) =>
   text.length > size ? text.slice(0, size - 1) + '…' : text
 
-/** Everything a reviewer reads, in a fixed order. Every skill file is included. */
-export function reviewText(kind: ReviewKind, record: ReviewRecord): string {
-  const parts: string[] = []
-  const add = (label: string, value: unknown) => {
-    if (value === undefined || value === null || value === '') return
-    parts.push(
-      `## ${label}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 1)}`,
-    )
-  }
-  add('name', record.name)
-  add('description', record.description)
-  add('tags', record.tags)
-  if (kind === 'agent') {
-    const agent = record as AgentManifest
-    add('system_prompt', agent.prompt_blueprint?.system_prompt)
-    add('instructions', agent.prompt_blueprint?.instructions)
-    add('verification_rules', agent.prompt_blueprint?.verification_rules)
-    add('tools_required', agent.tools_required)
-    add('input_schema', agent.input_schema)
-    add('output_schema', agent.output_schema)
-  } else if (kind === 'skill') {
-    for (const file of (record as SkillManifest).files ?? [])
-      add(`file ${file.path}`, file.content)
-  } else {
-    const council = record as CouncilManifest
-    add('instructions', council.instructions)
-    add(
-      'members',
-      council.members?.map((m) => `${m.ref.kind} ${m.ref.id}: ${m.role}`),
-    )
-  }
-  return parts.join('\n\n')
-}
+export { reviewText }
 
 /**
  * Splits the full text into pieces of at most MAX_CHARS, at section breaks

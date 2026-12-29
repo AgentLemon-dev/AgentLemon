@@ -86,7 +86,11 @@ export function AgentCard({ agent, onOpen }: AgentCardProps) {
         <p className="text-[11px] text-fg-muted">
           Updated {formatRelativeTime(agent.stats.updated_at)}
         </p>
-        <VerificationBadge kind="agent" id={agent.id} />
+        {/* The review file covers public items only. A friends-only item
+            that shares an id with a once-Verified entry must not borrow it. */}
+        {agent.visibility === 'public' && (
+          <VerificationBadge kind="agent" id={agent.id} />
+        )}
       </div>
     </article>
   )
