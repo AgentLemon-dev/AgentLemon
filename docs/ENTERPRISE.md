@@ -1,18 +1,25 @@
 # AgentLemon Enterprise
 
-The /enterprise route uses existing Firebase Authentication. A verified employee registers a domain or requests access to an existing organization. The first administrator must prove control of the organization's DNS. An administrator approves subsequent verified employees and can disable or promote accounts. An admin cannot change their own membership; disabled users cannot request a new membership.
+The /enterprise route uses existing Firebase Authentication. A verified employee registers a domain or requests access to an existing organization. The first administrator must prove control of the organization's DNS, which a scheduled job checks. An administrator approves subsequent verified employees and can disable or promote accounts. An admin cannot change their own membership; disabled users cannot request a new membership.
 
-## Operator configuration
+## How a company joins
 
-Deploy the updated Firestore rules to the same Firebase project as the website before publishing the frontend. No public catalog, exporter, or hosting data changes are required.
+1. Someone signs in with a verified work email, chooses "Register your company" and enters its name. Personal email providers are turned away.
+2. The page shows a DNS TXT record: name `_agentlemon-enterprise`, value `agentlemon-enterprise=<code>`. They, or whoever manages the company's DNS, add it. The code stays the same when they come back.
+3. `.github/workflows/enterprise-verification.yml` runs `scripts/enterpriseRegistrations.ts`, which looks for the record. The connector Worker starts it every 30 minutes; GitHub's own timer is the backup. When the code is found it creates the workspace, makes that person its administrator and removes the registration. The open page updates by itself.
+4. Colleagues sign in with the same email domain and choose "Request workspace access". The administrator approves them under Employee access.
 
-For each new organization, the registration form produces a DNS TXT challenge. An authorized operator should confirm the organization is legitimate, the applicant is authorized to administer it, and the domain is not a shared consumer email provider. The applicant adds the TXT record and supplies their registration reference. Using a trusted environment with Firebase Admin application default credentials for the correct project, run:
+If a colleague registers a company that already has a workspace, the registration becomes an access request. Nobody but the first proven person becomes an administrator without an existing administrator's approval.
+
+The job needs the `FIREBASE_SERVICE_ACCOUNT` repository secret that the other jobs use. It checks the verified Firebase email, that the account is neither disabled nor frozen, the DNS proof, and that the registration did not change meanwhile. The repository's logs are public, so it prints counts only: never a company, domain, email or account id. Records under the earlier name, `_agentforce-enterprise` with `agentforce-enterprise=<code>`, still count.
+
+DNS proof replaces the operator's manual check. An operator can still check one registration by hand, from a trusted environment with Firebase Admin application default credentials:
 
 ```sh
 npx tsx scripts/verify-enterprise-domain.ts PROJECT_ID REGISTRATION_UID
 ```
 
-The script validates the verified Firebase email, DNS proof, and unchanged registration, then atomically creates the organization and its administrator. The domain can only be registered once. Do not expose admin credentials or deploy this script to the browser. Configure your enterprise support channel and communicate its contact details before launch.
+Never expose admin credentials to the browser.
 
 ## Data and access
 

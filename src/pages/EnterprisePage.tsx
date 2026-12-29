@@ -21,6 +21,8 @@ import {
   updateDoc,
   writeBatch,
   deleteDoc,
+  disableNetwork,
+  enableNetwork,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
@@ -32,11 +34,18 @@ import { homeWrap } from '@/components/home/HomeSection'
 import {
   ArrowIcon,
   cn,
+  CopyButton,
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui'
 import { EnterpriseBetaNotice } from '@/components/enterprise/EnterpriseBetaNotice'
 import RequestDemo from '@/components/RequestDemo'
+import {
+  DNS_LABEL,
+  dnsHost,
+  dnsValue,
+  isPersonalEmailDomain,
+} from '@/lib/enterpriseVerification'
 import { getFirebaseServices } from '@/lib/firebase'
 
 const input = 'w-full rounded-xl border border-line bg-surface-2 p-2'
@@ -220,6 +229,43 @@ function VerifyEmail() {
   )
 }
 
+/**
+ * Waits until the database will see the email as verified. Right after someone
+ * confirms their email the page knows, but the sign-in token the rules read
+ * can still say "unverified", and every company request would be refused.
+ */
+function VerifiedSession({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<'checking' | 'ready' | 'failed'>(
+    'checking',
+  )
+  useEffect(() => {
+    let live = true
+    async function check() {
+      const { auth, db } = getFirebaseServices()
+      const token = await auth.currentUser?.getIdTokenResult()
+      if (token?.claims.email_verified !== true) {
+        await auth.currentUser?.getIdToken(true)
+        // The open connection still carries the old token, so reconnect.
+        await disableNetwork(db)
+        await enableNetwork(db)
+      }
+      if (live) setState('ready')
+    }
+    void check().catch(() => {
+      if (live) setState('failed')
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  if (state === 'failed')
+    return (
+      <p role="status">Could not check your account. Reload to try again.</p>
+    )
+  if (state === 'checking') return <p role="status">Checking your account…</p>
+  return children
+}
+
 export default function EnterprisePage() {
   const auth = useAuth()
   const { location } = useRoute()
@@ -266,11 +312,13 @@ export default function EnterprisePage() {
         ) : !user.emailVerified ? (
           <VerifyEmail />
         ) : (
-          <DemoWorkspace
-            key={user.uid + ':' + user.email + ':' + params.get('demo')}
-            uid={user.uid}
-            email={user.email}
-          />
+          <VerifiedSession key={user.uid + ':' + user.email}>
+            <DemoWorkspace
+              key={params.get('demo')}
+              uid={user.uid}
+              email={user.email}
+            />
+          </VerifiedSession>
         )}
       </PageShell>
     )
@@ -283,13 +331,14 @@ export default function EnterprisePage() {
   else if (user && !user.emailVerified) actions = <VerifyEmail />
   else if (user) {
     actions = (
-      <Workspace
-        key={user.uid + ':' + user.email}
-        uid={user.uid}
-        email={user.email}
-        open={workspace}
-        setup={setup}
-      />
+      <VerifiedSession key={user.uid + ':' + user.email}>
+        <Workspace
+          uid={user.uid}
+          email={user.email}
+          open={workspace}
+          setup={setup}
+        />
+      </VerifiedSession>
     )
     if (workspace || setup)
       return (
@@ -552,18 +601,46 @@ function CompanySetup({
     }
   }, [db, domain, uid])
 
+  const requestAccess = () =>
+    setDoc(doc(db, 'enterprise_orgs', domain, 'requests', uid), { email })
+
   async function act(work: () => Promise<void>) {
     setBusy(true)
     setMessage('')
     try {
       await work()
     } catch {
-      setMessage(
-        'Request could not be completed. Check your permissions and try again.',
-      )
+      setMessage('Something went wrong. Reload the page and try again.')
     } finally {
       setBusy(false)
     }
+  }
+
+  async function join() {
+    try {
+      await requestAccess()
+    } catch (error) {
+      // The rules refuse a request when the company has no workspace.
+      if (!isDenied(error)) throw error
+      setMessage(
+        `We couldn’t find a workspace for ${domain}. If your company is new here, choose “Register your company”.`,
+      )
+    }
+  }
+
+  async function register() {
+    // If a colleague already set the company up, ask to join it instead.
+    try {
+      await requestAccess()
+      return
+    } catch (error) {
+      if (!isDenied(error)) throw error
+    }
+    await setDoc(doc(db, 'enterprise_registrations', uid), {
+      domain,
+      name: name.trim(),
+      challenge: crypto.randomUUID(),
+    })
   }
 
   if (failed)
@@ -572,95 +649,130 @@ function CompanySetup({
     )
   if (pending === undefined || challenge === undefined)
     return <p role="status">Checking company setup…</p>
-  const pendingNotice = pending && (
-    <p role="status">
-      Access requested. Waiting for your company administrator’s approval.
-    </p>
-  )
+  if (pending)
+    return (
+      <p role="status">
+        Access requested. Waiting for your company administrator’s approval.
+      </p>
+    )
+  if (isPersonalEmailDomain(domain))
+    return (
+      <p role="status">
+        You’re signed in with a personal email. Sign out, then sign in with your
+        work email to set up your company.
+      </p>
+    )
   if (!open)
     return (
       <>
-        {pendingNotice}
-        {challenge && (
-          <Link to="/enterprise?setup" className={primaryButtonClass}>
-            Continue company setup
-          </Link>
-        )}
-        {!pending && (
-          <button
-            type="button"
-            className={challenge ? textAction : primaryButtonClass}
-            disabled={busy}
-            onClick={() =>
-              void act(async () => {
-                await setDoc(
-                  doc(db, 'enterprise_orgs', domain, 'requests', uid),
-                  { email },
-                )
-              })
-            }
-          >
-            Request workspace access
-          </button>
-        )}
-        {!challenge && (
-          <Link to="/enterprise?setup" className={textAction}>
-            Register your company
-          </Link>
-        )}
+        <Link to="/enterprise?setup" className={primaryButtonClass}>
+          {challenge ? 'Continue company setup' : 'Register your company'}
+        </Link>
+        <button
+          type="button"
+          className={textAction}
+          disabled={busy}
+          onClick={() => void act(join)}
+        >
+          Request workspace access
+        </button>
         {message && <p role="status">{message}</p>}
       </>
     )
   return (
     <>
-      {pendingNotice}
       <p className="my-3">Signed in as {email}</p>
-      <form
-        className={panel}
-        onSubmit={(event) => {
-          event.preventDefault()
-          void act(async () => {
-            const token = crypto.randomUUID()
-            await setDoc(doc(db, 'enterprise_registrations', uid), {
-              domain,
-              name: name.trim(),
-              challenge: token,
-            })
-          })
-        }}
-      >
-        <h2 className="text-2xl font-semibold">Register a company</h2>
-        <p>
-          Company domains must be verified by proving control of their DNS
-          records.
-        </p>
-        <label className="block">
-          Company name
-          <input
-            className={input}
-            required
-            maxLength={100}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <button className={primaryButtonClass} disabled={busy}>
-          Generate verification challenge
-        </button>
-        {challenge && (
-          <div className="break-all text-sm">
-            <p>
-              Add the following DNS TXT record, then contact AgentLemon
-              Enterprise support for verification:
-            </p>
-            <p>Host: _agentforce-enterprise.{domain}</p>
-            <p>Value: agentforce-enterprise={challenge}</p>
-            <p>Registration reference: {uid}</p>
-          </div>
-        )}
-      </form>
+      {challenge ? (
+        <DnsSteps domain={domain} challenge={challenge} />
+      ) : (
+        <form
+          className={panel}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void act(register)
+          }}
+        >
+          <h2 className="text-2xl font-semibold">Register a company</h2>
+          <p>
+            Next, you’ll get a code to add to the settings for {domain}. It
+            proves that your company controls that web address.
+          </p>
+          <label className="block">
+            Company name
+            <input
+              className={input}
+              required
+              maxLength={100}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <button className={primaryButtonClass} disabled={busy}>
+            Get your code
+          </button>
+        </form>
+      )}
       <p role="status">{message}</p>
     </>
+  )
+}
+
+const isDenied = (error: unknown) =>
+  (error as { code?: string }).code === 'permission-denied'
+
+function DnsSteps({
+  domain,
+  challenge,
+}: {
+  domain: string
+  challenge: string
+}) {
+  const value = dnsValue(challenge)
+  return (
+    <section className={panel}>
+      <h2 className="text-2xl font-semibold">Add your code</h2>
+      <p>
+        Sign in where your company manages {domain} (for example GoDaddy,
+        Namecheap or Cloudflare), open the DNS settings and add this record. If
+        someone else looks after your website, send them these details.
+      </p>
+      <dl className="space-y-3">
+        <DnsField label="Type" value="TXT" />
+        <DnsField label="Name or host" value={DNS_LABEL} copy />
+        <DnsField label="Value" value={value} copy />
+      </dl>
+      <p className="text-sm break-words text-fg-muted">
+        The full name is {dnsHost(domain)}. Most providers add your web address
+        for you. If yours doesn’t, enter the full name.
+      </p>
+      <p>
+        We look for the code about every 30 minutes and open your workspace when
+        we find it. New DNS records can take up to 48 hours to appear. You can
+        close this page and come back later.
+      </p>
+    </section>
+  )
+}
+
+function DnsField({
+  label,
+  value,
+  copy = false,
+}: {
+  label: string
+  value: string
+  copy?: boolean
+}) {
+  return (
+    <div>
+      <dt className="text-sm text-fg-muted">{label}</dt>
+      <dd className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 break-all">{value}</code>
+        {copy && (
+          <CopyButton text={value} label={`Copy ${label.toLowerCase()}`} />
+        )}
+      </dd>
+    </div>
   )
 }
 

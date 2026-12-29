@@ -1,10 +1,11 @@
-// Run against the emulator preview with Auth and Firestore emulators running.
+// Run with tsx against the emulator preview with Auth and Firestore emulators running.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { verifyRegistration } from '../../scripts/enterpriseRegistrations.ts'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -34,7 +35,6 @@ for (const width of [1440, 375]) {
     const org = db.collection('enterprise_orgs').doc(domain)
     const membership = org.collection('members').doc(uid)
     const request = org.collection('requests').doc(uid)
-    await org.set({ name: 'Practice company' })
     await page.addInitScript((id) => {
       localStorage.setItem(
         'agentlemon.profile.' + id,
@@ -118,7 +118,10 @@ for (const width of [1440, 375]) {
     }
     // Each way to close it, and it stays closed on return in this session.
     for (const close of [
-      () => notice.getByRole('button', { name: 'Got it' }).click(),
+      // Phones show a one-line notice with only the × button.
+      ...(width >= 768
+        ? [() => notice.getByRole('button', { name: 'Got it' }).click()]
+        : []),
       () => notice.getByRole('button', { name: 'Close' }).click(),
       () => page.keyboard.press('Escape'),
     ]) {
@@ -165,17 +168,53 @@ for (const width of [1440, 375]) {
     await button('I have verified my email').click()
     await join.waitFor()
     await checkLanding()
+    // A new company has no workspace to join, and is told what to do instead.
+    await join.click()
+    await main
+      .getByText(/find a workspace for .*Register your company/)
+      .waitFor()
     await link('Register your company').click()
     await main.getByLabel('Company name').fill('Practice company')
-    await button('Generate verification challenge').click()
-    const record = main.getByText(/^Value: agentforce-enterprise=/)
+    await button('Get your code').click()
+    const record = main.getByText(/^agentlemon-enterprise=/)
     await record.waitFor()
+    await main.getByText('_agentlemon-enterprise', { exact: true }).waitFor()
+    await main
+      .getByText(`The full name is _agentlemon-enterprise.${domain}.`)
+      .waitFor()
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
     const token = await record.textContent()
     await back.click()
     await link('Continue company setup').click()
     assert.equal(await record.textContent(), token)
+    // Coming back never replaces a code that may already be in DNS.
+    assert.equal(await button('Get your code').count(), 0)
+    // The page opens the workspace by itself once the job finds the code.
+    const registration = db.collection('enterprise_registrations').doc(uid)
+    assert.equal(
+      await verifyRegistration(db, accounts, uid, async (host) =>
+        host === '_agentlemon-enterprise.' + domain ? [[token]] : [],
+      ),
+      'opened',
+    )
+    await open.waitFor()
+    await open.click()
+    await main
+      .getByText('Practice company · Private repository · Administrator')
+      .waitFor()
     await back.click()
-    await join.click()
+    // Back to an outsider: registering a company that exists asks to join it.
+    await membership.delete()
+    await link('Register your company').click()
+    await main.getByLabel('Company name').fill('Practice company')
+    await button('Get your code').click()
+    await pending.waitFor()
+    assert.equal((await registration.get()).exists, false)
+    await back.click()
     await pending.waitFor()
     assert.equal((await request.get()).data().email, email)
 
