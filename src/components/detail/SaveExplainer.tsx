@@ -43,6 +43,9 @@ function Body({ title, lines }: { title: string; lines: readonly string[] }) {
 /**
  * Wraps a button with a hover and keyboard-focus card, on screens wide
  * enough to hover. `hidden` turns it off while the button's own menu is open.
+ * Phones get no card at all (`max-sm:hidden`), not just an invisible one: an
+ * invisible card still takes up room and made the page slide sideways. They
+ * use the info button below.
  */
 export function HoverExplainer({
   title,
@@ -61,7 +64,7 @@ export function HoverExplainer({
       {!hidden && (
         <span
           role="tooltip"
-          className="pointer-events-none invisible absolute left-1/2 top-full z-30 mt-3 w-72 -translate-x-1/2 border border-fg bg-surface px-4 py-3 text-left font-normal opacity-0 shadow-lift transition-opacity delay-0 duration-150 sm:group-focus-within/explain:visible sm:group-focus-within/explain:opacity-100 sm:group-focus-within/explain:delay-300 sm:group-hover/explain:visible sm:group-hover/explain:opacity-100 sm:group-hover/explain:delay-300"
+          className="pointer-events-none invisible absolute left-1/2 top-full max-sm:hidden z-30 mt-3 w-72 -translate-x-1/2 border border-fg bg-surface px-4 py-3 text-left font-normal opacity-0 shadow-lift transition-opacity delay-0 duration-150 sm:group-focus-within/explain:visible sm:group-focus-within/explain:opacity-100 sm:group-focus-within/explain:delay-300 sm:group-hover/explain:visible sm:group-hover/explain:opacity-100 sm:group-hover/explain:delay-300"
         >
           <span
             aria-hidden="true"
