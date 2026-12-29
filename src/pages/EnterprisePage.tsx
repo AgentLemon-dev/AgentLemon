@@ -39,6 +39,7 @@ import {
   secondaryButtonClass,
 } from '@/components/ui'
 import { EnterpriseBetaNotice } from '@/components/enterprise/EnterpriseBetaNotice'
+import { BookOpen, Users } from 'lucide-react'
 import RequestDemo from '@/components/RequestDemo'
 import {
   DNS_LABEL,
@@ -266,11 +267,36 @@ function VerifiedSession({ children }: { children: ReactNode }) {
   return children
 }
 
+/** The screens of a company workspace: `/enterprise?workspace=<view>`. */
+type WorkspaceView = 'home' | 'library' | 'access'
+type WorkspaceInfo = { uid: string; name: string; admin: boolean }
+
+const libraryPath = '/enterprise?workspace=library'
+const accessPath = '/enterprise?workspace=access'
+
 export default function EnterprisePage() {
   const auth = useAuth()
   const { location } = useRoute()
   const params = new URLSearchParams(location.search)
   const user = auth.user
+  const [loadedInfo, setInfo] = useState<WorkspaceInfo>()
+  const info = loadedInfo?.uid === user?.uid ? loadedInfo : undefined
+  const asked = params.get('workspace')
+  const view: WorkspaceView =
+    asked === 'library' || asked === 'access' ? asked : 'home'
+
+  // The router treats a new query string as the same page, so moving between
+  // the workspace screens has to announce the new heading here.
+  const lastView = useRef(view)
+  useEffect(() => {
+    if (lastView.current === view) return
+    lastView.current = view
+    window.scrollTo(0, 0)
+    document
+      .querySelector<HTMLElement>('main h1')
+      ?.focus({ preventScroll: true })
+  }, [view])
+
   const restoring = <p role="status">Restoring session…</p>
 
   if (params.has('demo')) {
@@ -335,20 +361,35 @@ export default function EnterprisePage() {
         <Workspace
           uid={user.uid}
           email={user.email}
-          open={workspace}
+          view={workspace ? view : undefined}
           setup={setup}
+          onInfo={setInfo}
         />
       </VerifiedSession>
     )
-    if (workspace || setup)
+    if (workspace || setup) {
+      const title = !workspace
+        ? 'Company setup'
+        : view === 'library'
+          ? 'Company library'
+          : view === 'access'
+            ? 'Employee access'
+            : info
+              ? `${info.name} workspace`
+              : 'Your workspace'
+      const inside = workspace && view !== 'home' && info?.admin
       return (
-        <PageShell title={workspace ? 'Your workspace' : 'Company setup'}>
-          <Link className={textAction} to="/enterprise">
-            Back to Enterprise Beta
+        <PageShell title={title} wide={workspace && view === 'home'}>
+          <Link
+            className={textAction}
+            to={inside ? '/enterprise?workspace' : '/enterprise'}
+          >
+            {inside ? 'Back to workspace home' : 'Back to Enterprise Beta'}
           </Link>
           {actions}
         </PageShell>
       )
+    }
   }
   return <EnterpriseLanding>{actions}</EnterpriseLanding>
 }
@@ -499,9 +540,16 @@ type CompanyAccount = { uid: string; email: string }
 function Workspace({
   uid,
   email,
-  open,
+  view,
   setup,
-}: CompanyAccount & { open: boolean; setup: boolean }) {
+  onInfo,
+}: CompanyAccount & {
+  /** Undefined on the landing page, which only offers the way in. */
+  view?: WorkspaceView
+  setup: boolean
+  onInfo: (info: WorkspaceInfo) => void
+}) {
+  const { go } = useRoute()
   const domain = email.split('@')[1]?.toLowerCase() ?? ''
   const { db } = getFirebaseServices()
   const [membership, setMembership] = useState<DocumentData | null>()
@@ -520,6 +568,13 @@ function Workspace({
     [db, domain, uid],
   )
 
+  // Members can only use the library, so they skip the home screen.
+  const membersOnly =
+    membership?.active && membership.role !== 'admin' && view !== undefined
+  useEffect(() => {
+    if (membersOnly && view !== 'library') go(libraryPath, { replace: true })
+  }, [membersOnly, view, go])
+
   if (failed)
     return (
       <p role="status">Could not check company access. Reload to try again.</p>
@@ -534,7 +589,7 @@ function Workspace({
         Company access is disabled. Contact your company administrator.
       </p>
     )
-  if (!open)
+  if (!view)
     return (
       <Link to="/enterprise?workspace" className={primaryButtonClass}>
         Open your workspace <ArrowIcon />
@@ -547,6 +602,8 @@ function Workspace({
       uid={uid}
       email={email}
       admin={membership.role === 'admin'}
+      view={membersOnly ? 'library' : view}
+      onInfo={onInfo}
     />
   )
 }
@@ -782,12 +839,17 @@ function Repository({
   email,
   admin,
   demo = false,
+  view,
+  onInfo,
 }: {
   domain: string
   uid: string
   email: string
   admin: boolean
   demo?: boolean
+  /** One workspace screen. A demo has none and shows everything on one page. */
+  view?: WorkspaceView
+  onInfo?: (info: WorkspaceInfo) => void
 }) {
   const { db } = getFirebaseServices()
   const org = doc(db, demo ? 'enterprise_demos' : 'enterprise_orgs', domain)
@@ -807,6 +869,8 @@ function Repository({
   const [category, setCategory] = useState('')
   const [kind, setKind] = useState('agent')
   const [file, setFile] = useState<File | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [load, setLoad] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -830,15 +894,18 @@ function Repository({
       } while (cursor)
       return result
     }
-    setCompany((await getDocFromServer(org)).data()?.name ?? domain)
+    const name = (await getDocFromServer(org)).data()?.name ?? domain
+    setCompany(name)
+    onInfo?.({ uid, name, admin })
     setItems(await read('items'))
     if (admin) {
       setRequests(await read('requests'))
       setMembers(await read('members'))
     }
-  }, [db, domain, admin, demo])
+    setLoad('ready')
+  }, [db, domain, admin, demo, uid, onInfo])
   useEffect(() => {
-    void refresh().catch(() => setMessage('Unable to load your repository.'))
+    void refresh().catch(() => setLoad('failed'))
   }, [refresh])
   async function act(work: () => Promise<void>) {
     setBusy(true)
@@ -855,6 +922,7 @@ function Repository({
     }
   }
   function reset() {
+    setAdding(false)
     setEditing(null)
     setName('')
     setDescription('')
@@ -864,7 +932,6 @@ function Repository({
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = event.currentTarget
     void act(async () => {
       if (
         (!editing && !file) ||
@@ -894,119 +961,227 @@ function Repository({
           createdAt: serverTimestamp(),
         })
       reset()
-      form.reset()
     })
   }
-  return (
-    <div className="space-y-6">
-      <p className="font-semibold text-success-text">
-        {company} · {demo ? 'Enterprise Demo' : 'Private repository'} ·{' '}
-        {admin ? 'Administrator' : 'Member'}
+  if (load === 'failed')
+    return (
+      <p role="status">
+        Could not load your workspace. Reload the page to try again.
       </p>
-      <form className={panel} onSubmit={submit}>
-        <h2 className="text-2xl font-semibold">
-          {editing ? 'Edit item' : 'Upload an agent or skill'}
-        </h2>
-        <label className="block">
-          Name
-          <input
-            className={input}
-            required
-            maxLength={100}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label className="block">
-          Description
-          <textarea
-            className={input}
-            maxLength={2000}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-        <label className="block">
-          Category
-          <input
-            className={input}
-            maxLength={80}
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          />
-        </label>
-        <label className="block">
-          Type
-          <select
-            className={input}
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
+    )
+  if (load === 'loading') return <p role="status">Loading your workspace…</p>
+
+  if (view === 'home')
+    return (
+      <>
+        <p className="mb-6 text-base text-fg-muted">What do you want to do?</p>
+        <div className="grid gap-5 md:grid-cols-2">
+          <Door
+            to={libraryPath}
+            title="Company library"
+            icon={
+              <BookOpen
+                className="size-12 md:size-16"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            }
+            className="bg-accent text-accent-ink"
           >
-            <option value="agent">Agent</option>
-            <option value="skill">Skill</option>
-          </select>
-        </label>
-        <label className="block">
-          Package (maximum 256 KiB)
-          <input
-            key={editing ?? 'new'}
-            type="file"
-            required={!editing}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </label>
-        <button className={primaryButtonClass} disabled={busy}>
-          {editing ? 'Save changes' : 'Upload privately'}
-        </button>
-        {editing && (
-          <button type="button" className="ml-3 underline" onClick={reset}>
+            {items.length === 0
+              ? 'Add the first agent or skill for your team.'
+              : `${count(items.length, 'agent or skill', 'agents and skills')} your team shares.`}
+          </Door>
+          <Door
+            to={accessPath}
+            title="Employee access"
+            icon={
+              <Users
+                className="size-12 md:size-16"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            }
+            className="bg-surface text-fg"
+            badge={requests.length > 0 && `${requests.length} waiting`}
+          >
+            {count(
+              members.filter((member) => member.active).length,
+              'person',
+              'people',
+            )}
+            {requests.length > 0
+              ? `, plus ${count(requests.length, 'request', 'requests')} to join.`
+              : ' can use this workspace.'}
+          </Door>
+        </div>
+      </>
+    )
+
+  const words = search.toLowerCase()
+  const found = items.filter((item) =>
+    [item.name, item.description, item.category, item.kind, item.creator]
+      .join(' ')
+      .toLowerCase()
+      .includes(words),
+  )
+  const refreshButton = (label: string) => (
+    <button
+      type="button"
+      className={textAction}
+      disabled={busy}
+      onClick={() => void act(async () => {})}
+    >
+      {label}
+    </button>
+  )
+
+  const library = (
+    <section className="space-y-4">
+      {!view && <h2 className="text-2xl font-semibold">Company library</h2>}
+      {adding || editing ? (
+        <form key={editing ?? 'new'} className={panel} onSubmit={submit}>
+          <h2 className="text-2xl font-semibold">
+            {editing ? 'Edit item' : 'Add an agent or skill'}
+          </h2>
+          <label className="block">
+            Name
+            <input
+              ref={focusField}
+              className={input}
+              required
+              maxLength={100}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            Description
+            <textarea
+              className={input}
+              maxLength={2000}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            Category
+            <input
+              className={input}
+              maxLength={80}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            Type
+            <select
+              className={input}
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+            >
+              <option value="agent">Agent</option>
+              <option value="skill">Skill</option>
+            </select>
+          </label>
+          <label className="block">
+            Package (maximum 256 KiB)
+            <input
+              key={editing ?? 'new'}
+              type="file"
+              required={!editing}
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
+          <button className={primaryButtonClass} disabled={busy}>
+            {editing ? 'Save changes' : 'Upload privately'}
+          </button>
+          <button
+            type="button"
+            className={cn(textAction, 'ml-4')}
+            onClick={reset}
+          >
             Cancel
           </button>
-        )}
-      </form>
-      <section className="space-y-3">
-        <h2 className="text-2xl font-semibold">Company library</h2>
-        <input
-          type="search"
-          className={input}
-          aria-label="Search company library"
-          placeholder="Search agents and skills"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        </form>
+      ) : (
         <button
-          className="text-sm underline"
-          disabled={busy}
-          onClick={() => void act(async () => {})}
+          type="button"
+          className={primaryButtonClass}
+          onClick={() => setAdding(true)}
         >
-          Refresh library
+          Add an agent or skill
         </button>
-        {items.length === 0 && <p>No private items yet.</p>}
-        {items
-          .filter((item) =>
-            [
-              item.name,
-              item.description,
-              item.category,
-              item.kind,
-              item.creator,
-            ]
-              .join(' ')
-              .toLowerCase()
-              .includes(search.toLowerCase()),
-          )
-          .map((item) => (
-            <article className={panel} key={item.id}>
-              <h3 className="text-lg font-semibold tracking-normal">
+      )}
+      <input
+        type="search"
+        className={input}
+        aria-label="Search company library"
+        placeholder="Search agents and skills"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      {items.length === 0 ? (
+        <p>Nothing here yet. Add the first agent or skill for your team.</p>
+      ) : (
+        found.length === 0 && <p>Nothing matches your search.</p>
+      )}
+      <ul className={rows}>
+        {found.map((item) => (
+          <li className={row} key={item.id}>
+            <div className="min-w-0 flex-[1_1_16rem]">
+              <h3 className="flex items-center gap-2 text-base font-semibold tracking-normal break-words">
+                <KindDots kind={item.kind === 'skill' ? 'skill' : 'agent'} />
                 {item.name}
               </h3>
-              <p className="text-xs">
-                {item.kind} · {item.category} · {item.creator} ·{' '}
-                {item.createdAt?.toDate().toLocaleDateString()}
-              </p>
               <p className="break-words">{item.description}</p>
+              <p className="text-xs break-words text-fg-muted">
+                {[
+                  item.kind === 'skill' ? 'Skill' : 'Agent',
+                  item.category,
+                  item.creator,
+                  item.createdAt?.toDate().toLocaleDateString(),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4">
+              {(admin || item.owner === uid) && (
+                <>
+                  <button
+                    type="button"
+                    className={textAction}
+                    aria-label={`Edit ${item.name}`}
+                    onClick={() => {
+                      setEditing(item.id)
+                      setName(item.name)
+                      setDescription(item.description)
+                      setCategory(item.category)
+                      setKind(item.kind)
+                      setFile(null)
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className={textAction}
+                    aria-label={`Delete ${item.name}`}
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm('Delete this private item?'))
+                        void act(() => deleteDoc(doc(org, 'items', item.id)))
+                    }}
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
               <button
-                className={primaryButtonClass}
+                type="button"
+                className={secondaryButtonClass}
+                aria-label={`Download ${item.name}`}
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
@@ -1030,79 +1205,73 @@ function Repository({
               >
                 Download
               </button>
-              {(admin || item.owner === uid) && (
-                <>
-                  <button
-                    className="ml-3 underline"
-                    onClick={() => {
-                      setEditing(item.id)
-                      setName(item.name)
-                      setDescription(item.description)
-                      setCategory(item.category)
-                      setKind(item.kind)
-                      setFile(null)
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="ml-3 underline"
-                    disabled={busy}
-                    onClick={() => {
-                      if (confirm('Delete this private item?'))
-                        void act(() => deleteDoc(doc(org, 'items', item.id)))
-                    }}
-                  >
-                    Delete
-                  </button>
-                </>
-              )}
-            </article>
-          ))}
-      </section>
-      {admin && (
-        <section className={panel}>
-          <h2 className="text-2xl font-semibold">Employee access</h2>
-          {demo && (
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void act(async () => {
-                  const address = inviteEmail.trim().toLowerCase()
-                  await setDoc(doc(org, 'invites', address), { email: address })
-                  setInviteEmail('')
-                  setMessage(
-                    'Invitation saved. Share the code below with your coworker.',
-                  )
-                })
-              }}
-            >
-              <label className="block">
-                Coworker company email
-                <input
-                  type="email"
-                  className={input}
-                  required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                />
-              </label>
-              <button className={primaryButtonClass} disabled={busy}>
-                Invite coworker
-              </button>
-              <p className="break-all text-sm">Invitation code: {domain}</p>
-              <p>
-                Share this code privately. Invited coworkers must verify their
-                email and request access for your approval.
-              </p>
-            </form>
-          )}
-          {requests.map((request) => (
-            <div className="flex flex-wrap gap-2" key={request.id}>
-              <span>{request.email}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {refreshButton('Refresh library')}
+    </section>
+  )
+
+  const access = admin && (
+    <section className="space-y-4">
+      {view ? (
+        <p className="text-base text-fg-muted">
+          Approve new people and manage who can use this workspace.
+        </p>
+      ) : (
+        <h2 className="text-2xl font-semibold">Employee access</h2>
+      )}
+      {demo && (
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void act(async () => {
+              const address = inviteEmail.trim().toLowerCase()
+              await setDoc(doc(org, 'invites', address), { email: address })
+              setInviteEmail('')
+              setMessage(
+                'Invitation saved. Share the code below with your coworker.',
+              )
+            })
+          }}
+        >
+          <label className="block">
+            Coworker company email
+            <input
+              type="email"
+              className={input}
+              required
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+            />
+          </label>
+          <button className={primaryButtonClass} disabled={busy}>
+            Invite coworker
+          </button>
+          <p className="break-all text-sm">Invitation code: {domain}</p>
+          <p>
+            Share this code privately. Invited coworkers must verify their email
+            and request access for your approval.
+          </p>
+        </form>
+      )}
+      <h3 className="text-lg font-semibold tracking-normal">
+        Requests to join
+      </h3>
+      {requests.length === 0 && (
+        <p>No one is waiting. New requests will show up here.</p>
+      )}
+      <ul className={rows}>
+        {requests.map((request) => (
+          <li className={row} key={request.id}>
+            <Person email={request.email} waiting />
+            <div className="flex flex-wrap items-center gap-x-4">
               <button
+                type="button"
                 className={primaryButtonClass}
+                aria-label={`Approve ${request.email}`}
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
@@ -1120,7 +1289,9 @@ function Repository({
                 Approve
               </button>
               <button
-                className="underline"
+                type="button"
+                className={textAction}
+                aria-label={`Decline ${request.email}`}
                 disabled={busy}
                 onClick={() =>
                   void act(() => deleteDoc(doc(org, 'requests', request.id)))
@@ -1129,31 +1300,31 @@ function Repository({
                 Decline
               </button>
             </div>
-          ))}
-          {members.map((member) => (
-            <div className="flex flex-wrap gap-2" key={member.id}>
-              <span>
-                {member.email} · {member.role} ·{' '}
-                {member.active ? 'Active' : 'Disabled'}
-              </span>
-              {member.id !== uid && (
-                <>
+          </li>
+        ))}
+      </ul>
+      {refreshButton('Check for new requests')}
+      <h3 className="text-lg font-semibold tracking-normal">
+        People with access
+      </h3>
+      <ul className={rows}>
+        {members.map((member) => (
+          <li className={row} key={member.id}>
+            <Person
+              email={member.email}
+              detail={
+                (member.role === 'admin' ? 'Administrator' : 'Member') +
+                (member.id === uid ? ' (you)' : '') +
+                (member.active ? '' : ' · Access is off')
+              }
+            />
+            {member.id !== uid && (
+              <div className="flex flex-wrap items-center gap-x-4">
+                {!demo && (
                   <button
-                    className="underline"
+                    type="button"
+                    className={textAction}
                     disabled={busy}
-                    onClick={() =>
-                      void act(() =>
-                        updateDoc(doc(org, 'members', member.id), {
-                          active: !member.active,
-                        }),
-                      )
-                    }
-                  >
-                    {member.active ? 'Disable' : 'Enable'}
-                  </button>
-                  <button
-                    className="underline"
-                    disabled={busy || demo}
                     onClick={() =>
                       void act(() =>
                         updateDoc(doc(org, 'members', member.id), {
@@ -1162,15 +1333,123 @@ function Repository({
                       )
                     }
                   >
-                    {member.role === 'admin' ? 'Make member' : 'Make admin'}
+                    {member.role === 'admin'
+                      ? 'Make member'
+                      : 'Make administrator'}
                   </button>
-                </>
-              )}
-            </div>
-          ))}
-        </section>
+                )}
+                <button
+                  type="button"
+                  className={textAction}
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() =>
+                      updateDoc(doc(org, 'members', member.id), {
+                        active: !member.active,
+                      }),
+                    )
+                  }
+                >
+                  {member.active ? 'Turn off access' : 'Turn on access'}
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+
+  return (
+    <div className="mt-2 space-y-8">
+      {demo && (
+        <p className="font-semibold text-success-text">
+          {company} · Enterprise Demo · {admin ? 'Administrator' : 'Member'}
+        </p>
       )}
+      {view !== 'access' && library}
+      {view !== 'library' && access}
       <p role="status">{message}</p>
+    </div>
+  )
+}
+
+const rows = 'divide-y divide-line/55 border-y border-line/55 empty:hidden'
+const row = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4'
+
+const focusField = (field: HTMLElement | null) => field?.focus()
+
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`
+
+function Door({
+  to,
+  title,
+  icon,
+  badge,
+  className,
+  children,
+}: {
+  to: string
+  title: string
+  icon: ReactNode
+  badge?: ReactNode
+  className: string
+  children: ReactNode
+}) {
+  return (
+    <Link
+      to={to}
+      className={cn(
+        'flex min-h-56 flex-col justify-between gap-6 rounded-2xl border border-line p-6 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg md:min-h-96 md:p-9',
+        className,
+      )}
+    >
+      <span className="flex items-start justify-between gap-3">
+        {icon}
+        {badge && (
+          <span className="rounded-full bg-fg px-3 py-1 text-sm font-semibold text-surface">
+            {badge}
+          </span>
+        )}
+      </span>
+      <span className="flex flex-col gap-2">
+        <span className="text-2xl font-semibold tracking-[-0.02em] md:text-4xl">
+          {title}
+        </span>
+        <span className="text-base">{children}</span>
+        <span className="text-base font-semibold underline underline-offset-4">
+          Open
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+function Person({
+  email,
+  detail,
+  waiting = false,
+}: {
+  email: string
+  detail?: string
+  waiting?: boolean
+}) {
+  return (
+    <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex size-10 shrink-0 items-center justify-center rounded-full text-base font-semibold',
+          waiting ? 'bg-accent text-accent-ink' : 'bg-surface-2 text-fg',
+        )}
+      >
+        {email.charAt(0).toUpperCase()}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-base font-semibold break-all">{email}</span>
+        {detail && <span className="text-fg-muted">{detail}</span>}
+      </span>
     </div>
   )
 }
