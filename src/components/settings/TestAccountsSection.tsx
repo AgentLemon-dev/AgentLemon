@@ -13,7 +13,7 @@ const MODES: { id: TestAccountMode; label: string; help: string }[] = [
   {
     id: 'always',
     label: 'Fresh on every sign-in',
-    help: 'Profile, username, items, stack, follows and bookmarks are wiped each time. The welcome pop-up and Academy show again.',
+    help: 'Profile, username, items, stack, follows and Liked list are wiped each time. The welcome pop-up and Academy show again.',
   },
   {
     id: 'once',

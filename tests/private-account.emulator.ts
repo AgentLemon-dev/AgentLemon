@@ -44,7 +44,7 @@ test('a private account cannot make anything public', async () => {
     const privacy = (on: boolean) =>
       setDoc(doc(as('alice'), 'account_privacy', 'alice'), { private: on })
     const saves = (visibility: string) =>
-      setDoc(doc(as('alice'), 'profile_saves', 'alice'), {
+      setDoc(doc(as('alice'), 'liked', 'alice'), {
         items: [],
         visibility,
         updated_at: serverTimestamp(),
@@ -58,7 +58,7 @@ test('a private account cannot make anything public', async () => {
       stacks: [],
       updated_at: serverTimestamp(),
     })
-    await assertSucceeds(read('carol', 'profile_saves/alice'))
+    await assertSucceeds(read('carol', 'liked/alice'))
 
     await privacy(true)
     await env.withSecurityRulesDisabled(async (c) => {
@@ -79,8 +79,8 @@ test('a private account cannot make anything public', async () => {
     // An older Public bookmarks tab reaches friends only; shared stacks reach
     // every approved follower.
     for (const uid of ['alice', 'bob'])
-      await assertSucceeds(read(uid, 'profile_saves/alice'))
-    await assertFails(read('carol', 'profile_saves/alice'))
+      await assertSucceeds(read(uid, 'liked/alice'))
+    await assertFails(read('carol', 'liked/alice'))
     for (const uid of ['alice', 'bob', 'carol'])
       await assertSucceeds(read(uid, 'profile_stacks/alice'))
     // The old list can still be saved; it cannot be made Public again after.

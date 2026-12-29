@@ -302,7 +302,7 @@ for (const width of [1440, 375]) {
       visibility: 'public',
       name: 'Damaged agent',
     })
-    const saves = db.doc(`profile_saves/${older.uid}`)
+    const saves = db.doc(`liked/${older.uid}`)
     const stored = async () => (await saves.get()).data().visibility
     await saves.set({
       items: ['agent:concept-explainer'],
@@ -334,7 +334,7 @@ for (const width of [1440, 375]) {
     // Clicking the already ticked Friends stores it.
     const second = await visitor(older)
     await second.goto(`${preview}/me`)
-    await second.getByRole('button', { name: /^Bookmarks/ }).click()
+    await second.getByRole('button', { name: /^Liked/ }).click()
     const friends = second.getByRole('radio', { name: 'Friends only' })
     await second.locator('input[type=radio][value=public]:disabled').waitFor()
     assert.equal(await friends.isChecked(), true)

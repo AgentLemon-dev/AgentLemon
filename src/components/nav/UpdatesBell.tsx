@@ -240,8 +240,8 @@ function BellPanel({ uid }: { uid: string }) {
               </p>
             ) : count === 0 ? (
               <p className="px-4 py-6 text-sm text-fg-muted">
-                Nothing new. Changes to the originals of items you saved, review
-                results for your own items, and follow requests show up here.
+                Nothing new. Changes to items you saved or liked, review results
+                for your own items, and follow requests show up here.
               </p>
             ) : (
               <ul className="max-md:space-y-2.5 max-md:p-3">
