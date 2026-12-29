@@ -219,7 +219,7 @@ function setupNotices() {
 }
 
 test('get_my_stack and account_status list newer versions of the other bookmarks', async () => {
-  const { client, other, savedOnly } = setupNotices()
+  const { client, other } = setupNotices()
   const { access_token } = await client.connect()
   const call = async (name: string, args: object = {}) =>
     toolBody(await client.send(rpc(name, args), '/account/mcp', access_token))
