@@ -516,12 +516,13 @@ export async function eraseAccount(
   // 7. Profile, settings and the username, then the sign-in itself.
   await step('profile and settings', async () => {
     for (const path of [
-      `account_privacy/${uid}`,
       `profile_details/${uid}`,
       `profile_about/${uid}`,
       `profile_saves/${uid}`,
       `profile_stacks/${uid}`,
       `connector_grants/${uid}`,
+      // Last, so a run that stops early never opens a private bio or stack.
+      `account_privacy/${uid}`,
     ])
       await remove('profile records', db.doc(path))
     // The username goes only if it is still this person's, and in the same

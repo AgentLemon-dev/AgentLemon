@@ -59,6 +59,10 @@ test('private accounts: bio, links and stacks only for the owner and approved fo
     for (const u of ['carol', 'dan'])
       await assertFails(get(u, 'profile_details/alice'))
 
+    // A closed document says so, so no other photo is shown in its place.
+    const closedView = createProfileDetailsStore(as('dan'), 'dan')
+    assert.equal((await closedView.get('alice')).photoHidden, true)
+
     // Opening your own profile moves them.
     const mine = createProfileDetailsStore(as('alice'), 'alice')
     assert.equal((await mine.get('alice')).bio, 'Secret.')
@@ -84,6 +88,30 @@ test('private accounts: bio, links and stacks only for the owner and approved fo
     )
     assert.equal(approved.bio, 'Secret.')
     assert.deepEqual(approved.links, ['https://example.com/me'])
+
+    // A tab still on the old site saves to the old place after the move.
+    await setDoc(doc(as('alice'), 'profile_details', 'alice'), {
+      bio: 'Newer.',
+      links: [],
+      banner: 'dusk',
+      avatar: 'bolt',
+      updated_at: serverTimestamp(),
+    })
+    assert.equal((await mine.get('alice')).bio, 'Newer.')
+    assert.equal(
+      (await get('alice', 'profile_about/alice')).data()?.bio,
+      'Newer.',
+    )
+
+    // An old friend record gives nothing: Remove and Block must cut access.
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'users/alice/relationships/dan'), {
+        sender_uid: 'dan',
+        status: 'accepted',
+      })
+    })
+    await assertFails(get('dan', 'profile_about/alice'))
+    await assertFails(get('dan', 'profile_stacks/alice'))
 
     // Nobody else can write it, and the shape is checked.
     const about = (uid: string, extra: Record<string, unknown> = {}) =>

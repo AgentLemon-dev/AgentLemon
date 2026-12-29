@@ -23,9 +23,7 @@ service cloud.firestore {
       return !accountPrivate(uid)
         || request.auth.uid == uid
         || exists(followPath(uid, request.auth.uid))
-           && get(followPath(uid, request.auth.uid)).data.status == 'active'
-        || exists(relationshipPath(uid, request.auth.uid))
-           && get(relationshipPath(uid, request.auth.uid)).data.status == 'accepted'; // legacy, see legacyFriend
+           && get(followPath(uid, request.auth.uid)).data.status == 'active';
     }
     function validHandle(handle) {
       return handle is string && handle.matches('^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$')

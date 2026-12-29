@@ -152,11 +152,7 @@ export default function ProfilePage() {
             (mine?.status === 'active' && theirs?.status === 'active'),
           saves,
           stacks,
-          hidden:
-            isPrivate &&
-            other &&
-            mine?.status !== 'active' &&
-            relationship?.status !== 'accepted',
+          hidden: isPrivate && other && mine?.status !== 'active',
         })
     })().catch(() => live && setExtras(null))
     return () => {
@@ -261,7 +257,10 @@ export default function ProfilePage() {
           name={name}
           handle={cleanHandle}
           isPrivate={extras?.isPrivate}
-          googleUrl={extras?.googleUrl ?? null}
+          // A hidden choice of picture must not be replaced by the sign-in photo.
+          googleUrl={
+            extras?.details?.photoHidden ? null : (extras?.googleUrl ?? null)
+          }
           details={extras?.details ?? null}
           itemCounts={itemCounts}
           followCounts={

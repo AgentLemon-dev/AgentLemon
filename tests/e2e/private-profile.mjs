@@ -93,6 +93,9 @@ for (const width of [1440, 375]) {
         updated_at: FieldValue.serverTimestamp(),
       })
     }
+    await db
+      .doc(`users/${closed.uid}`)
+      .update({ avatar_url: 'https://photo.example/me.png' })
     const errors = []
     const shot = async (page, name) => {
       assert.equal(
@@ -118,6 +121,12 @@ for (const width of [1440, 375]) {
       )
       page.on('pageerror', (error) => errors.push(error.message))
       await addCatalogAuthors(page, [closed, open])
+      await page.route('https://photo.example/**', (route) =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>',
+        }),
+      )
       await signIn(page, who.email)
       return page
     }
@@ -150,6 +159,8 @@ for (const width of [1440, 375]) {
 
     await profile(closed)
     await seesNone(closed)
+    // The chosen picture is closed, so the sign-in photo must not replace it.
+    assert.equal(await main.locator('img[src*="photo.example"]').count(), 0)
     await shot(page, '1-not-approved')
     await main
       .getByRole('button', { name: 'Request to follow', exact: true })
