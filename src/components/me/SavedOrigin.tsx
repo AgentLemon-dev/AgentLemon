@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { lockedCopies } from '@/lib/pulled'
+import { lockedCopies, LOCKED_TEXT } from '@/lib/pulled'
 import { copyKey, type CopyKind, type SavedCopy } from '@/lib/savedCopies'
 
 interface Saved {
@@ -45,8 +45,7 @@ export function useSavedCopy(kind: CopyKind, id: string) {
   return { from: saved.copies[key], locked: saved.locked.has(key) }
 }
 
-export const LOCKED_TEXT =
-  'Removed as harmful. This copy is locked: it can’t be installed or shared. You can delete it.'
+export { LOCKED_TEXT }
 
 export function LockedNotice() {
   return (

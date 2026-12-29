@@ -1,4 +1,4 @@
-import { offerPull } from '@/services/pulledItems'
+import { offerPull, releasePull } from '@/services/pulledItems'
 import { displayAuthorHandle, displayAuthorName } from '@/lib/authorBranding'
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import {
@@ -241,6 +241,7 @@ function ReviewItem({ kind, record }: { kind: Kind; record: SkillRecord }) {
     setMessage('')
     try {
       await run()
+      if (action === 'approve') await releasePull('skill', record.id)
       setDone(success)
     } catch (e) {
       setError(

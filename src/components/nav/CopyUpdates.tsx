@@ -113,7 +113,7 @@ export function CopyUpdateRow({
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [replaced, setReplaced] = useState(false)
+  const [replaced, setReplaced] = useState<{ staged: boolean } | null>(null)
   const [both, setBoth] = useState<{ key: CopyKey; name: string } | null>(null)
   const [stacks, setStacks] = useState<StacksDoc | null>(null)
   const [added, setAdded] = useState<string[]>([])
@@ -137,8 +137,7 @@ export function CopyUpdateRow({
   const replace = () =>
     run(async () => {
       const { replaceMine } = await import('@/services/saveCopy')
-      await replaceMine(update)
-      setReplaced(true)
+      setReplaced(await replaceMine(update))
     })
   const keep = () =>
     run(async () => {
@@ -173,7 +172,9 @@ export function CopyUpdateRow({
       </p>
       {replaced ? (
         <p role="status" className="text-sm">
-          Your copy now matches the new version.
+          {replaced.staged
+            ? 'Sent for review. Your public copy stays as it is until the change is approved.'
+            : 'Your copy now matches the new version.'}
         </p>
       ) : both ? (
         <>

@@ -1,4 +1,4 @@
-import { offerPull } from '@/services/pulledItems'
+import { offerPull, releasePull } from '@/services/pulledItems'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
 import { CouncilRoster } from './CouncilRoster'
@@ -51,6 +51,7 @@ function ReviewCard({ row, onChange }: { row: Row; onChange: () => void }) {
     setError('')
     try {
       await (await councilStore()).review(record.id, status, edit)
+      if (status === 'approved') await releasePull('council', record.id)
       if (status === 'rejected' && !edit && record.review_status === 'approved')
         await offerPull('council', record.id)
       onChange()

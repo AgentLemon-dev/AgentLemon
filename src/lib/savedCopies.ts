@@ -200,3 +200,68 @@ export function findCopyUpdates(
       b.updated.localeCompare(a.updated) || a.name.localeCompare(b.name),
   )
 }
+
+/**
+ * A copy was saved under a new web address: its record goes with it, and so do
+ * the council pointers. The old record stays until the old copy is deleted.
+ */
+export function linkMovedCopy(
+  doc: SavedCopiesDoc,
+  from: CopyKey,
+  to: CopyKey,
+  now: Date,
+): SavedCopiesDoc {
+  const copies = { ...doc.copies }
+  if (copies[from]) copies[to] = copies[from]
+  for (const [key, entry] of Object.entries(copies) as [CopyKey, SavedCopy][])
+    if (entry.council === from) copies[key] = { ...entry, council: to }
+  return addCopies(doc, copies, now)
+}
+
+/** Forget deleted copies. Members of a deleted council stand on their own. */
+export function removeCopies(
+  doc: SavedCopiesDoc,
+  keys: readonly CopyKey[],
+  now: Date,
+): SavedCopiesDoc {
+  const gone = new Set(keys)
+  const copies = {} as Record<CopyKey, SavedCopy>
+  for (const [key, entry] of Object.entries(doc.copies) as [
+    CopyKey,
+    SavedCopy,
+  ][]) {
+    if (gone.has(key)) continue
+    if (entry.council && gone.has(entry.council)) {
+      const alone = { ...entry }
+      delete alone.council
+      copies[key] = alone
+    } else copies[key] = entry
+  }
+  return { ...doc, copies, updated_at: now.toISOString() }
+}
+
+/** True when the record mentions this copy at all. */
+export const mentionsCopy = (doc: SavedCopiesDoc, key: CopyKey) =>
+  Object.entries(doc.copies).some(
+    ([name, entry]) => name === key || entry.council === key,
+  )
+
+/**
+ * The author dropped these members from their council. My copies stay as
+ * ordinary saved copies, quiet about the version already shown.
+ */
+export function detachMembers(
+  doc: SavedCopiesDoc,
+  dropped: ReadonlyMap<CopyKey, string | undefined>,
+  now: Date,
+): SavedCopiesDoc {
+  const copies = { ...doc.copies }
+  for (const [key, seen] of dropped) {
+    const entry = copies[key]
+    if (!entry) continue
+    const alone = { ...entry, ...(seen ? { seen } : {}) }
+    delete alone.council
+    copies[key] = alone
+  }
+  return { ...doc, copies, updated_at: now.toISOString() }
+}

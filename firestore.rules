@@ -256,12 +256,6 @@ service cloud.firestore {
           && !existsAfter(followPath(uid, blockedUid));
       }
     }
-    // One-way follows and public/private accounts. A private account holds new
-    // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.
-    // A person's request to erase their account (README section 4, 2026-12-27).
-    // Only the scheduled job reads, changes or removes it, with Admin access. A
-    // person can ask once, never an admin account, and only within 10 minutes of
-    // signing in, so a borrowed, still-open session cannot erase an account.
     // Items removed as harmful, so saved copies can be locked (README section
     // 4, 2026-12-29). Keys only; admins write it.
     match /pulled_items/current {
@@ -272,6 +266,12 @@ service cloud.firestore {
         && request.resource.data.keys.size() <= 2000
         && request.resource.data.updated_at is string;
     }
+    // One-way follows and public/private accounts. A private account holds new
+    // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.
+    // A person's request to erase their account (README section 4, 2026-12-27).
+    // Only the scheduled job reads, changes or removes it, with Admin access. A
+    // person can ask once, never an admin account, and only within 10 minutes of
+    // signing in, so a borrowed, still-open session cannot erase an account.
     match /account_deletions/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid && !frozenAccount(uid)

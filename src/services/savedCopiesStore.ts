@@ -41,6 +41,7 @@ export function createSavedCopiesStore(db: Firestore, uid: string) {
       })
     },
     async pulled(): Promise<ReadonlySet<string>> {
+      // getDoc asks the server and only falls back to the cache when offline.
       const snapshot = await getDoc(doc(db, 'pulled_items', 'current'))
       return readPulled(snapshot.data())
     },

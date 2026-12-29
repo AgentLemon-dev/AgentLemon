@@ -737,6 +737,7 @@ async function saveItem(
   const needsFixes = warnings.length > 0 && saveAnyway !== true
   let pins: Awaited<ReturnType<typeof councilsPinning>> | undefined
   if (asNewVersion) {
+    await refuseLocked(context, `${kind}:${record.id}`)
     const current = requirePrivateUpdate(await ownedItem(context, path, true))
     if (needsFixes) return needsRevision(warnings, readiness)
     const { updated_at } = manifest.stats
@@ -866,6 +867,7 @@ async function saveCouncil(input: unknown, context: Context) {
         idWithHandle(manifest.id, person.handle),
       ),
     )
+  if (asNewVersion) await refuseLocked(context, `council:${manifest.id}`)
   const existing = await ownedItem(context, path, asNewVersion)
   const current = asNewVersion ? requirePrivateUpdate(existing) : null
   const updatedAt = new Date(time).toISOString()

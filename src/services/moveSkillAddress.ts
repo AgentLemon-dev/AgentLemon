@@ -48,6 +48,12 @@ export async function moveItemAddress(
     deleted: false,
     note: `${why} The old copy (${from}) stays in My items; delete it there when you are ready.`,
   })
+  // First, so the lock and the notices are never left behind.
+  try {
+    await (await import('@/services/copyLocks')).moveCopyRecord(kind, from, to)
+  } catch {
+    return keep('Its record of where it was saved from could not be moved.')
+  }
   try {
     const store = await stackStore()
     const { doc } = await store.load()

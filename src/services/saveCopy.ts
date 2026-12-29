@@ -6,14 +6,16 @@ import { agentRepository } from '@/lib/agentRepository'
 import {
   addCopies,
   copyKey,
+  detachMembers,
   markSeenCopies,
+  removeCopies,
   splitKey,
   type CopyKey,
   type CopyKind,
   type CopyUpdate,
-  type SavedCopiesDoc,
   type SavedCopy,
 } from '@/lib/savedCopies'
+import { runReplaceCouncil } from '@/lib/replaceCouncil'
 import { skillRepository } from '@/lib/skillRepository'
 import type { AgentManifest } from '@/types/agent'
 import type { CouncilRecord } from '@/types/council'
@@ -46,6 +48,13 @@ export async function loadPublicManifest(
 
 export const displayName = (manifest: { name: string; title?: string }) =>
   manifest.title || manifest.name
+
+async function unrecord(keys: CopyKey[]) {
+  const store = await savedCopiesStore()
+  await store
+    .change((current) => removeCopies(current, keys, new Date()))
+    .catch((error) => console.warn('Could not tidy saved copies.', error))
+}
 
 async function record(added: Partial<Record<CopyKey, SavedCopy>>) {
   const store = await savedCopiesStore()
@@ -91,21 +100,24 @@ export async function saveItem(
   rename?: string,
 ): Promise<string> {
   const id = copyId(manifest.id)
-  await createItem(kind, {
-    ...manifest,
-    ...(rename
-      ? kind === 'agent'
-        ? { name: rename }
-        : { title: rename }
-      : {}),
-    id,
-    visibility: 'private',
-  } as Manifest)
-  // The copy exists now. If remembering its original fails, keep the copy and
-  // say so in the console rather than reporting the whole save as failed.
-  await record({ [copyKey(kind, id)]: entry(kind, manifest) }).catch((error) =>
-    console.warn('Could not remember where this copy came from.', error),
-  )
+  const key = copyKey(kind, id)
+  // Linked first: a copy with no record could never be locked.
+  await record({ [key]: entry(kind, manifest) })
+  try {
+    await createItem(kind, {
+      ...manifest,
+      ...(rename
+        ? kind === 'agent'
+          ? { name: rename }
+          : { title: rename }
+        : {}),
+      id,
+      visibility: 'private',
+    } as Manifest)
+  } catch (error) {
+    await unrecord([key])
+    throw error
+  }
   return id
 }
 
@@ -132,16 +144,25 @@ export async function saveCouncil(
   const added: Partial<Record<CopyKey, SavedCopy>> = {
     [head]: entry('council', council),
   }
-  const members: CouncilRecord['members'] = []
-  try {
-    for (const [index, { kind, item }] of items.entries()) {
+  const planned = await Promise.all(
+    items.map(async ({ kind, item }, index) => {
       const id = copyId(item.id)
-      await createItem(kind, { ...item, id, visibility: 'private' } as Manifest)
       const seen = await currentVersion(council.members[index].ref)
       added[copyKey(kind, id)] = entry(kind, item, {
         council: head,
         ...(seen === item.version ? {} : { seen }),
       })
+      return { kind, item, id }
+    }),
+  )
+  // Every link is written first, so a full record makes nothing at all.
+  await record(added)
+  const made: CopyKey[] = []
+  try {
+    const members: CouncilRecord['members'] = []
+    for (const [index, { kind, item, id }] of planned.entries()) {
+      await createItem(kind, { ...item, id, visibility: 'private' } as Manifest)
+      made.push(copyKey(kind, id))
       members.push({
         ...council.members[index],
         ref: { kind, id, version: item.version },
@@ -158,98 +179,136 @@ export async function saveCouncil(
       visibility: 'private',
     })
   } catch (error) {
-    // Members already made are ordinary private items; keep track of them.
-    delete added[head]
-    for (const value of Object.values(added)) delete value!.council
-    if (Object.keys(added).length) await record(added).catch(() => {})
+    // Members already made are ordinary private items and stay linked.
+    await unrecord(
+      (Object.keys(added) as CopyKey[]).filter((key) => !made.includes(key)),
+    )
     throw error
   }
-  await record(added)
   return councilCopy
 }
 
+/** `staged` means a public copy, so the change waits for review. */
 async function replaceItem(
   kind: ItemKind,
   copy: string,
   manifest: Manifest,
-): Promise<string> {
+): Promise<{ version: string; staged: boolean }> {
   if (kind === 'agent') {
     const api = await import('./agents')
     const current = await api.getAgentRecord(copy)
     if (!current) throw new Error('Your copy no longer exists.')
-    await api.updateAgent({
+    const { staged } = await api.updateAgent({
       ...(manifest as AgentManifest),
       id: copy,
       visibility: current.visibility,
     })
-  } else {
-    const api = await import('./skills')
-    const current = await api.getSkillRecord(copy)
-    if (!current) throw new Error('Your copy no longer exists.')
-    await api.updateSkill({
-      ...(manifest as SkillManifest),
-      id: copy,
-      visibility: current.visibility,
-    })
+    return { version: staged ? current.version : manifest.version, staged }
   }
-  return manifest.version
+  const api = await import('./skills')
+  const current = await api.getSkillRecord(copy)
+  if (!current) throw new Error('Your copy no longer exists.')
+  const { staged } = await api.updateSkill({
+    ...(manifest as SkillManifest),
+    id: copy,
+    visibility: current.visibility,
+  })
+  return { version: staged ? current.version : manifest.version, staged }
+}
+
+async function copyVersion(kind: ItemKind, id: string): Promise<string | null> {
+  const record =
+    kind === 'agent'
+      ? await (await import('./agents')).getAgentRecord(id)
+      : await (await import('./skills')).getSkillRecord(id)
+  return record?.version ?? null
 }
 
 async function replaceCouncil(
   update: CopyUpdate,
-  doc: SavedCopiesDoc,
-): Promise<void> {
+): Promise<{ staged: boolean }> {
   const { council, items } = await publicCouncil(splitKey(update.source).id)
-  const mine = new Map(
-    Object.entries(doc.copies)
-      .filter(([, value]) => value.council === update.key)
-      .map(([key, value]) => [value.source, key as CopyKey]),
+  const members = await Promise.all(
+    items.map(async ({ kind, item }, index) => {
+      const { id } = council.members[index].ref
+      const manifest = await loadPublicManifest(kind, id).catch(() => item)
+      return { kind, id, manifest }
+    }),
   )
-  const members: CouncilRecord['members'] = []
-  const added: Partial<Record<CopyKey, SavedCopy>> = {}
-  for (const [index, { kind, item }] of items.entries()) {
-    const ref = council.members[index].ref
-    const newest = await loadPublicManifest(kind, ref.id).catch(() => item)
-    const source = copyKey(kind, ref.id)
-    const existing = mine.get(source)
-    const id = existing ? splitKey(existing).id : copyId(ref.id)
-    const version = existing
-      ? await replaceItem(kind, id, newest)
-      : (await createItem(kind, {
-          ...newest,
-          id,
-          visibility: 'private',
-        } as Manifest),
-        newest.version)
-    added[copyKey(kind, id)] = entry(kind, newest, { council: update.key })
-    members.push({ ...council.members[index], ref: { kind, id, version } })
-  }
   const { councilStore } = await import('./councilStore')
-  const store = await councilStore()
-  const id = splitKey(update.key).id
-  const current = await store.get(id)
+  const councils = await councilStore()
+  const mineId = splitKey(update.key).id
+  const current = await councils.get(mineId)
   if (!current) throw new Error('Your copy no longer exists.')
-  await store.update({
-    ...council,
-    id,
-    members,
-    visibility: current.visibility,
+  const store = await savedCopiesStore()
+  const link = (member: (typeof members)[number]) =>
+    entry(member.kind, member.manifest, { council: update.key })
+
+  return runReplaceCouncil(update, await store.load(), members, {
+    versionOf: copyVersion,
+    newId: copyId,
+    remember: async (key, member) => {
+      await record({ [key]: link(member) })
+    },
+    forget: (key) => unrecord([key]),
+    create: async (kind, id, manifest) => {
+      await createItem(kind, {
+        ...manifest,
+        id,
+        visibility: 'private',
+      } as Manifest)
+      return manifest.version
+    },
+    overwrite: replaceItem,
+    updateCouncil: (refs) =>
+      councils.update({
+        ...council,
+        id: mineId,
+        members: refs.map((ref, index) => ({ ...council.members[index], ref })),
+        visibility: current.visibility,
+      }),
+    repairCouncil: async () => {
+      const members = await Promise.all(
+        current.members.map(async (member) => {
+          const { kind, id, version } = member.ref
+          const now = (await copyVersion(kind, id)) ?? version
+          return { ...member, ref: { kind, id, version: now } }
+        }),
+      )
+      await councils.update({ ...current, members })
+    },
+    finish: async (kept, dropped) => {
+      const now = new Date()
+      await store.change((doc) =>
+        detachMembers(
+          addCopies(
+            doc,
+            {
+              ...Object.fromEntries(
+                kept.map(({ key, member }) => [key, link(member)]),
+              ),
+              [update.key]: entry('council', council),
+            },
+            now,
+          ),
+          dropped,
+          now,
+        ),
+      )
+    },
   })
-  added[update.key] = entry('council', council)
-  await record(added)
 }
 
 /** "Replace mine": the copy becomes the new version. Edits to it are lost. */
-export async function replaceMine(update: CopyUpdate): Promise<void> {
+export async function replaceMine(
+  update: CopyUpdate,
+): Promise<{ staged: boolean }> {
   const { kind, id } = splitKey(update.key)
-  if (kind === 'council') {
-    const store = await savedCopiesStore()
-    await replaceCouncil(update, await store.load())
-    return
-  }
+  if (kind === 'council') return replaceCouncil(update)
   const manifest = await loadPublicManifest(kind, splitKey(update.source).id)
-  await replaceItem(kind, id, manifest)
+  const { staged } = await replaceItem(kind, id, manifest)
   await record({ [update.key]: entry(kind, manifest) })
+  return { staged }
 }
 
 const versions = (update: CopyUpdate) =>

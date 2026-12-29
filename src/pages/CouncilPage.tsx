@@ -1,3 +1,4 @@
+import { useSavedCopy } from '@/components/me/SavedOrigin'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { ItemSaveActions } from '@/components/detail/ItemSaveActions'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
@@ -74,6 +75,8 @@ export default function CouncilPage() {
   const [notice, setNotice] = useState('')
   const [showReport, setShowReport] = useState(false)
   const [error, setError] = useState('')
+  // A locked copy shows no edit or sharing controls.
+  const savedCopy = useSavedCopy('council', id)
   const [editing, setEditing] = useState(false)
   const [revision, setRevision] = useState(0)
   /** Sharing a private council first claims its public web address. */
@@ -241,6 +244,9 @@ export default function CouncilPage() {
       candidate,
       (shared) =>
         void act(async () => {
+          await (
+            await import('@/services/copyLocks')
+          ).assertUnlocked('council', record.id)
           const s = await store()
           const created = await s.create({
             ...record,
@@ -357,7 +363,7 @@ export default function CouncilPage() {
             )}
           </div>
         )}
-        {owned && (
+        {owned && !savedCopy.locked && (
           <div className="space-y-3 rounded-3xl bg-surface p-5">
             <div className="flex flex-wrap items-center gap-3">
               <VisibilityLabel visibility={owned.visibility} />
