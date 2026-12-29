@@ -9,6 +9,7 @@ import {
 import { primaryButton } from '@/components/studio/parts'
 import { SkillCard } from '@/components/skills/SkillCard'
 import { cn, primaryButtonClass } from '@/components/ui'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
@@ -54,9 +55,15 @@ export default function SkillsPage() {
   const reset = () => patch({ keyword: '', tags: [] })
 
   const live = useLiveDelta(index?.state === 'ready')
-  const skills = useMemo(
+  const withoutBlocked = useWithoutBlocked()
+  const listed = useMemo(
     () => (index ? mergeLive(index.skills, live?.skills) : []),
     [index, live],
+  )
+  // Filtered after the live items are added, so those are hidden too.
+  const skills = useMemo(
+    () => withoutBlocked(listed, (s) => s.author),
+    [listed, withoutBlocked],
   )
   const visible = useMemo(
     () => (index ? querySkills(skills, query) : []),
@@ -158,7 +165,7 @@ export default function SkillsPage() {
             Check your connection and reload the page.
           </p>
         </div>
-      ) : skills.length === 0 ? (
+      ) : listed.length === 0 ? (
         <div className={catalogMessageClass}>
           <p className="font-medium">No public skills yet.</p>
           <p className="mt-1 text-sm text-fg-muted">

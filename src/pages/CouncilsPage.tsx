@@ -8,6 +8,7 @@ import {
 } from '@/components/catalog/CatalogPage'
 import { NewCouncilButton } from '@/components/councils/NewCouncilButton'
 import { AuthorTag, cn, primaryButtonClass } from '@/components/ui'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { catalogComparators, type CatalogSort } from '@/lib/catalogSort'
 import { queryCouncils } from '@/lib/councilSearch'
 import { publicCouncils } from '@/services/councilPublic'
@@ -39,10 +40,15 @@ export default function CouncilsPage() {
       active = false
     }
   }, [])
+  const withoutBlocked = useWithoutBlocked()
   const visible = useMemo(
     () =>
-      entries && queryCouncils(entries, search).sort(catalogComparators[sort]),
-    [entries, search, sort],
+      entries &&
+      queryCouncils(
+        withoutBlocked(entries, (c) => c.author),
+        search,
+      ).sort(catalogComparators[sort]),
+    [entries, search, sort, withoutBlocked],
   )
 
   function updateSearch(keyword: string) {

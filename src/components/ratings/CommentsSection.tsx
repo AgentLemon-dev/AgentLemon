@@ -14,6 +14,11 @@ import {
   type ItemKind,
   type RatingComment,
 } from '@/services/ratings'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import {
+  commentAuthorUid,
+  useWithoutBlockedComments,
+} from '@/components/blocks/useWithoutBlockedComments'
 import { ReportDialog } from './ReportDialog'
 import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 
@@ -33,7 +38,14 @@ export function CommentsSection({
   const { status, user, openSignIn } = useAuth()
   const uid = status === 'signed-in' && user ? user.uid : null
 
-  const [comments, setComments] = useState<RatingComment[]>(initialComments)
+  const [allComments, setComments] = useState<RatingComment[]>(initialComments)
+  // Comments by people you blocked stay out of the list and the count.
+  const comments = useWithoutBlockedComments(
+    kind,
+    itemId,
+    allComments,
+    uid !== null,
+  )
   const [body, setBody] = useState('')
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -222,6 +234,15 @@ export function CommentsSection({
                       >
                         Report
                       </button>
+                    )}
+                    {canReport && (
+                      <BlockPersonButton
+                        handle={comment.author_handle}
+                        resolveUid={() =>
+                          commentAuthorUid(kind, itemId, comment.id)
+                        }
+                        className="hover:underline"
+                      />
                     )}
                   </div>
                 </div>

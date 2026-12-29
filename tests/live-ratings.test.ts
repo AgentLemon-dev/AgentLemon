@@ -107,3 +107,21 @@ describe('a comment deleted in this tab', () => {
     )
   })
 })
+
+describe('comment authors', () => {
+  it('keeps the author id on live comments so blocks match by id', () => {
+    const [comment] = commentsFromDocs([
+      {
+        id: 'c1',
+        data: {
+          deleted: false,
+          body: 'Hi',
+          author_handle: 'sam',
+          author_uid: 'uid-sam',
+          created_at: '2026-12-28T00:00:00.000Z',
+        },
+      },
+    ])
+    assert.equal(comment?.author_uid, 'uid-sam')
+  })
+})

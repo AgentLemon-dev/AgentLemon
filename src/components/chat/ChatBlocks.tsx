@@ -47,6 +47,9 @@ export function ChatBlocks({
   }
   return (
     <ChatDialog title="Blocked users" close={close} busy={busy !== null}>
+      <p className="mb-3 text-fg-muted">
+        Blocking applies across AgentLemon, not only in rooms.
+      </p>
       {!blocked.length ? (
         <p>You haven’t blocked anyone.</p>
       ) : (

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, MessageCircle } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { ChatBlocks } from '@/components/chat/ChatBlocks'
+import { isOfficialAccount } from '@/lib/blockedUsers'
 import { ChatComposer } from '@/components/chat/ChatComposer'
 import { ChatMessageRow } from '@/components/chat/ChatMessageRow'
 import {
@@ -254,7 +255,13 @@ function RoomThread({ room, uid }: { room: ChatRoom; uid: string }) {
     return blocked === null || failed
       ? []
       : orderedMessages(history).filter(
-          (message) => !ignored.has(message.author_uid),
+          (message) =>
+            !ignored.has(message.author_uid) ||
+            // A block on the official account is ignored everywhere.
+            isOfficialAccount({
+              uid: message.author_uid,
+              handle: message.author_handle,
+            }),
         )
   }, [blocked, failed, history])
   const cursor =
