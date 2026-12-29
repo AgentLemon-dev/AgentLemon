@@ -93,7 +93,9 @@ for (const width of [1440, 375]) {
     const notice = page.getByRole('dialog', { name: 'Enterprise Beta' })
     await notice.waitFor()
     // The first-visit pop-up is on top, so Escape closes it first.
-    const welcome = page.getByRole('dialog', { name: 'Unsure where to start?' })
+    const welcome = page.getByRole('dialog', {
+      name: 'Confused? Try AgentLemon Academy',
+    })
     await welcome.waitFor()
     await page.keyboard.press('Escape')
     await welcome.waitFor({ state: 'detached' })
