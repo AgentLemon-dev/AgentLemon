@@ -93,7 +93,10 @@ export default function AccountSections({
                 {load.profile ? (
                   <p className="mb-4">
                     People see you as{' '}
-                    <Link to={`/u/${load.profile.handle}`} className={textLink}>
+                    <Link
+                      to={`/u/${load.profile.handle}`}
+                      className={`${textLink} wrap-anywhere`}
+                    >
                       @{load.profile.handle}
                     </Link>
                     .
