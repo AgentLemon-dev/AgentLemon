@@ -5,6 +5,8 @@ import { AgentGrid } from '@/components/AgentGrid'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
 import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
+import { useVisibleLiked } from '@/components/profile/likedRows'
+import type { SavedKey } from '@/lib/profileSaves'
 import { FollowButton } from '@/components/profile/FollowButton'
 import { authorProfile } from '@/components/profile/authorProfile'
 import {
@@ -51,6 +53,8 @@ type Extras = {
  * signed-out visitor still sees name, handle and public items for zero
  * Firestore reads. Bio, photo, banner and friends-only items need a sign-in.
  */
+const NOTHING: readonly SavedKey[] = []
+
 export default function ProfilePage() {
   const { route, location } = useRoute()
   const { status, user } = useAuth()
@@ -167,6 +171,7 @@ export default function ProfilePage() {
     [],
   )
 
+  const liked = useVisibleLiked(extras?.saves?.items ?? NOTHING)
   const opened = profile?.agents.find((agent) => agent.id === openId) ?? null
   const status2 = failed ? 'error' : profile ? 'ready' : 'loading'
   const name =
@@ -209,8 +214,8 @@ export default function ProfilePage() {
       ? [
           {
             id: 'saved' as const,
-            label: 'Bookmarks',
-            count: { label: 'bookmarks', value: extras.saves.items.length },
+            label: 'Liked',
+            count: { label: 'liked', value: liked.rows?.length ?? null },
           },
         ]
       : []),
@@ -362,7 +367,7 @@ export default function ProfilePage() {
             {tab === 'saved' && extras?.saves && (
               <SavedItems
                 keys={extras.saves.items}
-                emptyText={`@${cleanHandle} has not saved anything yet.`}
+                emptyText={`@${cleanHandle} has not liked anything yet.`}
               />
             )}
             {tab === 'councils' && (

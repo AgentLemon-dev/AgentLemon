@@ -45,6 +45,7 @@ async function seed(db: Firestore, app: App) {
     'profile_details',
     'profile_about',
     'profile_saves',
+    'liked',
     'profile_stacks',
     'connector_grants',
   ])

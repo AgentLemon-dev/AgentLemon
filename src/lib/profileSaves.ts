@@ -1,8 +1,8 @@
 /**
- * Bookmarks of public items, shown on a profile's Saved tab. A bookmark is
- * only a pointer to an item that is public: `agent:<id>`, `skill:<id>` or
- * `council:<id>`. It is separate from "Make my version", which makes a private copy, so
- * showing bookmarks never exposes anything private.
+ * The Liked list: public items a person gave a thumbs up, shown on their
+ * profile (README section 4, 2026-12-29; it replaced Bookmarks). Stored in
+ * `liked/{uid}` as pointers, `agent:<id>` or `skill:<id>`, so it always shows
+ * the author's current version and never exposes anything private.
  */
 export type SavedKind = 'agent' | 'skill' | 'council'
 export type SavedVisibility = 'public' | 'friends' | 'private'
@@ -67,7 +67,7 @@ export function addSaved(saves: ProfileSaves, key: SavedKey): ProfileSaves {
   if (saves.items.includes(key)) return saves
   if (saves.items.length >= SAVED_MAX)
     throw new Error(
-      `Your Bookmarks tab holds ${SAVED_MAX} items. Remove one to add another.`,
+      `Your Liked list holds ${SAVED_MAX} items. Remove one to add another.`,
     )
   return { ...saves, items: [key, ...saves.items] }
 }
