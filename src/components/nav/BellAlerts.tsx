@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   findSavedUpdates,
   FOLLOWERS_SEEN_KEY,
@@ -14,6 +14,7 @@ import {
   type PublicItem,
 } from '@/lib/bellAlerts'
 import { agentRepository } from '@/lib/agentRepository'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
 
@@ -84,6 +85,8 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
         const keys = (saves?.items ?? []).filter(
           (key) => !key.startsWith('council:'),
         )
+        // Nothing liked: forget old versions, so liking again starts fresh.
+        if (saves && keys.length === 0) saved = {}
         if (keys.length > 0 && doc) {
           const [skills, agents] = await Promise.all([
             skillRepository.listSkills(),
@@ -96,6 +99,7 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
                 version: s.version,
                 name: s.name,
                 author: s.author.handle,
+                authorUid: s.author.uid,
                 updated: s.stats.updated_at,
               })
             for (const a of agents)
@@ -103,6 +107,7 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
                 version: a.version,
                 name: a.name,
                 author: a.author.handle,
+                authorUid: a.author.uid,
                 updated: a.stats.updated_at,
               })
             const result = findSavedUpdates(keys, current, saved, pins.keys)
@@ -258,7 +263,29 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
     [persist, remove],
   )
 
-  return { alerts, pinAt, people, remove, dismissSaved, dismissFollowers }
+  // Nothing from someone the person has blocked.
+  const blocked = useBlockedUsers()
+  const shown = useMemo(
+    () =>
+      alerts.filter(
+        (alert) =>
+          alert.kind !== 'saved-version' ||
+          !isBlockedUser(blocked, {
+            uid: alert.authorUid,
+            handle: alert.author,
+          }),
+      ),
+    [alerts, blocked],
+  )
+
+  return {
+    alerts: shown,
+    pinAt,
+    people,
+    remove,
+    dismissSaved,
+    dismissFollowers,
+  }
 }
 
 const pill =

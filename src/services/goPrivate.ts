@@ -14,7 +14,7 @@ import {
 } from 'firebase/firestore'
 import { setAgentVisibility } from './agents'
 import { councilStore } from './councilStore'
-import { getProfileSaves, saveProfileSaves } from './profileSaves'
+import { getProfileSaves, setLikedVisibility } from './profileSaves'
 import { setSkillVisibility } from './skills'
 
 type Visibility = 'friends' | 'private'
@@ -105,8 +105,7 @@ export async function findPublic(uid: string): Promise<PublicThings> {
 /** A stored Public Liked choice would apply again on a public account. */
 export async function keepBookmarksFromPublic(uid: string) {
   const saves = await getProfileSaves(uid)
-  if (saves?.visibility === 'public')
-    await saveProfileSaves({ ...saves, visibility: 'friends' })
+  if (saves?.visibility === 'public') await setLikedVisibility('friends')
 }
 
 /**

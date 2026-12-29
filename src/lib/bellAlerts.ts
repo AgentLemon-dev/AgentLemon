@@ -22,6 +22,7 @@ export interface SavedVersionAlert {
   id: string
   name: string
   author?: string
+  authorUid?: string
   from: string
   to: string
 }
@@ -82,6 +83,7 @@ export interface PublicItem {
   version: string
   name: string
   author?: string
+  authorUid?: string
   /** ISO 8601 from the public catalog files, when they carry it. */
   updated?: string
 }
@@ -119,6 +121,7 @@ export function findSavedUpdates(
         id: match[2],
         name: item.name,
         ...(item.author && { author: item.author }),
+        ...(item.authorUid && { authorUid: item.authorUid }),
         from: before,
         to: item.version,
       })

@@ -1,5 +1,6 @@
 // Run against the emulator preview with Auth and Firestore emulators running.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
@@ -43,7 +44,7 @@ async function signIn(page, email) {
 }
 
 for (const width of [1440, 375]) {
-  test(`Bookmark an agent and control who sees Saved at ${width}px`, async (t) => {
+  test(`Like an agent and control who sees Liked at ${width}px`, async (t) => {
     const browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL,
     })
@@ -55,20 +56,34 @@ for (const width of [1440, 375]) {
     const overflow = (page) =>
       page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 
+    const seen = () => localStorage.setItem('agentlemon.firstVisit.seen', '1')
     const mine = await browser.newPage({ viewport: { width, height: 900 } })
+    await mine.addInitScript(seen)
+    // A thumbs up needs the item's record; the catalog is only files here.
+    for (const entry of JSON.parse(readFileSync('public/catalog.json', 'utf8')))
+      await db.doc(`agents/${entry.id}`).set({
+        owner_uid: 'seed',
+        visibility: 'public',
+        review_status: 'approved',
+        version: entry.version,
+        stats: { stars: 0 },
+      })
     mine.setDefaultTimeout(12000)
     mine.on('pageerror', (error) => errors.push(error.message))
     await signIn(mine, owner.email)
-    await mine.goto(`${preview}/agents`)
-    await mine.locator('article button').first().click()
+    const [{ id }] = JSON.parse(readFileSync('public/catalog.json', 'utf8'))
+    await mine.goto(`${preview}/agents/${id}`)
     const agentName = await mine
       .getByRole('dialog')
       .getByRole('heading')
       .first()
       .innerText()
-    await mine.getByRole('button', { name: 'Bookmark', exact: true }).click()
-    await mine.getByRole('button', { name: 'Bookmarked' }).waitFor()
-    const saved = (await db.doc(`liked/${owner.uid}`).get()).data()
+    await mine.getByRole('button', { name: /^Thumbs up,/ }).click()
+    let saved
+    for (let wait = 0; wait < 50 && !saved?.items.length; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      saved = (await db.doc(`liked/${owner.uid}`).get()).data()
+    }
     assert.equal(saved.items.length, 1)
     assert.equal(saved.visibility, 'private')
 
@@ -79,6 +94,7 @@ for (const width of [1440, 375]) {
 
     // Private: a stranger sees no Saved tab. Everyone: they see the item.
     const other = await browser.newPage({ viewport: { width, height: 900 } })
+    await other.addInitScript(seen)
     other.setDefaultTimeout(12000)
     other.on('pageerror', (error) => errors.push(error.message))
     await other.route('**/catalog.json', async (route) => {
@@ -100,7 +116,7 @@ for (const width of [1440, 375]) {
     await signIn(other, stranger.email)
     await other.goto(`${preview}/u/${owner.handle}`)
     await other.getByRole('tab', { name: /Agents/ }).waitFor()
-    assert.equal(await other.getByRole('tab', { name: /Saved/ }).count(), 0)
+    assert.equal(await other.getByRole('tab', { name: /Liked/ }).count(), 0)
 
     await panel.getByLabel('Everyone').check()
     await panel.getByText(/Anyone signed in can see/).waitFor()
@@ -114,13 +130,13 @@ for (const width of [1440, 375]) {
       'public',
     )
     await other.reload()
-    await other.getByRole('tab', { name: /Saved/ }).click()
+    await other.getByRole('tab', { name: /Liked/ }).click()
     await other.getByRole('main').getByText(agentName).first().waitFor()
     assert.equal(await overflow(other), false)
 
     // Removing it from your own tab empties the list.
-    await panel.getByRole('button', { name: /^Remove .* from Saved$/ }).click()
-    await panel.getByText(/Nothing saved yet/).waitFor()
+    await panel.getByRole('button', { name: /^Remove .* from Liked$/ }).click()
+    await panel.getByText(/Nothing here/).waitFor()
     for (let wait = 0; wait < 50; wait++) {
       const data = (await db.doc(`liked/${owner.uid}`).get()).data()
       if (data.items.length === 0) break

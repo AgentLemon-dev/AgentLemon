@@ -1,78 +1,9 @@
 import { X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
-import { agentRepository } from '@/lib/agentRepository'
-import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
-import { parseKey, type SavedKey } from '@/lib/profileSaves'
-import { skillRepository } from '@/lib/skillRepository'
+import type { SavedKey } from '@/lib/profileSaves'
 import { Link } from '@/router/Router'
-import { publicCouncils } from '@/services/councilPublic'
-import type { AgentManifest } from '@/types/agent'
-
-interface Row {
-  key: SavedKey
-  kind: 'agent' | 'skill' | 'council'
-  id: string
-  name: string
-  description: string
-  author?: { uid?: string; handle: string }
-}
-
-type Source = Pick<Row, 'id' | 'name' | 'description' | 'author'>
-
-/**
- * Resolves Liked keys against the public catalog files. An item that is no
- * longer public simply drops out, so the tab never shows or links to anything
- * that is not public. Reads only static files.
- */
-function useRows(keys: readonly SavedKey[], extra: readonly Row[]) {
-  const [data, setData] = useState<{
-    agents: AgentManifest[]
-    skills: Source[]
-    councils: Source[]
-  } | null>(null)
-  useEffect(() => {
-    let live = true
-    Promise.all([
-      agentRepository.listAgents().catch(() => []),
-      skillRepository
-        .listSkills()
-        .then((r) => r.skills)
-        .catch(() => []),
-      publicCouncils.list().catch(() => []),
-    ]).then(([agents, skills, councils]) => {
-      if (live) setData({ agents, skills, councils })
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-  const rows = useMemo(() => {
-    if (!data) return null
-    const found: Row[] = []
-    for (const key of keys) {
-      const parsed = parseKey(key)
-      if (!parsed) continue
-      const source = data[`${parsed.kind}s` as const].find(
-        (item) => item.id === parsed.id,
-      )
-      if (source)
-        found.push({
-          key,
-          ...parsed,
-          name: source.name,
-          description: source.description,
-          author: source.author,
-        })
-      else {
-        const shared = extra.find((row) => row.key === key)
-        if (shared) found.push(shared)
-      }
-    }
-    return found
-  }, [data, keys, extra])
-  return { rows, agents: data?.agents ?? [] }
-}
+import { useVisibleLiked, type Row } from './likedRows'
 
 const kindLabel = {
   agent: 'Agent',
@@ -80,13 +11,11 @@ const kindLabel = {
   council: 'Council',
 } as const
 
-const NONE: readonly Row[] = []
-
 export function SavedItems({
   keys,
   onRemove,
   emptyText,
-  shared = NONE,
+  shared,
 }: {
   keys: readonly SavedKey[]
   /** Given on your own profile. Visitors cannot remove anything. */
@@ -95,15 +24,10 @@ export function SavedItems({
   /** Friends-only items the viewer may open, for keys not in the catalog. */
   shared?: readonly Row[]
 }) {
-  const { rows, agents } = useRows(keys, shared)
-  // Nothing from someone the visitor has blocked.
-  const blocked = useBlockedUsers()
+  const { rows: visible, agents } = useVisibleLiked(keys, shared)
   const [open, setOpen] = useState<string | null>(null)
   const opened = agents.find((agent) => agent.id === open) ?? null
-  if (!rows) return <p role="status">Loading liked items…</p>
-  const visible = rows.filter(
-    (row) => !row.author || !isBlockedUser(blocked, row.author),
-  )
+  if (!visible) return <p role="status">Loading liked items…</p>
   if (visible.length === 0)
     return (
       <p className="rounded-3xl bg-surface p-10 text-center wrap-anywhere text-fg-muted">

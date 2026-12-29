@@ -1,4 +1,8 @@
-import type { ProfileSaves, SavedKey } from '../lib/profileSaves'
+import type {
+  ProfileSaves,
+  SavedKey,
+  SavedVisibility,
+} from '../lib/profileSaves'
 
 async function store() {
   const [{ getFirebaseServices }, { createProfileSavesStore }] =
@@ -13,7 +17,10 @@ async function store() {
 }
 
 /** Keeps the Liked list in step with a thumbs up or its removal. */
-export async function setLiked(key: SavedKey, liked: boolean): Promise<void> {
+export async function setLiked(
+  key: SavedKey,
+  liked: boolean,
+): Promise<ProfileSaves> {
   return (await store()).set(key, liked)
 }
 
@@ -24,8 +31,8 @@ export async function getProfileSaves(
   return (await store()).get(uid)
 }
 
-export async function saveProfileSaves(
-  input: ProfileSaves,
+export async function setLikedVisibility(
+  visibility: SavedVisibility,
 ): Promise<ProfileSaves> {
-  return (await store()).save(input)
+  return (await store()).setVisibility(visibility)
 }

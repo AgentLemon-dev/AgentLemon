@@ -1,5 +1,5 @@
 // Run against the emulator preview with Auth and Firestore emulators running.
-// A person with a Saved skill (this browser last saw an older version) and a
+// A person with a liked skill (this browser last saw an older version) and a
 // pending follow request opens the bell: two alerts, Approve, Dismiss.
 // Shots go to AGENTLEMON_SHOTS.
 import assert from 'node:assert/strict'
@@ -39,7 +39,7 @@ async function person(handle, name) {
 }
 
 for (const width of [1440, 375]) {
-  test(`Saved update and follow request in the bell at ${width}px`, async (t) => {
+  test(`Liked update and follow request in the bell at ${width}px`, async (t) => {
     const browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL,
     })
@@ -70,6 +70,9 @@ for (const width of [1440, 375]) {
       first_seen: {},
       updated_at: '2026-12-13T00:00:00.000Z',
     })
+    await context.addInitScript(() =>
+      localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+    )
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
     const errors = []
@@ -87,12 +90,12 @@ for (const width of [1440, 375]) {
     await bell.click()
     const panel = page.getByRole('dialog', { name: 'Updates' })
     await panel.getByText('follow request').waitFor()
-    await panel.getByText('saved skill').waitFor()
+    await panel.getByText('A skill you liked was updated').waitFor()
     assert.ok(await panel.getByText('Sam Asker').isVisible())
     // Newest first: the request was made just now, the skill was updated earlier.
     const order = await panel.locator('li').allInnerTexts()
     assert.match(order[0], /follow request/)
-    assert.match(order[1], /saved skill/)
+    assert.match(order[1], /you liked was updated/)
     const record = await db.doc(`users/${uid}/private/bell_seen`).get()
     assert.ok(record.data().first_seen[`skill:${skillId}@1.0.1`])
     if (shots)
@@ -136,6 +139,9 @@ for (const width of [1440, 375]) {
     const context = await browser.newContext({
       viewport: { width, height: 900 },
     })
+    await context.addInitScript(() =>
+      localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+    )
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
     await page.goto(`${preview}/skills/new`)

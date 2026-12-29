@@ -98,6 +98,54 @@ test('liked list: the owner picks who can read, nobody else writes', async () =>
     await assertFails(write('alice', 'alice', { visibility: 'everyone' }))
     await assertFails(write('alice', 'alice', { extra: 1 }))
     await assertFails(write('alice', 'alice', { updated_at: new Date(0) }))
+
+    // Adding or choosing never writes back what another tab already changed,
+    // and only a public, approved item can be added.
+    await env.withSecurityRulesDisabled(async (c) => {
+      const fs = c.firestore()
+      const item = (visibility: string, review_status: string) => ({
+        owner_uid: 'bob',
+        visibility,
+        review_status,
+      })
+      await setDoc(doc(fs, 'skills/open'), item('public', 'approved'))
+      await setDoc(doc(fs, 'skills/waiting'), item('public', 'pending'))
+      await setDoc(doc(fs, 'agents/friends'), item('friends', 'pending'))
+      await setDoc(doc(fs, 'agents/secret'), item('private', 'pending'))
+    })
+    await store('alice').setVisibility('private')
+    const olderTab = store('alice')
+    await store('alice').setVisibility('friends')
+    await olderTab.set('skill:open', true)
+    for (const key of [
+      'skill:waiting',
+      'skill:gone',
+      'agent:friends',
+      'agent:secret',
+    ] as const)
+      await olderTab.set(key, true)
+    assert.deepEqual(await store('alice').current(), {
+      items: ['skill:open'],
+      visibility: 'friends',
+    })
+    await olderTab.setVisibility('private')
+    await olderTab.set('skill:open', false)
+    assert.deepEqual(await store('alice').current(), {
+      items: [],
+      visibility: 'private',
+    })
+
+    // The old Bookmarks record: its owner only, whatever it says.
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'profile_saves', 'alice'), {
+        items: ['skill:open'],
+        visibility: 'public',
+        updated_at: new Date(),
+      })
+    })
+    await assertSucceeds(getDoc(doc(db.alice, 'profile_saves', 'alice')))
+    for (const u of ['bob', 'carol', 'dave'])
+      await assertFails(getDoc(doc(db[u], 'profile_saves', 'alice')))
   } finally {
     await env.cleanup()
   }
