@@ -1,5 +1,5 @@
 /**
- * What changes when an account goes private: Public items and bookmarks move
+ * What changes when an account goes private: Public items and the Liked list move
  * to Friends. Nothing moves back when the account goes public again.
  */
 import {
@@ -78,7 +78,7 @@ export async function findPublic(uid: string): Promise<PublicThings> {
     read('your councils', own('councils', uid), []),
     read('your agents', own('agents', uid), []),
     read('your skills', own('skills', uid), []),
-    read('your Bookmarks tab', getProfileSaves(uid), null),
+    read('your Liked list', getProfileSaves(uid), null),
   ])
   return {
     items: [
@@ -102,7 +102,7 @@ export async function findPublic(uid: string): Promise<PublicThings> {
   }
 }
 
-/** A stored Public bookmarks choice would apply again on a public account. */
+/** A stored Public Liked choice would apply again on a public account. */
 export async function keepBookmarksFromPublic(uid: string) {
   const saves = await getProfileSaves(uid)
   if (saves?.visibility === 'public')
@@ -143,7 +143,7 @@ export async function movePublic(
     try {
       await keepBookmarksFromPublic(uid)
     } catch {
-      failed.push('Bookmarks tab')
+      failed.push('Liked list')
     }
   }
   return { madePrivate, failed }

@@ -9,7 +9,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { createProfileSavesStore } from '../src/services/profileSavesStore'
 
-test('profile saves: the owner picks who can read, nobody else writes', async () => {
+test('liked list: the owner picks who can read, nobody else writes', async () => {
   const env = await initializeTestEnvironment({
     projectId: 'demo-agentlemon',
     firestore: { rules: await readFile('firestore.rules', 'utf8') },
@@ -76,7 +76,7 @@ test('profile saves: the owner picks who can read, nobody else writes', async ()
       store('alice').save({ items: [...items], visibility: 'public' }),
     )
     assert.equal((await store('carol').get('alice'))?.items.length, 2)
-    await assertFails(getDoc(doc(anon, 'profile_saves', 'alice')))
+    await assertFails(getDoc(doc(anon, 'liked', 'alice')))
 
     // Writes: owner only, exact fields, at most 100 items.
     const write = (
@@ -84,7 +84,7 @@ test('profile saves: the owner picks who can read, nobody else writes', async ()
       owner: string,
       extra: Record<string, unknown> = {},
     ) =>
-      setDoc(doc(db[u], 'profile_saves', owner), {
+      setDoc(doc(db[u], 'liked', owner), {
         items: [],
         visibility: 'public',
         updated_at: serverTimestamp(),

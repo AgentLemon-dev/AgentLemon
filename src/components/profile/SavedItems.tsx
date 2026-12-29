@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
 import { agentRepository } from '@/lib/agentRepository'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { parseKey, type SavedKey } from '@/lib/profileSaves'
 import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
@@ -14,18 +15,21 @@ interface Row {
   id: string
   name: string
   description: string
+  author?: { uid?: string; handle: string }
 }
 
+type Source = Pick<Row, 'id' | 'name' | 'description' | 'author'>
+
 /**
- * Resolves bookmark keys against the public catalog files. An item that is no
+ * Resolves Liked keys against the public catalog files. An item that is no
  * longer public simply drops out, so the tab never shows or links to anything
  * that is not public. Reads only static files.
  */
 function useRows(keys: readonly SavedKey[], extra: readonly Row[]) {
   const [data, setData] = useState<{
     agents: AgentManifest[]
-    skills: { id: string; name: string; description: string }[]
-    councils: { id: string; name: string; description: string }[]
+    skills: Source[]
+    councils: Source[]
   } | null>(null)
   useEffect(() => {
     let live = true
@@ -58,6 +62,7 @@ function useRows(keys: readonly SavedKey[], extra: readonly Row[]) {
           ...parsed,
           name: source.name,
           description: source.description,
+          author: source.author,
         })
       else {
         const shared = extra.find((row) => row.key === key)
@@ -91,10 +96,15 @@ export function SavedItems({
   shared?: readonly Row[]
 }) {
   const { rows, agents } = useRows(keys, shared)
+  // Nothing from someone the visitor has blocked.
+  const blocked = useBlockedUsers()
   const [open, setOpen] = useState<string | null>(null)
   const opened = agents.find((agent) => agent.id === open) ?? null
-  if (!rows) return <p role="status">Loading saved items…</p>
-  if (rows.length === 0)
+  if (!rows) return <p role="status">Loading liked items…</p>
+  const visible = rows.filter(
+    (row) => !row.author || !isBlockedUser(blocked, row.author),
+  )
+  if (visible.length === 0)
     return (
       <p className="rounded-3xl bg-surface p-10 text-center wrap-anywhere text-fg-muted">
         {emptyText}
@@ -103,7 +113,7 @@ export function SavedItems({
   return (
     <>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {rows.map((row) => (
+        {visible.map((row) => (
           <li
             key={row.key}
             className="flex flex-col rounded-3xl bg-surface p-5"
@@ -116,7 +126,7 @@ export function SavedItems({
                 <button
                   type="button"
                   onClick={() => onRemove(row.key)}
-                  aria-label={`Remove ${row.name} from Saved`}
+                  aria-label={`Remove ${row.name} from Liked`}
                   className="-mr-2 -mt-2 grid size-11 place-items-center rounded-full text-fg-muted hover:bg-surface-2"
                 >
                   <X className="size-4" aria-hidden="true" />

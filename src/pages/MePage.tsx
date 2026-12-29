@@ -79,7 +79,7 @@ export default function MePage() {
     { value: 'councils', label: 'Councils', count: counts.councils },
     {
       value: 'saved',
-      label: 'Bookmarks',
+      label: 'Liked',
       count: {
         count: savedCount ?? 0,
         hasMore: false,
@@ -233,13 +233,12 @@ export default function MePage() {
               className="space-y-3"
             >
               <h2 id="me-saved" className="text-2xl font-semibold text-fg">
-                Bookmarks
+                Liked
               </h2>
               <p className="text-fg-muted">
-                Links to other people’s public items. A bookmark follows the
-                author’s updates. To keep your own copy, press Save on the item
-                instead. The setting below decides who sees this tab on your
-                profile.
+                Items you gave a thumbs up. They always show the author’s
+                current version. One that is taken down drops off. To keep your
+                own copy, press Save on the item.
               </p>
               <MySaved onCount={setSavedCount} />
             </section>

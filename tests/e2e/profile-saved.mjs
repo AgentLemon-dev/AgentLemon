@@ -68,7 +68,7 @@ for (const width of [1440, 375]) {
       .innerText()
     await mine.getByRole('button', { name: 'Bookmark', exact: true }).click()
     await mine.getByRole('button', { name: 'Bookmarked' }).waitFor()
-    const saved = (await db.doc(`profile_saves/${owner.uid}`).get()).data()
+    const saved = (await db.doc(`liked/${owner.uid}`).get()).data()
     assert.equal(saved.items.length, 1)
     assert.equal(saved.visibility, 'private')
 
@@ -105,12 +105,12 @@ for (const width of [1440, 375]) {
     await panel.getByLabel('Everyone').check()
     await panel.getByText(/Anyone signed in can see/).waitFor()
     for (let wait = 0; wait < 50; wait++) {
-      const data = (await db.doc(`profile_saves/${owner.uid}`).get()).data()
+      const data = (await db.doc(`liked/${owner.uid}`).get()).data()
       if (data.visibility === 'public') break
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
     assert.equal(
-      (await db.doc(`profile_saves/${owner.uid}`).get()).data().visibility,
+      (await db.doc(`liked/${owner.uid}`).get()).data().visibility,
       'public',
     )
     await other.reload()
@@ -122,12 +122,12 @@ for (const width of [1440, 375]) {
     await panel.getByRole('button', { name: /^Remove .* from Saved$/ }).click()
     await panel.getByText(/Nothing saved yet/).waitFor()
     for (let wait = 0; wait < 50; wait++) {
-      const data = (await db.doc(`profile_saves/${owner.uid}`).get()).data()
+      const data = (await db.doc(`liked/${owner.uid}`).get()).data()
       if (data.items.length === 0) break
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
     assert.deepEqual(
-      (await db.doc(`profile_saves/${owner.uid}`).get()).data().items,
+      (await db.doc(`liked/${owner.uid}`).get()).data().items,
       [],
     )
     assert.deepEqual(errors, [])

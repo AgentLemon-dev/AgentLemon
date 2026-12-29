@@ -207,7 +207,7 @@ export function FollowSettings() {
       <div>
         <p className="mb-3">
           {isPrivate
-            ? 'Your account is private. People must request to follow you, and you approve each request. Only you and followers you approved can see your bio, links, shared stacks, follower list and follower count. Agents, skills, councils and bookmarks can be shared with friends or kept private, not made public. Your name, username, picture and banner stay visible, and anything you post in a public chat room stays public.'
+            ? 'Your account is private. People must request to follow you, and you approve each request. Only you and followers you approved can see your bio, links, shared stacks, follower list and follower count. Agents, skills, councils and your Liked list can be shared with friends or kept private, not made public. Your name, username, picture and banner stay visible, and anything you post in a public chat room stays public.'
             : 'Your account is public. Anyone signed in can follow you without asking and see your followers.'}
         </p>
         <button
@@ -240,7 +240,7 @@ export function FollowSettings() {
                   ? ''
                   : 'You have no public agents, skills or councils.'
                 : `${review.items.length === 1 ? 'This is' : 'These are'} public now and will move to Friends: ${review.items.map((i) => i.name).join(', ')}.`}
-              {review.bookmarks && ' Your Bookmarks tab will move to Friends.'}{' '}
+              {review.bookmarks && ' Your Liked list will move to Friends.'}{' '}
               Shared stacks will be visible to approved followers only.
               Switching back does not make anything public again.
             </p>
@@ -280,7 +280,7 @@ export function FollowSettings() {
               Still public from before:{' '}
               {[
                 ...left.items.map((i) => i.name),
-                ...(left.bookmarks ? ['Bookmarks tab (friends see it)'] : []),
+                ...(left.bookmarks ? ['Liked list (friends see it)'] : []),
               ].join(', ')}
               .
             </p>

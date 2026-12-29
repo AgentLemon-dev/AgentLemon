@@ -21,6 +21,7 @@ export interface SavedVersionAlert {
   itemKind: 'agent' | 'skill'
   id: string
   name: string
+  author?: string
   from: string
   to: string
 }
@@ -80,6 +81,7 @@ export type SeenVersions = Record<string, string>
 export interface PublicItem {
   version: string
   name: string
+  author?: string
   /** ISO 8601 from the public catalog files, when they carry it. */
   updated?: string
 }
@@ -116,6 +118,7 @@ export function findSavedUpdates(
         itemKind: match[1] as 'agent' | 'skill',
         id: match[2],
         name: item.name,
+        ...(item.author && { author: item.author }),
         from: before,
         to: item.version,
       })
@@ -228,9 +231,4 @@ export function stampFirstSeen(
 /** Newest first. Alerts with the same time keep their order. */
 export function newestFirst<T extends { at: string }>(items: readonly T[]) {
   return [...items].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-}
-
-/** The prompt for a saved item with a new version. */
-export function savedUpdatePrompt(alert: SavedVersionAlert): string {
-  return `Using the AgentLemon connector, compare the ${alert.itemKind} "${alert.name}" (id ${alert.id}) version ${alert.from} with version ${alert.to}. Load both versions, then tell me in plain words what changed and whether it affects the results I get. Do not change anything in my account.`
 }

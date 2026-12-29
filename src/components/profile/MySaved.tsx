@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { Notice } from '@/components/studio/parts'
 import {
+  parseKey,
   removeSaved,
+  type SavedKey,
   type ProfileSaves,
   type SavedVisibility,
 } from '@/lib/profileSaves'
 import { SavedItems } from './SavedItems'
 import { SavedSettings } from './SavedSettings'
 
-/** Your own Saved tab: remove bookmarks and choose who can see the tab. */
+/** Your own Liked list: take a like back and choose who can see the list. */
 export function MySaved({
   onCount,
 }: {
@@ -27,7 +29,7 @@ export function MySaved({
     import('@/services/profileSaves')
       .then((api) => api.getProfileSaves(uid))
       .then((value) => live && setSaves(value))
-      .catch(() => live && setError('Could not load your Bookmarks tab.'))
+      .catch(() => live && setError('Could not load your Liked list.'))
     return () => {
       live = false
     }
@@ -54,6 +56,27 @@ export function MySaved({
     }
   }
 
+  /** Removing from the list takes the thumbs up back too. */
+  async function unlike(key: SavedKey) {
+    if (!uid || !saves) return
+    const parsed = parseKey(key)
+    if (parsed && parsed.kind !== 'council') {
+      try {
+        const [{ getFirebaseServices }, ratings] = await Promise.all([
+          import('@/lib/firebase'),
+          import('@/services/ratings'),
+        ])
+        const { db } = getFirebaseServices()
+        const { kind, id } = parsed
+        if ((await ratings.readUserVote(db, kind, id, uid)) === 'up')
+          await ratings.castVote(db, kind, id, uid, 'up')
+      } catch {
+        // An item that is gone has no vote to take back.
+      }
+    }
+    await update(removeSaved(saves, key))
+  }
+
   return (
     <div className="space-y-4">
       {error && (
@@ -73,11 +96,11 @@ export function MySaved({
       {saves ? (
         <SavedItems
           keys={saves.items}
-          onRemove={(key) => update(removeSaved(saves, key))}
-          emptyText="Nothing here. Press Save on any public agent, skill or council for your own copy."
+          onRemove={(key) => void unlike(key)}
+          emptyText="Nothing here. Give an agent or skill a thumbs up and it shows here."
         />
       ) : (
-        !error && <p role="status">Loading your Bookmarks tab…</p>
+        !error && <p role="status">Loading your Liked list…</p>
       )}
     </div>
   )

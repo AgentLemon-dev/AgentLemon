@@ -55,7 +55,7 @@ for (const width of [1440, 375]) {
       status: 'pending',
       created_at: FieldValue.serverTimestamp(),
     })
-    await db.doc(`profile_saves/${uid}`).set({
+    await db.doc(`liked/${uid}`).set({
       items: [`skill:${skillId}`],
       visibility: 'private',
       updated_at: FieldValue.serverTimestamp(),

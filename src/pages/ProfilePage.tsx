@@ -209,8 +209,8 @@ export default function ProfilePage() {
       ? [
           {
             id: 'saved' as const,
-            label: 'Bookmarks',
-            count: { label: 'bookmarks', value: extras.saves.items.length },
+            label: 'Liked',
+            count: { label: 'liked', value: extras.saves.items.length },
           },
         ]
       : []),
@@ -362,7 +362,7 @@ export default function ProfilePage() {
             {tab === 'saved' && extras?.saves && (
               <SavedItems
                 keys={extras.saves.items}
-                emptyText={`@${cleanHandle} has not saved anything yet.`}
+                emptyText={`@${cleanHandle} has not liked anything yet.`}
               />
             )}
             {tab === 'councils' && (

@@ -1,4 +1,4 @@
-import type { ProfileSaves } from '../lib/profileSaves'
+import type { ProfileSaves, SavedKey } from '../lib/profileSaves'
 
 async function store() {
   const [{ getFirebaseServices }, { createProfileSavesStore }] =
@@ -8,11 +8,16 @@ async function store() {
     ])
   const { db, auth } = getFirebaseServices()
   await auth.authStateReady()
-  if (!auth.currentUser) throw new Error('Sign in to use Bookmarks')
+  if (!auth.currentUser) throw new Error('Sign in to use your Liked list')
   return createProfileSavesStore(db, auth.currentUser.uid)
 }
 
-/** Null when this person's Saved tab is hidden from you. */
+/** Keeps the Liked list in step with a thumbs up or its removal. */
+export async function setLiked(key: SavedKey, liked: boolean): Promise<void> {
+  return (await store()).set(key, liked)
+}
+
+/** Null when this person's Liked list is hidden from you. */
 export async function getProfileSaves(
   uid: string,
 ): Promise<ProfileSaves | null> {

@@ -11,6 +11,7 @@ export async function wipeProfileRecords(
     'profile_details',
     'profile_about',
     'profile_saves',
+    'liked',
     'profile_stacks',
   ])
     clear = (await remove(name)) && clear

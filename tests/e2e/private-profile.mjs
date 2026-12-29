@@ -302,7 +302,7 @@ for (const width of [1440, 375]) {
       visibility: 'public',
       name: 'Damaged agent',
     })
-    const saves = db.doc(`profile_saves/${older.uid}`)
+    const saves = db.doc(`liked/${older.uid}`)
     const stored = async () => (await saves.get()).data().visibility
     await saves.set({
       items: ['agent:concept-explainer'],

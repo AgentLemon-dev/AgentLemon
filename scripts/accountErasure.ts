@@ -527,6 +527,7 @@ export async function eraseAccount(
       `profile_details/${uid}`,
       `profile_about/${uid}`,
       `profile_saves/${uid}`,
+      `liked/${uid}`,
       `profile_stacks/${uid}`,
       `connector_grants/${uid}`,
       // Last, so a run that stops early never opens a private bio or stack.

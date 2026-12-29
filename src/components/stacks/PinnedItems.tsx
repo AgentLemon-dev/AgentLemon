@@ -165,9 +165,8 @@ export function PinnedItems({
         Bookmarks your AIs use
       </h2>
       <p className="mt-1 text-sm text-fg-muted">
-        Public items you bookmarked and let an AI use, each at the version you
-        chose. They stay links to the original, credited to the author. To add
-        one, press Bookmark on its page.
+        Older bookmarks, each at the version you chose. They stay links to the
+        original, credited to the author. New saves are your own copies instead.
       </p>
       <ul className="mt-3 divide-y divide-line">
         {rows.map(({ key, pin }) => {
