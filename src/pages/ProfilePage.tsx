@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { AgentGrid } from '@/components/AgentGrid'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { FollowButton } from '@/components/profile/FollowButton'
 import { authorProfile } from '@/components/profile/authorProfile'
 import {
@@ -60,6 +62,7 @@ export default function ProfilePage() {
   const [followers, setFollowers] = useState<number | null>(null)
   const [extras, setExtras] = useState<Extras | null>(null)
   const lists = usePublicLists(handle)
+  const blockedUsers = useBlockedUsers()
 
   useEffect(() => {
     let active = true
@@ -215,6 +218,34 @@ export default function ProfilePage() {
     </p>
   )
 
+  if (
+    !mine &&
+    isBlockedUser(blockedUsers, { uid: extras?.uid ?? knownUid, handle })
+  )
+    return (
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24 pt-10 sm:px-6 sm:pt-14">
+        <h1 className="mb-4 text-3xl font-semibold tracking-[-0.02em]">
+          @{cleanHandle}
+        </h1>
+        <div
+          role="status"
+          className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-sm"
+        >
+          <p className="font-medium text-fg">You blocked @{cleanHandle}.</p>
+          <p className="text-fg-muted">
+            Their items, comments and messages are hidden from you, and they
+            cannot follow you. Unblock them to see their profile again. You can
+            also manage blocks in Settings under Blocked people.
+          </p>
+          <BlockPersonButton
+            uid={extras?.uid ?? knownUid}
+            handle={handle}
+            className={secondaryButton}
+          />
+        </div>
+      </main>
+    )
+
   return (
     <>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pt-10">
@@ -241,16 +272,23 @@ export default function ProfilePage() {
                 <Pencil className="size-4" aria-hidden="true" />
                 Edit your profile
               </Link>
-            ) : profile ? (
+            ) : (
               <>
-                <FollowButton
+                {profile && (
+                  <FollowButton
+                    handle={handle}
+                    authorUid={profile.uid}
+                    showCount={false}
+                    onFollowers={onFollowers}
+                  />
+                )}
+                <BlockPersonButton
+                  uid={extras?.uid ?? knownUid}
                   handle={handle}
-                  authorUid={profile.uid}
-                  showCount={false}
-                  onFollowers={onFollowers}
+                  className={secondaryButton}
                 />
               </>
-            ) : undefined
+            )
           }
           note={
             status === 'signed-in'

@@ -12,6 +12,7 @@ import {
 import { cn } from '@/components/ui'
 import { describeServiceError } from '@/lib/studioErrors'
 import { Link } from '@/router/Router'
+import { useBlockedUsers } from '@/lib/blockedUsers'
 import { searchProfiles } from '@/services/profiles'
 
 export default function FindPeoplePage() {
@@ -33,6 +34,10 @@ function FindPeople() {
   const me = user?.uid ?? ''
   const [text, setText] = useState('')
   const [results, setResults] = useState<PersonInfo[] | null>(null)
+  const blockedUsers = useBlockedUsers()
+  const shownResults = (results ?? []).filter(
+    (person) => !blockedUsers.uids.has(person.uid),
+  )
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputId = useId()
@@ -107,11 +112,11 @@ function FindPeople() {
       )}
       {results && (
         <div aria-live="polite">
-          {results.length === 0 ? (
+          {shownResults.length === 0 ? (
             <p>No one has a username starting with that.</p>
           ) : (
             <ul aria-label="Search results" className="divide-y divide-line">
-              {results.map((person) => (
+              {shownResults.map((person) => (
                 <PersonRow key={person.uid} person={person}>
                   {person.uid === me ? (
                     <span className="text-xs text-fg-muted">This is you</span>
