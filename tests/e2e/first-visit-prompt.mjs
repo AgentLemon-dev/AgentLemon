@@ -31,11 +31,11 @@ async function visit(t, path, width, reducedMotion = 'no-preference') {
   return {
     page,
     dialog: page.getByRole('dialog', {
-      name: 'Confused? Try Agent Lemon Academy',
+      name: 'Confused? Try AgentLemon Academy',
     }),
-    link: page.getByRole('link', { name: /Try Agent Lemon Academy/ }),
+    link: page.getByRole('link', { name: /Try AgentLemon Academy/ }),
     close: page.getByRole('button', { name: 'Minimize Academy prompt' }),
-    mini: page.getByRole('link', { name: 'Open Agent Lemon Academy' }),
+    mini: page.getByRole('link', { name: 'Open AgentLemon Academy' }),
     image: page.locator('img[src="/professor-lemon.svg"]'),
   }
 }

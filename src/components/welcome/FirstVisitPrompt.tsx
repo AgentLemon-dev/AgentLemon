@@ -111,7 +111,7 @@ export function FirstVisitPrompt() {
         ref={prompt}
         role={centered ? 'dialog' : undefined}
         aria-modal={centered || undefined}
-        aria-label={centered ? 'Confused? Try Agent Lemon Academy' : undefined}
+        aria-label={centered ? 'Confused? Try AgentLemon Academy' : undefined}
         tabIndex={centered ? -1 : undefined}
         onKeyDown={onKeyDown}
         className={cn(
@@ -128,7 +128,7 @@ export function FirstVisitPrompt() {
       >
         <Link
           to="/academy"
-          aria-label={mini ? 'Open Agent Lemon Academy' : undefined}
+          aria-label={mini ? 'Open AgentLemon Academy' : undefined}
           onClick={dismiss}
           className={cn(
             'block focus-visible:outline-offset-4',
@@ -174,7 +174,7 @@ export function FirstVisitPrompt() {
                     : 'text-[13px] md:text-[14px]',
                 )}
               >
-                Try Agent Lemon Academy
+                Try AgentLemon Academy
                 {centered && (
                   <ArrowRight
                     aria-hidden="true"
