@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore'
+import { hidePulledCopies } from './pulledCopies.ts'
 
 export const HOLD_THRESHOLD = 3
 const SOURCES = {
@@ -106,10 +107,26 @@ async function main() {
   const projectId = process.env.GOOGLE_CLOUD_PROJECT
   if (!projectId) throw new Error('GOOGLE_CLOUD_PROJECT is not set')
   const app = initializeApp({ credential: applicationDefault(), projectId })
-  const held = await runWatch(getFirestore(app))
+  const db = getFirestore(app)
+  const held = await runWatch(db)
   console.log(`Report watch finished: ${held} newly held`)
+  const copies = await hidePulledCopies(db).catch((error) => {
+    console.error(error.code ?? error.name)
+    return { hidden: 0, published: 0, failed: 1 }
+  })
+  // Counts only: the log is public.
+  console.log(`Pulled items: ${copies.hidden} shared copies made private`)
+  // A non-zero `held` also rebuilds the catalog.
   if (process.env.GITHUB_OUTPUT)
-    appendFileSync(process.env.GITHUB_OUTPUT, `held=${held}\n`)
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `held=${held + copies.published}\n`,
+    )
+  if (copies.failed > 0) {
+    console.log(`::warning::${copies.failed} pulled copies not handled yet`)
+    // Failing the step would skip the catalog rebuild that other hides need.
+    if (held + copies.published === 0) process.exitCode = 1
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

@@ -2,7 +2,7 @@ import type { ItemKey } from '@/types/stack'
 import { copyItem } from '@/lib/stacks'
 
 export interface CopyRequest {
-  kind: 'agent' | 'skill'
+  kind: 'agent' | 'skill' | 'council'
   id: string
 }
 
@@ -17,14 +17,19 @@ export async function makeCopiesInStacks(
   stackIds: readonly string[],
 ): Promise<ItemKey[]> {
   const { withProfile } = await import('@/components/detail/ItemSaveActions')
-  const { loadPublicManifest, saveItem } = await import('@/services/saveCopy')
+  const { loadPublicManifest, saveCouncil, saveItem } =
+    await import('@/services/saveCopy')
   const made: ItemKey[] = []
   try {
     for (const row of requests) {
-      const manifest = await loadPublicManifest(row.kind, row.id)
-      const { result } = await withProfile(user, () =>
-        saveItem(row.kind, manifest),
-      )
+      const { kind, id } = row
+      let save: () => Promise<string>
+      if (kind === 'council') save = () => saveCouncil(id)
+      else {
+        const manifest = await loadPublicManifest(kind, id)
+        save = () => saveItem(kind, manifest)
+      }
+      const { result } = await withProfile(user, save)
       made.push(`${row.kind}:${result}` as ItemKey)
     }
   } finally {
