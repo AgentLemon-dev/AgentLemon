@@ -1,3 +1,4 @@
+import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { BookmarkButton } from '@/components/profile/BookmarkButton'
 import {
   HoverExplainer,
@@ -72,6 +73,7 @@ export default function CouncilPage() {
   const version = params.get('version')
   const account = params.has('mine') || params.has('shared')
   const { user, status, openSignIn } = useAuth()
+  const isPrivate = useAccountPrivate()
   const uid = user?.uid
   const officialUid = useOfficialUid(!!user)
   const blockedUsers = useBlockedUsers()
@@ -412,7 +414,9 @@ export default function CouncilPage() {
                 >
                   <option value="private">Private</option>
                   <option value="friends">Friends</option>
-                  <option value="public">Public</option>
+                  <option value="public" disabled={isPrivate}>
+                    {isPrivate ? 'Public (off, private account)' : 'Public'}
+                  </option>
                 </select>
               </label>
               {owned.visibility === 'public' &&
@@ -420,7 +424,7 @@ export default function CouncilPage() {
                   <button
                     className={smallButton}
                     type="button"
-                    disabled={busy}
+                    disabled={busy || isPrivate}
                     onClick={() =>
                       isReservedFor(
                         'council',

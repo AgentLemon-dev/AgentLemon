@@ -299,7 +299,7 @@ export default function ProfilePage() {
           }
           note={
             extras?.hidden
-              ? 'Bio, links and stacks are shown only to approved followers.'
+              ? 'Bio and links are shown only to approved followers, and stacks only to friends.'
               : status === 'signed-in'
                 ? friendUid
                   ? 'Counts include items shared with friends. You are friends, so you can open them.'
@@ -356,6 +356,7 @@ export default function ProfilePage() {
                 stacks={extras.stacks}
                 owner={`@${cleanHandle}`}
                 canCopy={extras.uid !== me}
+                friendUid={friendUid}
               />
             ) : null}
             {tab === 'saved' && extras?.saves && (

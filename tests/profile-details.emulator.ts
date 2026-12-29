@@ -68,8 +68,10 @@ test('private accounts: bio, links and stacks only for the owner and approved fo
     assert.equal((await mine.get('alice')).bio, 'Secret.')
 
     for (const u of ['alice', 'bob'])
-      for (const path of ['profile_about/alice', 'profile_stacks/alice'])
-        await assertSucceeds(get(u, path))
+      await assertSucceeds(get(u, 'profile_about/alice'))
+    // Stacks are for friends: an approved follower alone is not enough.
+    await assertSucceeds(get('alice', 'profile_stacks/alice'))
+    await assertFails(get('bob', 'profile_stacks/alice'))
     for (const u of ['carol', 'dan']) {
       await assertFails(get(u, 'profile_about/alice'))
       await assertFails(get(u, 'profile_stacks/alice'))

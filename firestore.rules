@@ -25,6 +25,11 @@ service cloud.firestore {
         || exists(followPath(uid, request.auth.uid))
            && get(followPath(uid, request.auth.uid)).data.status == 'active';
     }
+    // A private account cannot make anything Public: not items, not bookmarks.
+    // Friends and Private stay open. Costs a read only for Public writes.
+    function mayShare(visibility) {
+      return visibility != 'public' || !accountPrivate(request.auth.uid);
+    }
     function validHandle(handle) {
       return handle is string && handle.matches('^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$')
         && !(handle in ['agentforge', 'agentlemon', 'admin', 'support']);
@@ -314,9 +319,15 @@ service cloud.firestore {
           && d.updated_at == request.time;
       }
       allow get: if signedIn() && (request.auth.uid == uid
-        || resource.data.visibility == 'public'
+        || resource.data.visibility == 'public' && !accountPrivate(uid)
+        // A private account's older Public choice reaches friends only.
+        || resource.data.visibility == 'public' && mutualFollow(uid, request.auth.uid)
         || resource.data.visibility == 'friends' && currentFriend(uid));
-      allow create, update: if signedIn() && request.auth.uid == uid && validSaves();
+      // A private account cannot switch to Public. One that already was may
+      // keep saving its list until it changes the choice.
+      allow create, update: if signedIn() && request.auth.uid == uid && validSaves()
+        && (mayShare(request.resource.data.visibility)
+          || resource != null && resource.data.visibility == 'public');
       allow delete: if signedIn() && request.auth.uid == uid;
     }
     // Public stacks on a profile (README section 4, 2026-12-12): a snapshot of names and
@@ -329,7 +340,9 @@ service cloud.firestore {
           && d.stacks is list && d.stacks.size() <= 12
           && d.updated_at == request.time;
       }
-      allow get: if signedIn() && canSeePrivate(uid);
+      // A private account's shared stacks reach friends (mutual follows) only.
+      allow get: if signedIn() && (request.auth.uid == uid || !accountPrivate(uid)
+        || mutualFollow(uid, request.auth.uid));
       allow create, update: if signedIn() && request.auth.uid == uid && validPublicStacks();
       allow delete: if signedIn() && request.auth.uid == uid;
     }
@@ -611,6 +624,7 @@ service cloud.firestore {
         && !existsAfter(editPath(agentId))
         && after.owner_uid == before.owner_uid
         && after.author.verified == before.author.verified
+        && mayShare(after.visibility)
         && after.review_status == 'pending'
         && after.stats.stars == before.stats.stars && after.stats.views == before.stats.views
         && (after.shared_with == before.shared_with || after.shared_with == [])
@@ -652,7 +666,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(agentPath(agentId)).data;
         let edit = request.resource.data;
-        return ownsLive() && liveApproved(live) && validAgent(edit, agentId)
+        return ownsLive() && mayShare('public') && liveApproved(live) && validAgent(edit, agentId)
           && ownIdentity(edit) && edit.visibility == 'public' && edit.review_status == 'pending'
           && edit.version != live.version && edit.owner_uid == live.owner_uid
           && edit.author.verified == live.author.verified
@@ -757,6 +771,7 @@ service cloud.firestore {
       allow get: if (signedIn() && !exists(agentPath(agentId))) || readableAgent(resource.data);
       allow list: if bounded() && readableAgent(resource.data);
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
+        && mayShare(request.resource.data.visibility)
         && request.resource.data.review_status == 'pending'
         && request.resource.data.author.verified == false
         && request.resource.data.stats.stars == 0 && request.resource.data.stats.views == 0
@@ -910,6 +925,7 @@ service cloud.firestore {
         && !existsAfter(skillEditPath(skillId))
         && after.owner_uid == before.owner_uid
         && after.author.verified == before.author.verified
+        && mayShare(after.visibility)
         && after.review_status == 'pending'
         && keepsSkillCounts(after, before)
         && (ownIdentity(after) || (after.author == before.author
@@ -953,7 +969,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(skillPath(skillId)).data;
         let edit = request.resource.data;
-        return ownsLive() && liveApproved(live) && validSkill(edit, skillId)
+        return ownsLive() && mayShare('public') && liveApproved(live) && validSkill(edit, skillId)
           && ownIdentity(edit) && edit.visibility == 'public' && edit.review_status == 'pending'
           && edit.version != live.version && edit.owner_uid == live.owner_uid
           && edit.author.verified == live.author.verified
@@ -983,6 +999,7 @@ service cloud.firestore {
       allow get: if (signedIn() && !exists(skillPath(skillId))) || readableAgent(resource.data);
       allow list: if boundedSkills() && readableAgent(resource.data);
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
+        && mayShare(request.resource.data.visibility)
         && request.resource.data.review_status == 'pending'
         && request.resource.data.author.verified == false
         && request.resource.data.stats.get('thumbs_up', 0) == 0
@@ -1171,6 +1188,7 @@ service cloud.firestore {
         && a.get('origin_app', '') == b.get('origin_app', '') && a.review_status == 'pending'
         && (!liveApproved(b) || (a.visibility != 'public'
           && a.diff(b).affectedKeys().hasOnly(['visibility', 'review_status'])))
+        && mayShare(a.visibility)
         && !existsAfter(councilEditPath(id)) && validCouncil(a, id) && councilSharing(a);
     }
     function councilReview(id) {
@@ -1210,6 +1228,7 @@ service cloud.firestore {
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
         && request.resource.data.author.name == get(userPath(request.auth.uid)).data.display_name
         && request.resource.data.author.verified == false && request.resource.data.review_status == 'pending'
+        && mayShare(request.resource.data.visibility)
         && mayUseAddress(reservedCouncilId(id))
         && validCouncil(request.resource.data, id) && councilSharing(request.resource.data);
       allow update: if ((!liveApproved(resource.data) && !liveApproved(request.resource.data))
@@ -1239,7 +1258,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(councilPath(id)).data;
         let edit = request.resource.data;
-        return councilOwns(live) && verifiedEmail() && liveApproved(live) && validCouncil(edit, id)
+        return councilOwns(live) && verifiedEmail() && mayShare('public') && liveApproved(live) && validCouncil(edit, id)
           && edit.owner_uid == live.owner_uid && edit.author == live.author && edit.version != live.version
           && edit.get('saved_from_chat', false) == live.get('saved_from_chat', false)
           && edit.get('origin_app', '') == live.get('origin_app', '')

@@ -1,5 +1,6 @@
 // Run against the emulator preview with Auth and Firestore emulators running.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
@@ -17,6 +18,8 @@ const app = initializeApp({ projectId })
 const accounts = getAuth(app)
 const db = getFirestore(app)
 const password = 'a-practice-password'
+// One valid manifest, as the built catalog holds it.
+const SEED_AGENT = JSON.parse(readFileSync('public/catalog.json', 'utf8'))[0]
 
 async function person(handle, name, isPrivate = false) {
   const { uid } = await accounts.createUser({
@@ -96,6 +99,22 @@ for (const width of [1440, 375]) {
     await db
       .doc(`users/${closed.uid}`)
       .update({ avatar_url: 'https://photo.example/me.png' })
+    await db.doc(`agents/${open.handle}-mine`).set({
+      ...SEED_AGENT,
+      id: `${open.handle}-mine`,
+      name: 'Open agent',
+      visibility: 'public',
+      review_status: 'pending',
+      owner_uid: open.uid,
+      shared_with: [],
+      stats: { stars: 0, views: 0, updated_at: new Date().toISOString() },
+      author: {
+        uid: open.uid,
+        name: open.name,
+        handle: open.handle,
+        verified: false,
+      },
+    })
     const errors = []
     const shot = async (page, name) => {
       assert.equal(
@@ -137,7 +156,7 @@ for (const width of [1440, 375]) {
       await main.getByRole('heading', { name: who.name, exact: true }).waitFor()
       // The follow button appears once the signed-in reads are back.
       await main
-        .getByRole('button', { name: /^(Follow|Request|Following)/ })
+        .getByRole('button', { name: /^(Follow|Request|Following|Friends)/ })
         .first()
         .waitFor()
       await page.waitForTimeout(800)
@@ -175,7 +194,7 @@ for (const width of [1440, 375]) {
     await owner.getByText(`Bio of ${closed.name}.`).waitFor()
     await owner.goto(`${preview}/settings#settings-privacy`)
     const settings = owner.locator('#settings-privacy').locator('xpath=..')
-    await settings.getByText(/can see your bio, links, public stacks/).waitFor()
+    await settings.getByText(/can see your bio, links, follower list/).waitFor()
     await shot(owner, '2-settings')
     await settings.getByRole('button', { name: 'Approve' }).click()
     await settings.getByText('Follow requests (0)').waitFor()
@@ -185,20 +204,86 @@ for (const width of [1440, 375]) {
     const about = await db.doc(`profile_about/${closed.uid}`).get()
     assert.equal(about.data().bio, `Bio of ${closed.name}.`)
 
+    // An approved follower sees bio and links; stacks are for friends.
+    await profile(closed)
+    await main.getByText(`Bio of ${closed.name}.`).waitFor()
+    assert.equal(await main.getByRole('tab', { name: /Stacks/ }).count(), 0)
+    await shot(page, '3-approved')
+
+    // Once both follow each other, a friends-only item on the stack opens too.
+    await db.doc(`users/${viewer.uid}/followers/${closed.uid}`).set({
+      follower_uid: closed.uid,
+      target_uid: viewer.uid,
+      status: 'active',
+      created_at: FieldValue.serverTimestamp(),
+    })
+    await db.doc(`agents/${closed.handle}-mine`).set({
+      ...SEED_AGENT,
+      id: `${closed.handle}-mine`,
+      name: 'Friends only agent',
+      visibility: 'friends',
+      review_status: 'pending',
+      owner_uid: closed.uid,
+      shared_with: [],
+      stats: { stars: 0, views: 0, updated_at: new Date().toISOString() },
+      author: {
+        uid: closed.uid,
+        name: closed.name,
+        handle: closed.handle,
+        verified: false,
+      },
+    })
+    await db.doc(`profile_stacks/${closed.uid}`).update({
+      stacks: [
+        {
+          id: 'st-1',
+          name: 'Study stack',
+          app: 'claude',
+          color: 'teal',
+          items: [`agent:${closed.handle}-mine`],
+        },
+      ],
+    })
     await profile(closed)
     await seesAll(closed)
-    await shot(page, '3-approved')
+    await main.getByRole('tab', { name: /Stacks/ }).click()
+    await main
+      .locator('#profile-panel')
+      .getByText('Friends only agent')
+      .first()
+      .waitFor()
+    await shot(page, '3b-friend-stack')
 
     // A public account that goes private hides them at once.
     const other = await visitor(open)
     await other.goto(`${preview}/settings#settings-privacy`)
     await other.getByRole('button', { name: 'Make my account private' }).click()
+    // The warning names what moves before anything changes.
+    const confirm = other.getByRole('group', {
+      name: 'Confirm private account',
+    })
+    await confirm.getByText(/Open agent/).waitFor()
+    await shot(other, '4-warning')
+    await confirm.getByRole('button', { name: 'Confirm private' }).click()
     await other
       .getByRole('button', { name: 'Make my account public' })
       .waitFor()
+    await other.waitForTimeout(2000)
+    const moved = await db.doc(`agents/${open.handle}-mine`).get()
+    assert.equal(moved.data().visibility, 'friends')
     await profile(open)
     await seesNone(open)
-    await shot(page, '4-went-private')
+    await shot(page, '5-went-private')
+
+    // The private account's choices no longer offer Public.
+    await other.goto(`${preview}/me`)
+    await other.getByRole('button', { name: 'Change visibility' }).click()
+    const choice = other.getByRole('radio', { name: /Public/ })
+    // Disabled once the privacy setting has been read.
+    await other.locator('fieldset input[type=radio]:disabled').waitFor()
+    assert.equal(await choice.isDisabled(), true)
+    await choice.scrollIntoViewIfNeeded()
+    await shot(other, '6-public-off')
     assert.deepEqual(errors, [])
   })
 }
