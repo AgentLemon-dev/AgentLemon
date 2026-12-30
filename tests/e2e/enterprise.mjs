@@ -113,7 +113,7 @@ for (const width of [1440, 375]) {
       demo,
       button('Book a walkthrough'),
       link('Register your company'),
-      button('Employee sign in'),
+      button('Already registered? Sign in'),
     ]) {
       const box = await action.boundingBox()
       assert.ok(
@@ -156,15 +156,25 @@ for (const width of [1440, 375]) {
     await main.getByRole('heading', { name: 'Enterprise Demo' }).waitFor()
     await button('Create an account').waitFor()
     await back.click()
-    await button('Employee sign in').click()
+    // Signing in from the landing page leads to the workspace page, which
+    // explains itself if the sign-in window is closed.
+    await button('Already registered? Sign in').click()
     const auth = page.getByRole('dialog', { name: 'Sign in to AgentLemon' })
+    await auth.getByRole('button', { name: 'Close', exact: true }).click()
+    await heading('Sign in to your workspace').waitFor()
+    await link('Register your company').waitFor()
+    await button('Create an account').waitFor()
+    await button('Sign in').click()
     await auth.getByLabel('Email', { exact: true }).fill(email)
     await auth.getByLabel('Password', { exact: true }).fill(password)
     await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
 
+    await heading('Your workspace').waitFor()
+    await button('Send verification email').waitFor()
+    await back.click()
     await button('Send verification email').waitFor()
     await checkLanding()
-    assert.equal(await button('Employee sign in').count(), 0)
+    assert.equal(await button('Already registered? Sign in').count(), 0)
     assert.equal(await open.count(), 0)
     await Promise.all([
       page.waitForResponse(
@@ -181,6 +191,13 @@ for (const width of [1440, 375]) {
     await join.waitFor()
     await checkLanding()
     // A new company has no workspace to join, and is told what to do instead.
+    await join.click()
+    await main
+      .getByText(/find a workspace for .*Register your company/)
+      .waitFor()
+    // The workspace page tells them the same.
+    await page.goto(preview + '/enterprise?workspace')
+    await main.getByText(/not in a company workspace yet/).waitFor()
     await join.click()
     await main
       .getByText(/find a workspace for .*Register your company/)
@@ -227,6 +244,14 @@ for (const width of [1440, 375]) {
     await back.click()
     await pending.waitFor()
     assert.equal((await request.get()).data().email, email)
+    // The workspace page can ask to join too, and shows the wait.
+    await request.delete()
+    await page.goto(preview + '/enterprise?workspace')
+    await join.click()
+    await pending.waitFor()
+    assert.equal((await request.get()).data().email, email)
+    await back.click()
+    await pending.waitFor()
 
     let release
     const hold = new Promise((resolve) => {
@@ -239,7 +264,7 @@ for (const width of [1440, 375]) {
     await page.reload({ waitUntil: 'domcontentloaded' })
     try {
       await main.getByText('Restoring session…').waitFor()
-      assert.equal(await button('Employee sign in').count(), 0)
+      assert.equal(await button('Already registered? Sign in').count(), 0)
       assert.equal(await demo.count(), 0)
       assert.equal(await open.count(), 0)
     } finally {
@@ -476,6 +501,13 @@ test('A personal email is told to use a work email for the demo', async (t) => {
   for (const name of ['Open workspace', 'Back to my demo'])
     assert.equal(await main.getByRole('button', { name }).count(), 0)
   // The landing page still offers registration, and says how to do it.
+  await main.getByRole('link', { name: 'Back to Enterprise Beta' }).click()
+  await main
+    .getByRole('button', { name: 'Already registered? Sign in' })
+    .click()
+  await main
+    .getByText(/personal email. To open your company’s workspace, sign out/)
+    .waitFor()
   await main.getByRole('link', { name: 'Back to Enterprise Beta' }).click()
   await main.getByRole('link', { name: 'Register your company' }).click()
   await main.getByText(/which is a personal email/).waitFor()

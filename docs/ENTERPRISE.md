@@ -23,7 +23,7 @@ Never expose admin credentials to the browser.
 
 ## The workspace
 
-`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library) and `?workspace=access` (Employee access, with requests to join at the top). Members only have the library, so the page takes them straight there. These screens decide what is shown; `firestore.rules` decides what is allowed.
+`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library) and `?workspace=access` (Employee access, with requests to join at the top). Members only have the library, so the page takes them straight there. The landing page has a button to it for signed-out visitors, which opens the sign-in window. Signed out, the page asks for a work email; someone with no membership can request access or register their company, and a personal email is asked to switch. These screens decide what is shown; `firestore.rules` decides what is allowed.
 
 The library shows items as cards grouped by team. The team is the item's `category` field, which the form labels "Team". Upper and lower case count as the same team, and items without one are listed last under "No team".
 
