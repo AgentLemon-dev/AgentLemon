@@ -2,21 +2,38 @@ import { useEmulators } from '@/lib/firebaseAuthInstance'
 import { CONNECTOR_ORIGIN } from './connectorConfig'
 
 type Work =
-  { kind: 'agent' | 'skill' | 'council'; id: string } | { kind: 'freeze' }
+  | { kind: 'agent' | 'skill' | 'council'; id: string }
+  | { kind: 'freeze' | 'stack' }
+
+/** Waits before each try. The connector accepts a save for two minutes. */
+export const TRY_AFTER_MS = [0, 5_000, 30_000]
+
+/** Runs `attempt` until one succeeds. Exported for its test. */
+export async function tryAFewTimes(
+  attempt: () => Promise<boolean>,
+  sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+): Promise<boolean> {
+  for (const wait of TRY_AFTER_MS) {
+    if (wait) await sleep(wait)
+    if (await attempt().catch(() => false)) return true
+  }
+  return false
+}
 
 /**
  * Asks the connector to start the waiting job now instead of at its next timed
- * run (docs/SAFETY_REVIEW.md). Never awaited and never shown: when it fails,
- * the timer does the same work a few minutes later.
+ * run (docs/SAFETY_REVIEW.md). Never awaited and never shown: when every try
+ * fails, the timer does the same work a few minutes later.
  */
 export function wakeJobs(work: Work): void {
   // Practice mode must never reach the live jobs.
   if (useEmulators) return
-  void (async () => {
+  void tryAFewTimes(async () => {
     const { getFirebaseServices } = await import('../lib/firebase')
     const token = await getFirebaseServices().auth.currentUser?.getIdToken()
-    if (!token) return
-    await fetch(`${CONNECTOR_ORIGIN}/wake`, {
+    // Signed out since the save: another try cannot help.
+    if (!token) return true
+    const response = await fetch(`${CONNECTOR_ORIGIN}/wake`, {
       method: 'POST',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -28,7 +45,8 @@ export function wakeJobs(work: Work): void {
       },
       body: JSON.stringify(work),
     })
-  })().catch(() => {})
+    return response.ok
+  })
 }
 
 /** After a save: wakes the review when the item now waits to go public. */

@@ -132,7 +132,7 @@ test('a vote on an agent reaches catalog.json and the ratings file in the next i
     const before = full.catalog.find((a) => a.id === AGENT)!
     await castVote(bob(env), 'agent', AGENT, 'bob', 'up')
     await castVote(
-      env.authenticatedContext('carol').firestore(),
+      env.authenticatedContext('carol', { email_verified: true }).firestore(),
       'agent',
       AGENT,
       'carol',

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createConnector } from '../packages/connector/src/connector'
 import { createWake, FRESH_MS, WAKE_PATH } from '../packages/connector/src/wake'
 import { runUntilClear, type Summary } from '../scripts/safetyReview'
+import { tryAFewTimes } from '../src/services/wakeJobs'
 
 const NOW = Date.UTC(2026, 11, 30, 12)
 const env = {
@@ -139,7 +140,7 @@ test('a start GitHub refused can be asked for again', async () => {
   const original = console.error
   console.error = () => {}
   try {
-    await t.post({ kind: 'skill', id: 'a' })
+    assert.equal((await t.post({ kind: 'skill', id: 'a' })).status, 502)
     assert.equal((await t.post({ kind: 'skill', id: 'a' })).woken, false)
   } finally {
     console.error = original
@@ -184,4 +185,44 @@ test('the review repeats while items wait, and stops to publish', async () => {
   )
   // Out of quota for the day: give up before the next timed run.
   assert.equal((await run([{ waiting: 1 }])).count, 4)
+})
+
+test('a new public stack name starts the check, for its owner only', async () => {
+  const doc = record('', '')
+  const t = setup({ 'profile_stacks/alice': doc })
+  assert.equal((await t.post({ kind: 'stack' })).woken, true)
+  assert.equal((await t.post({ kind: 'stack' })).woken, false)
+  // Someone else's sign-in reads their own record, never Alice's.
+  assert.equal((await t.post({ kind: 'stack' }, jwt('bob'))).woken, false)
+  assert.equal((await t.post({ kind: 'stack' }, 'junk')).status, 403)
+  assert.deepEqual(t.started, ['safety-review.yml/dispatches'])
+  const old = setup({ 'profile_stacks/alice': record('', '', NOW - FRESH_MS) })
+  assert.equal((await old.post({ kind: 'stack' })).woken, false)
+})
+
+test('the site tries a failed start twice more, then leaves it to the timer', async () => {
+  const run = async (results: (boolean | Error)[]) => {
+    const waits: number[] = []
+    let tries = 0
+    const ok = await tryAFewTimes(
+      async () => {
+        const result = results[tries++]
+        if (result instanceof Error) throw result
+        return result
+      },
+      async (ms) => void waits.push(ms),
+    )
+    return { ok, tries, waits }
+  }
+  assert.deepEqual(await run([true]), { ok: true, tries: 1, waits: [] })
+  assert.deepEqual(await run([new Error('offline'), true]), {
+    ok: true,
+    tries: 2,
+    waits: [5000],
+  })
+  assert.deepEqual(await run([false, false, false]), {
+    ok: false,
+    tries: 3,
+    waits: [5000, 30000],
+  })
 })

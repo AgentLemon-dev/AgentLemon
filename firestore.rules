@@ -878,15 +878,16 @@ service cloud.firestore {
         }
         allow get: if signedIn() && request.auth.uid == userId
           && readableAgent(get(agentPath(agentId)).data);
-        allow create: if canVote() && companyAllows(['vote'])
+        allow create: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && validAgentVoteDelta(agentId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
-        allow update: if canVote() && companyAllows(['vote'])
+        allow update: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && resource.data.value != request.resource.data.value
           && validAgentVoteDelta(agentId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
+        // Taking your own vote back stays open to an unconfirmed account.
         allow delete: if canVote()
           && validAgentVoteDelta(agentId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
@@ -1101,15 +1102,16 @@ service cloud.firestore {
         }
         allow get: if signedIn() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data);
-        allow create: if canVote() && companyAllows(['vote'])
+        allow create: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && validSkillVoteDelta(skillId)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
-        allow update: if canVote() && companyAllows(['vote'])
+        allow update: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && resource.data.value != request.resource.data.value
           && validSkillVoteDelta(skillId)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
+        // Taking your own vote back stays open to an unconfirmed account.
         allow delete: if canVote()
           && validSkillVoteDelta(skillId)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));

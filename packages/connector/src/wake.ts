@@ -1,7 +1,8 @@
 /**
  * Starts a job the moment there is work for it, so the timer in worker.ts can
  * run less often (docs/SAFETY_REVIEW.md). The site calls `POST /wake` right
- * after an author makes an item public or an admin changes a freeze.
+ * after an author makes an item public, someone shares or renames a public
+ * stack, or an admin changes a freeze.
  *
  * It decides nothing about the item: the job still finds, checks and publishes
  * it exactly as a timed run does. The caller's own sign-in reads the record, so
@@ -81,10 +82,39 @@ export function createWake(options: WakeOptions = {}) {
         const uid = claimedUid(token)
         if (!uid || !(await db.getFields(`admins/${uid}`, ['role'])))
           return answer(403)
-        return answer(
-          200,
-          await dispatch(env, 'account-freeze.yml', undefined, fetcher),
+        const woken = await dispatch(
+          env,
+          'account-freeze.yml',
+          undefined,
+          fetcher,
         )
+        return answer(woken ? 200 : 502, woken)
+      }
+      // One start per saved change. A refused start may be asked for again.
+      const review = async (change: string) => {
+        if (started.has(change)) return answer(200)
+        if (started.size >= REMEMBERED) started.clear()
+        started.add(change)
+        const woken = await dispatch(
+          env,
+          'safety-review.yml',
+          undefined,
+          fetcher,
+        )
+        if (!woken) started.delete(change)
+        return answer(woken ? 200 : 502, woken)
+      }
+      const fresh = (updateTime: string) =>
+        now() - Date.parse(updateTime) < FRESH_MS
+      if (input?.kind === 'stack') {
+        // The same workflow reads new public stack names (stackReview.ts).
+        const uid = claimedUid(token)
+        if (!uid) return answer(403)
+        const path = `profile_stacks/${uid}`
+        const found = await db.getFields(path, ['updated_at'])
+        return found && fresh(found.updateTime)
+          ? await review(`${path}@${found.updateTime}`)
+          : answer(200)
       }
       const kind = typeof input?.kind === 'string' ? input.kind : ''
       const id = input?.id
@@ -102,25 +132,13 @@ export function createWake(options: WakeOptions = {}) {
         const found = await db.getFields(path, ['visibility', 'review_status'])
         if (!found) continue
         const { visibility, review_status } = found.fields
-        const age = now() - Date.parse(found.updateTime)
         if (
           visibility !== 'public' ||
           review_status !== 'pending' ||
-          !(age < FRESH_MS)
+          !fresh(found.updateTime)
         )
           continue
-        const change = `${path}@${found.updateTime}`
-        if (started.has(change)) return answer(200)
-        if (started.size >= REMEMBERED) started.clear()
-        started.add(change)
-        const woken = await dispatch(
-          env,
-          'safety-review.yml',
-          undefined,
-          fetcher,
-        )
-        if (!woken) started.delete(change)
-        return answer(200, woken)
+        return await review(`${path}@${found.updateTime}`)
       }
       return answer(200)
     } catch {
