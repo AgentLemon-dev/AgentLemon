@@ -871,7 +871,7 @@ export function Studio({ editId }: { editId: string | null }) {
                     className="text-left underline underline-offset-2"
                     onClick={() => goToStep(stepOf(p.path))}
                   >
-                    {pathLabel(p.path)}
+                    {pathLabel(p.path, draft)}
                   </button>
                   : {p.message}
                 </li>

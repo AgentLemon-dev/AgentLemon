@@ -86,7 +86,10 @@ export function PageShell({
   )
 }
 
-/** Holds the page area while something resolves, without flashing content. */
+/**
+ * Holds the page area while something resolves, without flashing content. A
+ * full screen tall, so the footer does not show and then jump away.
+ */
 export function PageHold() {
-  return <main className="flex-1" aria-busy="true" />
+  return <main className="min-h-dvh flex-1" aria-busy="true" />
 }

@@ -20,7 +20,11 @@ import { skillRepository } from '@/lib/skillRepository'
 import type { AgentManifest } from '@/types/agent'
 import type { CouncilRecord } from '@/types/council'
 import type { ItemRef, SkillManifest } from '@/types/skill'
-import { savedCopiesStore } from './savedCopiesStore'
+
+// Loaded on the first save: it brings the Firestore code, and this file is part
+// of every agent, skill and council page, signed out included (README 7.2).
+const savedCopiesStore = () =>
+  import('./savedCopiesStore').then((module) => module.savedCopiesStore())
 
 type Manifest = AgentManifest | SkillManifest
 type ItemKind = 'agent' | 'skill'
@@ -119,6 +123,23 @@ export async function saveItem(
     throw error
   }
   return id
+}
+
+/**
+ * The Save button: at most one copy of each original. The record is read fresh,
+ * so a save made on another device or before a reload is found. "Save both"
+ * does not come through here: it makes a second copy on purpose.
+ */
+export async function saveOnce(
+  kind: CopyKind,
+  source: string,
+  make: () => Promise<string>,
+): Promise<{ id: string; existed: boolean }> {
+  const store = await savedCopiesStore()
+  const { ownedCopy } = await import('./copyLocks')
+  const mine = await ownedCopy((await store.load()).copies, kind, source)
+  if (mine) return { id: mine, existed: true }
+  return { id: await make(), existed: false }
 }
 
 async function publicCouncil(id: string) {

@@ -36,6 +36,36 @@ function userView(user: User): AuthUser {
 }
 const auth = () => getAuthInstance()
 
+let renewedFor = ''
+/**
+ * The security rules read `email_verified` from the ID token, which Firebase
+ * keeps for up to an hour. A token issued before the person followed the link
+ * is replaced here, once per account per page.
+ */
+async function renewStaleToken(user: User) {
+  if (renewedFor === user.uid) return
+  const { claims } = await user.getIdTokenResult()
+  if (claims.email_verified !== true) await user.getIdToken(true)
+  renewedFor = user.uid
+}
+
+async function checkConfirmed(): Promise<boolean> {
+  const user = auth().currentUser
+  if (!user) return false
+  try {
+    if (!user.emailVerified) await reload(user)
+    if (user.emailVerified) await renewStaleToken(user)
+  } catch {
+    // Offline: answer from what this browser knows; the write reports the rest.
+  }
+  return user.emailVerified
+}
+let checking: Promise<boolean> | undefined
+const emailConfirmed = () =>
+  (checking ??= checkConfirmed().finally(() => {
+    checking = undefined
+  }))
+
 export function prepareFirebaseAuth() {
   return auth().authStateReady()
 }
@@ -88,10 +118,26 @@ export const firebaseAuth: AuthRuntime = {
     await signOut(auth())
   },
   onAuthChange(listener) {
-    return onIdTokenChanged(auth(), (user) =>
-      listener(user ? userView(user) : null),
-    )
+    // Confirming happens in another tab or on a phone: look again on return.
+    const onReturn = () => {
+      const user = auth().currentUser
+      if (user && !user.emailVerified && document.visibilityState === 'visible')
+        void emailConfirmed()
+    }
+    window.addEventListener('focus', onReturn)
+    document.addEventListener('visibilitychange', onReturn)
+    const stop = onIdTokenChanged(auth(), (user) => {
+      listener(user ? userView(user) : null)
+      // A reload restores a confirmed user together with the old token.
+      if (user?.emailVerified) void emailConfirmed()
+    })
+    return () => {
+      stop()
+      window.removeEventListener('focus', onReturn)
+      document.removeEventListener('visibilitychange', onReturn)
+    }
   },
+  emailConfirmed,
   async refreshUser() {
     const instance = auth()
     await instance.authStateReady()

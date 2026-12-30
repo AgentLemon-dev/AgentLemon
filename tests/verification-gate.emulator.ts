@@ -86,7 +86,6 @@ test('Verified follows the exact text, through the real job and the real export'
             .exists,
         listToVerify: async () => sorted(await listToVerify(admin)),
         finish: (c) => finishRequest(admin, c),
-        isAdmin: async (uid) => (await admin.doc(`admins/${uid}`).get()).exists,
         getReview: async (key) => {
           const snap = await getDoc(doc(botDb, 'safety_reviews', key))
           return snap.exists() ? (snap.data() as StoredReview) : null
@@ -158,6 +157,35 @@ test('Verified follows the exact text, through the real job and the real export'
     const third = await published()
     assert.ok(third.v.includes('agent_fine-agent'), 'checked again, Verified')
     assert.notEqual(third.h['agent_fine-agent'], first.h['agent_fine-agent'])
+
+    // An administrator approves an item by hand before the job sees it. That
+    // never earns a badge by itself: the export queues it for the check.
+    await admin.doc('admins/boss').set({})
+    await createAgentStore(as('alice'), 'alice').createAgent({
+      ...SEED_AGENTS[0],
+      id: 'by-hand',
+      version: '1.0.0',
+      visibility: 'public',
+    })
+    await createAgentStore(as('boss'), 'boss').reviewAgent(
+      'by-hand',
+      'approved',
+    )
+    const byHand = await published()
+    assert.ok(!byHand.v.includes('agent_by-hand'))
+    assert.ok(!byHand.u.includes('agent_by-hand'))
+    assert.equal(
+      (await admin.doc('safety_reviews/agent_by-hand').get()).get('state'),
+      'queued',
+    )
+    await run()
+    assert.ok((await published()).v.includes('agent_by-hand'))
+    // An administrator can still take a Verified item down by hand.
+    await createAgentStore(as('boss'), 'boss').reviewAgent(
+      'by-hand',
+      'rejected',
+    )
+    assert.ok(!(await published()).v.includes('agent_by-hand'))
   } finally {
     await env.cleanup()
   }

@@ -522,11 +522,15 @@ export async function councilStore() {
   // The site's edits and shares refuse a locked copy (README section 4,
   // 2026-12-29).
   const locks = () => import('./copyLocks')
+  // Imported here: the review job loads this file outside the browser.
+  const { wakeReview } = await import('./wakeJobs')
   return {
     ...items,
     async update(...args: Parameters<typeof items.update>) {
       await (await locks()).assertUnlocked('council', args[0].id)
-      return items.update(...args)
+      const saved = await items.update(...args)
+      wakeReview('council', args[0].id, args[0].visibility)
+      return saved
     },
     async setVisibility(...args: Parameters<typeof items.setVisibility>) {
       const [id, visibility] = args
@@ -536,7 +540,9 @@ export async function councilStore() {
         if (!live || opensWider(live.visibility, visibility))
           throw new Error(LOCKED_TEXT)
       }
-      return items.setVisibility(...args)
+      const saved = await items.setVisibility(...args)
+      wakeReview('council', id, visibility)
+      return saved
     },
     async delete(id: string) {
       await items.delete(id)

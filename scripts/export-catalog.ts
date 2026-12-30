@@ -38,7 +38,7 @@ import type { LinterAllowance } from './catalogSafety'
 import type { FeaturedSelection } from '../src/lib/featured'
 import { buildFeatured } from './featuredExport'
 import { loadSeedCouncils, loadSeedSkills } from './seedItems'
-import { readVerification, requeueStale } from './reviewQueue'
+import { queueUnreviewed, readVerification, requeueStale } from './reviewQueue'
 import { currentHashes, gateVerification } from './verificationGate'
 import { isSquatter, readOfficial, type OfficialRule } from './officialAccount'
 import { readStoredSeoNames } from './seoNames'
@@ -550,6 +550,18 @@ export async function exportCatalog() {
         )
       }
     })
+  // An item a person approved by hand can be live with no verdict at all. It
+  // shows as Pending; put it in line so it does not stay that way.
+  if (reviewed) {
+    const known = new Set([
+      ...seedKeys,
+      ...reviewed.verified,
+      ...reviewed.unverified,
+    ])
+    const unknown = [...current].filter(([key]) => !known.has(key))
+    if (unknown.length)
+      await withFirestore((db) => queueUnreviewed(db, unknown))
+  }
   const verification = JSON.stringify({
     v: gate.verified,
     // What each Verified entry covers, so a reader holding the text can check.

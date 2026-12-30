@@ -280,3 +280,32 @@ test('naming reads only Verified items from the public files', async () => {
   assert.equal(found[1].body, 'Body text')
   assert.equal(found[1].sample, true)
 })
+
+test('naming downloads only one small file when every Verified item is named', async () => {
+  const asked: string[] = []
+  const fake = (async (url: string) => {
+    asked.push(url.replace('https://site.test', ''))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ v: ['skill_ok', 'agent_ok', 'council_team'] }),
+    }
+  }) as unknown as typeof fetch
+  const names: SeoNames = {
+    skill: { ok: { title: 't', description: 'd' } },
+    agent: {},
+  } as unknown as SeoNames
+  const summary = await nameMissing({
+    store: {
+      // The agent failed three times, so it is left alone.
+      read: async () => ({ names, failures: { agent_ok: 3 } }),
+      write: async () => assert.fail('nothing to write'),
+    },
+    candidates: (needed) =>
+      fetchCandidates('https://site.test', fake, undefined, needed),
+    ask: async () => assert.fail('nothing to ask'),
+    log: () => {},
+  })
+  assert.deepEqual(summary, { named: 0, failed: 0, waiting: 0 })
+  assert.deepEqual(asked, ['/verification.json'])
+})

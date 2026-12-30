@@ -92,6 +92,25 @@ for (const width of [1440, 375]) {
     // The administrator's screen.
     await boss.page.getByRole('link', { name: /Member rules/ }).waitFor()
     await shot(boss.page, 'home', true)
+    // Every card is plain at rest and takes the accent color under the pointer.
+    for (const name of [/Company library/, /Employee access/, /Member rules/]) {
+      const card = boss.page.getByRole('link', { name })
+      const painted = (color) =>
+        card.evaluate(async (element, color) => {
+          await Promise.all(element.getAnimations().map((a) => a.finished))
+          const probe = document.createElement('i')
+          probe.style.backgroundColor = `var(${color})`
+          element.append(probe)
+          const wanted = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return getComputedStyle(element).backgroundColor === wanted
+        }, color)
+      await boss.page.mouse.move(0, 0)
+      assert.ok(await painted('--lm-surface'), `${name} at rest`)
+      await card.hover()
+      assert.ok(await painted('--lm-accent'), `${name} under the pointer`)
+      await shot(boss.page, `hover-${name.source.split(' ')[0]}`, true)
+    }
     await boss.page.getByRole('link', { name: /Member rules/ }).click()
     const rule = (name) => boss.page.getByRole('switch', { name, exact: true })
     const flip = async (name, on) => {
@@ -102,7 +121,7 @@ for (const width of [1440, 375]) {
       assert.equal(await rule(name).getAttribute('aria-checked'), String(on))
     }
     await rule('Vote').waitFor()
-    assert.equal(await boss.page.getByRole('switch').count(), 12)
+    assert.equal(await boss.page.getByRole('switch').count(), 14)
 
     // The member starts with everything, and a page that is already open
     // changes when a switch does.
@@ -141,6 +160,10 @@ for (const width of [1440, 375]) {
     await flip('Use stacks', false)
     await page('/stacks')
     await main.getByText(off).waitFor()
+    await flip('Open rooms', false)
+    await page('/rooms')
+    await main.getByText(off).waitFor()
+    await shot(mel.page, 'blocked-rooms')
     await flip('Add to the company library', false)
     await page('/enterprise?workspace=library')
     await main.getByText(off).waitFor()
@@ -148,7 +171,39 @@ for (const width of [1440, 375]) {
       await main.getByRole('button', { name: 'Add an agent or skill' }).count(),
       0,
     )
+    // An item from before files had their own document.
+    await org
+      .collection('items')
+      .doc('older')
+      .set({
+        name: 'Older helper',
+        description: '',
+        category: 'Finance',
+        kind: 'agent',
+        filename: 'older.md',
+        file: Buffer.from('older file'),
+        owner: boss.uid,
+        creator: boss.email,
+        createdAt: new Date(),
+      })
+    const download = main.getByRole('button', { name: 'Download Older helper' })
+    await main.getByRole('button', { name: 'Refresh library' }).click()
+    await download.waitFor()
+    await flip('Download from the company library', false)
+    await download.waitFor({ state: 'detached' })
+    await main.getByText('Older helper').waitFor()
+    await main.getByText('Downloads:').waitFor()
+    assert.equal(
+      (await org.collection('items').doc('older').get()).get('file'),
+      undefined,
+    )
     await shot(mel.page, 'blocked-library')
+    await flip('Download from the company library', true)
+    const [saved] = await Promise.all([
+      mel.page.waitForEvent('download'),
+      download.click(),
+    ])
+    assert.equal(saved.suggestedFilename(), 'older.md')
     await flip('Connect AI apps', false)
     await flip('Edit their profile', false)
     await page('/settings')

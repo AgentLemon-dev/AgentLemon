@@ -15,6 +15,7 @@ import {
   setDoc,
 } from 'firebase/firestore'
 import { getFirebaseServices } from '@/lib/firebase'
+import { wakeJobs } from './wakeJobs'
 
 export interface FrozenAccount {
   uid: string
@@ -93,8 +94,10 @@ export async function freezeAccount(
     frozen_by: by,
     note: note.trim().slice(0, FREEZE_NOTE_MAX),
   })
+  wakeJobs({ kind: 'freeze' })
 }
 
 export async function unfreezeAccount(uid: string): Promise<void> {
   await deleteDoc(doc(getFirebaseServices().db, 'frozen_accounts', uid))
+  wakeJobs({ kind: 'freeze' })
 }

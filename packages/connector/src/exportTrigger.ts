@@ -27,9 +27,9 @@ export async function triggerExport(
 /**
  * Safety review cron: the same trigger for the two workflows that screen
  * public items, which GitHub's own schedule also fires only now and then.
- * The review runs every minute so a newly public item goes live fast; the
- * reports watch runs only when `watch` is true (every fifth minute).
- * Both take no inputs.
+ * Both run every fifth minute and take no inputs. A newly public item does not
+ * wait for this: the site starts the review itself (wake.ts). The timed run
+ * covers a start that failed, and items still waiting for their check.
  *
  * `deletions` (every thirtieth minute) also starts the account deletion job.
  * That one names its inputs because the workflow defaults a dispatched run to
@@ -37,19 +37,17 @@ export async function triggerExport(
  * database access, and the job itself ends quickly when there is none.
  * The same tick starts the check of Enterprise DNS codes, which has no inputs.
  *
- * The account freeze job starts every minute, so a freeze locks the sign-in
- * soon after the button, and the read alert every tenth minute (`reads`).
+ * Every tenth minute (`tenth`) the read alert and the account freeze job start.
+ * The freeze button starts its job itself, so this run only covers a miss.
  */
 export async function triggerReviews(
   env: ExportTriggerEnv,
   fetcher: Fetch = fetch,
-  watch = true,
   deletions = false,
-  reads = false,
+  tenth = false,
 ): Promise<void> {
   await dispatch(env, 'safety-review.yml', undefined, fetcher)
-  await dispatch(env, 'account-freeze.yml', undefined, fetcher)
-  if (watch) await dispatch(env, 'safety-watch.yml', undefined, fetcher)
+  await dispatch(env, 'safety-watch.yml', undefined, fetcher)
   if (deletions) {
     await dispatch(
       env,
@@ -59,22 +57,26 @@ export async function triggerReviews(
     )
     await dispatch(env, 'enterprise-verification.yml', undefined, fetcher)
   }
-  if (reads) await dispatch(env, 'abuse-watch.yml', undefined, fetcher)
+  if (tenth) {
+    await dispatch(env, 'account-freeze.yml', undefined, fetcher)
+    await dispatch(env, 'abuse-watch.yml', undefined, fetcher)
+  }
 }
 
-async function dispatch(
+/** Starts one workflow. True when GitHub accepted it. */
+export async function dispatch(
   env: ExportTriggerEnv,
   workflow: string,
   inputs: Record<string, string> | undefined,
   fetcher: Fetch,
-): Promise<void> {
+): Promise<boolean> {
   const token = env.GITHUB_DISPATCH_TOKEN
-  if (typeof token !== 'string' || token === '') return
+  if (typeof token !== 'string' || token === '') return false
 
   const repo = env.GITHUB_REPO
   if (typeof repo !== 'string' || !REPO_PATTERN.test(repo)) {
     console.error('Trigger skipped: GITHUB_REPO is not set correctly')
-    return
+    return false
   }
 
   try {
@@ -103,9 +105,11 @@ async function dispatch(
         `Trigger failed for ${workflow}: GitHub returned ${response.status}`,
       )
     }
+    return response.status === 204
   } catch {
     console.error(
       `Trigger failed for ${workflow}: the request did not complete`,
     )
+    return false
   }
 }

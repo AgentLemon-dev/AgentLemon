@@ -5,6 +5,7 @@
  */
 import { lockedCopies, LOCKED_TEXT } from '../lib/pulled'
 import {
+  copiesOf,
   copyKey,
   linkMovedCopy,
   linkNewAddress,
@@ -50,6 +51,20 @@ async function ownsItem(kind: CopyKind, id: string): Promise<boolean> {
     if ((error as { code?: string }).code === 'permission-denied') return false
     throw error
   }
+}
+
+/**
+ * My own copy of a public item, or null. A record can outlive the copy, so
+ * each one is looked up. A failed lookup throws: it never means "no copy".
+ */
+export async function ownedCopy(
+  copies: Readonly<Record<string, SavedCopy>>,
+  kind: CopyKind,
+  source: string,
+): Promise<string | null> {
+  for (const id of copiesOf(copies, kind, source))
+    if (await ownsItem(kind, id)) return id
+  return null
 }
 
 /**

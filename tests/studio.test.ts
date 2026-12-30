@@ -248,3 +248,32 @@ test('service errors become sentences and never leak SDK text', () => {
     'Could not load this list. Reload the page to try again.',
   )
 })
+
+test('untouched blank fields do not block saving', () => {
+  const draft = filledDraft()
+  draft.input.fields = emptyDraft().input.fields
+  draft.output.fields = emptyDraft().output.fields
+  const { manifest, problems } = draftToManifest(draft, identity)
+  assert.deepEqual(problems, [])
+  const valid = validateManifest(manifest)
+  assert.deepEqual(valid.input_schema.properties, {})
+  assert.equal(valid.input_schema.required, undefined)
+  assert.deepEqual(valid.output_schema.properties, {})
+})
+
+test('a partly filled field with no name still asks for one', () => {
+  for (const patch of [
+    { description: 'Invoice text' },
+    { type: 'number' as const },
+    { required: false },
+  ]) {
+    const draft = filledDraft()
+    draft.input.fields = [{ ...emptyField(), ...patch }]
+    const { problems } = draftToManifest(draft, identity)
+    assert.deepEqual(
+      problems.map((p) => p.message),
+      ['Give this field a name.'],
+    )
+    assert.equal(pathLabel(problems[0].path, draft), 'Input field 1')
+  }
+})
