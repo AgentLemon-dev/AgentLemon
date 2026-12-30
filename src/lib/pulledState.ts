@@ -1,40 +1,18 @@
 /**
- * Whether a listed item is still down. Pure, so it can be tested.
- * A catalog built after the list last changed already shows the truth: removed
- * items are not in it and approved ones are. Before that, only the live query
- * can say an item is approved again.
+ * Which listed items are public again. The list locks saved copies; it does not
+ * say whether an item is still down, and it has one date for all of them. So the
+ * item's own record decides. Only items in the catalog are looked up: nothing
+ * else can be shown, which keeps the reads to a handful.
  */
-import { LIVE_CLOCK_SLACK_MS, type LiveDelta } from './liveMerge'
-
-/** The list date is written by an admin's browser, hence the slack. */
-export function catalogIsNewer(
-  built: string | undefined,
-  listChanged: string,
-): boolean {
-  return Date.parse(built ?? '') > Date.parse(listChanged) + LIVE_CLOCK_SLACK_MS
-}
-
-/** `kind:id` of items the live query returned after the list last changed. */
-export function liveKeys(
-  live: LiveDelta | null,
-  listChanged: string,
-): ReadonlySet<string> {
-  if (!live?.readAt || !(live.readAt > Date.parse(listChanged)))
-    return new Set()
-  return new Set([
-    ...live.skills.map((s) => `skill:${s.id}`),
-    ...live.agents.map((a) => `agent:${a.id}`),
-  ])
-}
-
-/** Listed items that pages must hide. */
-export function hiddenKeys(
+export async function restoredKeys(
   listed: ReadonlySet<string>,
-  listChanged: string,
-  built: string | undefined,
-  live: LiveDelta | null,
-): ReadonlySet<string> {
-  if (catalogIsNewer(built, listChanged)) return new Set()
-  const back = liveKeys(live, listChanged)
-  return new Set([...listed].filter((key) => !back.has(key)))
+  catalog: ReadonlySet<string>,
+  isPublic: (key: string) => Promise<boolean>,
+): Promise<ReadonlySet<string>> {
+  const keys = [...listed].filter((key) => catalog.has(key))
+  // A record that cannot be read is treated as still down.
+  const open = await Promise.all(
+    keys.map((key) => isPublic(key).catch(() => false)),
+  )
+  return new Set(keys.filter((_, index) => open[index]))
 }

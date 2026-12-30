@@ -218,6 +218,25 @@ for (const width of [1440, 375]) {
       0,
     )
     await page.close()
+
+    // A later take-down of something else must not mark the corrected item
+    // removed again, even though it changes the list's date.
+    await db.doc('pulled_items/current').set({
+      keys: [`skill:${bad.id}`, `skill:${saved.id}`],
+      updated_at: new Date().toISOString(),
+    })
+    await db.doc(`skills/${bad.id}`).update({
+      'stats.updated_at': '2026-01-01T00:00:00.000Z',
+    })
+    page = await open(`/skills/${bad.id}`)
+    await page.waitForTimeout(3000)
+    await page.getByText(`· v${bad.version}`).waitFor()
+    assert.equal(
+      await page.getByRole('heading', { name: 'Skill removed' }).count(),
+      0,
+    )
+    await shot(page, '8-corrected-after-later-takedown')
+    await page.close()
     await db.doc(`skills/${bad.id}`).delete()
 
     // A removed agent's address says so instead of showing the plain list.
