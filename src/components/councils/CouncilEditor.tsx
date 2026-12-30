@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { usePublishingReview } from '@/components/me/PublishingReview'
 import { formatItemRef, parseItemRef } from '@/lib/skillSchema'
 import { councilStore } from '@/services/councilStore'
@@ -182,6 +183,7 @@ export function CouncilEditor({
           {error}
         </p>
       )}
+      {record.visibility === 'public' && <PublishRightsNote />}
       <button type="submit" className={primaryButton} disabled={busy}>
         {record.visibility === 'public' && record.review_status === 'approved'
           ? 'Submit new version'

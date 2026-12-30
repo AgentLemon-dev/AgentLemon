@@ -154,7 +154,6 @@ export default function App() {
 
       <footer className={cn('mx-auto mb-4 w-full max-w-7xl px-4 sm:px-6', route.name === 'enterprise' && 'pb-20')}>
         <div className={cn('flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-3xl bg-surface px-6 py-6 text-sm text-fg-muted sm:px-8', route.name === 'enterprise' && 'pr-44 sm:pr-52')}>
-          <p>AgentLemon is open source under the MIT license.</p>
           <Link to="/about" className="rounded-full hover:text-fg">
             About AgentLemon
           </Link>

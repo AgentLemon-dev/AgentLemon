@@ -183,7 +183,7 @@ export function CopyUpdateRow({
       {replaced ? (
         <p role="status" className="text-sm">
           {replaced.staged
-            ? 'Sent for review. Your public copy stays as it is until the change is approved.'
+            ? 'Sent for review. Your public copy stays as it is until the change is published, which can be before AgentLemon’s check finishes.'
             : 'Your copy now matches the new version.'}
         </p>
       ) : both ? (

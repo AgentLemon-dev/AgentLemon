@@ -27,6 +27,7 @@ import {
   textLink,
 } from '@/components/studio/parts'
 import { checkSelfContained } from '@/lib/selfContained'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { usePublishingReview } from '@/components/me/PublishingReview'
 import {
   formatNotPackaged,
@@ -980,6 +981,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
       </Section>
 
       <Section id={`${ids}-save`} title="4. Publish Skill">
+        {draft.visibility === 'public' && <PublishRightsNote />}
         <p className="text-xs text-fg-muted">
           {check.findings.length === 0
             ? NO_FINDINGS_TEXT
@@ -1425,9 +1427,9 @@ function EditBanner({
           title={`Version ${live.version} is live on the public skills page`}
         >
           <p>
-            Your edit goes to review first. The current version stays live
-            meanwhile. The new version number must be higher than {live.version}
-            .
+            The current version stays live until your edit is published, which
+            can be before AgentLemon’s check finishes. The new version number
+            must be higher than {live.version}.
           </p>
           {!isHigherVersion(version, live.version) && (
             <button

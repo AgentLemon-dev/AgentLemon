@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from '@/router/Router'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import {
   inputClass,
   primaryButton,
@@ -207,6 +208,7 @@ function PublishingReview<T extends Shareable>({
           </>
         )}
         {error && <p role="alert">{error}</p>}
+        {item.visibility === 'public' && <PublishRightsNote />}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
