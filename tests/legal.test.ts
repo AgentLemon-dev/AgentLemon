@@ -113,14 +113,23 @@ test('a stored agreement reads back, and a different wording is not agreement', 
     assert.equal(readTermsAgreement(bad), null)
 })
 
-test('legal pages render their text without a browser, and hold placeholder text only', () => {
-  for (const kind of ['terms', 'privacy'] as const) {
-    const html = renderToStaticMarkup(
-      React.createElement(LegalDocument, { kind }),
-    )
-    assert.match(html, /placeholder/i)
-    assert.match(html, /draft/)
-    assert.ok(html.length < 800, 'no draft policy wording is committed')
+test('legal pages render the whole wording without a browser', () => {
+  const html = (kind: LegalKind) =>
+    renderToStaticMarkup(React.createElement(LegalDocument, { kind }))
+  const terms = html('terms')
+  const privacy = html('privacy')
+  // Every numbered section, in order.
+  assert.deepEqual(
+    [...terms.matchAll(/<h2[^>]*>(\d+)\. /g)].map((m) => Number(m[1])),
+    Array.from({ length: 21 }, (_, i) => i + 1),
+  )
+  assert.match(terms, /keep the item private\./)
+  assert.equal(privacy.match(/<table/g)?.length, 3)
+  assert.match(privacy, /href="https:\/\/tools\.google\.com\/dlpage\/gaoptout"/)
+  // No markup left unrendered, and no blank from the draft.
+  for (const page of [terms, privacy]) {
+    assert.doesNotMatch(page, /\*\*|\]\(|## |FILL IN|\| /)
+    assert.match(page, /Effective date: /)
   }
 })
 
@@ -158,8 +167,8 @@ test('a new version of either document is a new agreement', () => {
 // everyone is asked to agree again) and update the pin here.
 test('changing the wording needs a new version', () => {
   const pinned = {
-    terms: ['draft', 'aecdd294405e6bbc'],
-    privacy: ['draft', 'ce87879e0d303120'],
+    terms: ['draft', 'b8b316235a600a61'],
+    privacy: ['draft', 'acdac70829a23819'],
   }
   const actual = Object.fromEntries(
     (['terms', 'privacy'] as const).map((kind) => [

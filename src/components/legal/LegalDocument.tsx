@@ -1,4 +1,7 @@
-import { PRIVACY_VERSION, TERMS_VERSION } from '@/lib/legal'
+import type { ReactNode } from 'react'
+import { LAUNCH_DATE } from '@/lib/legal'
+import { PRIVACY_TEXT } from './text/privacy'
+import { TERMS_TEXT } from './text/terms'
 
 export type LegalKind = 'terms' | 'privacy'
 
@@ -7,31 +10,110 @@ export const LEGAL_TITLES: Record<LegalKind, string> = {
   privacy: 'Privacy Policy',
 }
 
+const TEXT: Record<LegalKind, string> = {
+  terms: TERMS_TEXT,
+  privacy: PRIVACY_TEXT,
+}
+
+const linkClass = 'underline underline-offset-2 hover:text-accent-fg'
+
+/** **bold** and [text](https://…), which is all the documents use. */
+function inline(text: string): ReactNode[] {
+  return text
+    .split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https:[^)]+\))/)
+    .map((part, i) => {
+      if (part.startsWith('**'))
+        return <strong key={i}>{part.slice(2, -2)}</strong>
+      const link = /^\[([^\]]+)\]\((https:[^)]+)\)$/.exec(part)
+      if (!link) return part
+      return (
+        <a
+          key={i}
+          href={link[2]}
+          target="_blank"
+          rel="noreferrer"
+          className={linkClass}
+        >
+          {link[1]}
+        </a>
+      )
+    })
+}
+
+const cells = (row: string) => row.slice(2, -2).split(' | ')
+
+/** The first row is the heading. Two columns, stacked on a narrow screen. */
+function Table({ rows }: { rows: string[] }) {
+  const [head, ...body] = rows.map(cells)
+  return (
+    <table className="w-full table-fixed border-collapse text-left text-sm [overflow-wrap:anywhere]">
+      <thead>
+        <tr>
+          {head.map((cell) => (
+            <th key={cell} className="border border-line p-2 align-top">
+              {cell}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {body.map((row) => (
+          <tr key={row[0]}>
+            {row.map((cell, i) => (
+              <td key={i} className="border border-line p-2 align-top">
+                {inline(cell)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** A block is a heading, a list, a table or a paragraph. */
+function block(source: string, key: number) {
+  const lines = source.split('\n')
+  if (source.startsWith('## '))
+    return (
+      <h2 key={key} className="pt-4 text-xl font-semibold tracking-normal">
+        {source.slice(3)}
+      </h2>
+    )
+  if (source.startsWith('- '))
+    return (
+      <ul key={key} className="list-disc space-y-2 pl-5">
+        {lines.map((line, i) => (
+          <li key={i}>{inline(line.slice(2))}</li>
+        ))}
+      </ul>
+    )
+  if (source.startsWith('1. '))
+    return (
+      <ol key={key} className="list-decimal space-y-2 pl-5">
+        {lines.map((line, i) => (
+          <li key={i}>{inline(line.replace(/^\d+\. /, ''))}</li>
+        ))}
+      </ol>
+    )
+  if (source.startsWith('| ')) return <Table key={key} rows={lines} />
+  return <p key={key}>{inline(source)}</p>
+}
+
 /**
  * The text of a legal page. It has no router or browser calls, so the same
  * markup is shown by the app and written into the page's HTML at build time
- * (scripts/build-seo.tsx). PLACEHOLDER ONLY: the final wording is not final and
- * this repository can be read by anyone, so it is added in a later change,
- * once the owners have approved it.
+ * (scripts/build-seo.tsx).
  */
 export function LegalDocument({ kind }: { kind: LegalKind }) {
   return (
     <>
-      <p>
-        This is a placeholder page. The {LEGAL_TITLES[kind]} for AgentLemon will
-        be published here.
+      <p data-testid="legal-version">
+        <strong>
+          Effective date: {LAUNCH_DATE ?? 'to be set on launch day'}
+        </strong>
       </p>
-      <p>
-        Version in effect:{' '}
-        <span data-testid="legal-version">
-          {kind === 'terms' ? TERMS_VERSION : PRIVACY_VERSION}
-        </span>
-        .
-      </p>
-      <p>
-        Questions in the meantime? Use the Report content link at the bottom of
-        any page, or the Report a bug link, and say what you need.
-      </p>
+      {TEXT[kind].trim().split('\n\n').map(block)}
     </>
   )
 }

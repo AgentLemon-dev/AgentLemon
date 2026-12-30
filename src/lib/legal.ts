@@ -3,13 +3,20 @@
  * Pure: no React and no Firebase, so tests and the build import it directly.
  */
 import {
+  LAUNCH_DATE,
   LEGAL_VERSION,
   PRIVACY_VERSION,
   TERMS_VERSION,
   legalVersion,
 } from './legalVersion'
 
-export { TERMS_VERSION, PRIVACY_VERSION, LEGAL_VERSION, legalVersion }
+export {
+  LAUNCH_DATE,
+  TERMS_VERSION,
+  PRIVACY_VERSION,
+  LEGAL_VERSION,
+  legalVersion,
+}
 
 /**
  * This browser's note that this person's stored agreement is current, so the
@@ -190,7 +197,7 @@ export function legalNotReadyForDeploy(
   const onMain = env.GITHUB_REF === 'refs/heads/main'
   const isPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
   if (!onMain || isPullRequest) return null
-  return 'TERMS_VERSION or PRIVACY_VERSION in src/lib/legalVersion.ts is still "draft". Put the final wording in, set real versions, then build again.'
+  return 'TERMS_VERSION or PRIVACY_VERSION in src/lib/legalVersion.ts is still "draft". Set LAUNCH_DATE there, then build again.'
 }
 
 const DELETE_ONLY_KEY = 'agentlemon.delete-only'
