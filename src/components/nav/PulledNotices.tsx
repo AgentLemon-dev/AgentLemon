@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { agentRepository } from '@/lib/agentRepository'
-import { builtAt, loadLiveDelta } from '@/lib/liveCatalog'
 import { loadPulled } from '@/lib/pulledList'
-import { catalogIsNewer, liveKeys } from '@/lib/pulledState'
 import type { CopyKey, SavedCopy } from '@/lib/savedCopies'
 import {
   findPulledNotices,
@@ -57,22 +55,14 @@ async function find(
       .catch(() => []),
     agentRepository.listAgents().catch(() => []),
   ])
-  const back = new Set(liveKeys(await loadLiveDelta(), pulled.updatedAt))
-  // A rebuild since the list changed: whatever is in the catalog is public.
-  if (catalogIsNewer(builtAt(), pulled.updatedAt)) {
-    const { publicCouncils } = await import('@/services/councilPublic')
-    const councils = await publicCouncils.list().catch(() => [])
-    for (const s of skills) back.add(`skill:${s.id}`)
-    for (const a of agents) back.add(`agent:${a.id}`)
-    for (const c of councils) back.add(`council:${c.id}`)
-  }
   const names = new Map<string, string>([
     ...skills.map((s) => [`skill:${s.id}`, s.name] as const),
     ...agents.map((a) => [`agent:${a.id}`, a.name] as const),
   ])
+  const back = new Set([...pulled.keys].filter((key) => !pulled.gone.has(key)))
   return {
     keys: pulled.keys,
-    gone: new Set([...pulled.keys].filter((key) => !back.has(key))),
+    gone: pulled.gone,
     notices: findPulledNotices(
       pulled.keys,
       { liked, pinned, copies, back },

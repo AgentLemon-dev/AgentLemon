@@ -4,6 +4,7 @@ import { SettingsGear } from './nav/SettingsGear'
 import { UpdatesBell } from './nav/UpdatesBell'
 import { LemonMark } from './brand/LemonMark'
 import { Wordmark } from './brand/Wordmark'
+import { useCompanyOff } from '@/lib/companyLimits'
 import { NavSearch } from './nav/NavSearch'
 import { SITE_LINKS } from './nav/siteLinks'
 import { cn } from './ui'
@@ -19,6 +20,7 @@ const navButton =
  * account control's menu opens it) and the search field collapses to an icon.
  */
 export function TopNav() {
+  const browseOff = useCompanyOff('browse')
   const { route } = useRoute()
 
   return (
@@ -65,7 +67,7 @@ export function TopNav() {
           })}
         </nav>
 
-        <NavSearch />
+        {browseOff ? <div className="flex-1" /> : <NavSearch />}
 
         {/* Never squeezed: the search narrows first. */}
         <div className="relative flex shrink-0 items-center">

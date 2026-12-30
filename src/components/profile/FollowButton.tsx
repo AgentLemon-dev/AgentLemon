@@ -1,3 +1,5 @@
+import { useCompanyOff } from '@/lib/companyLimits'
+import { COMPANY_OFF_TEXT } from '@/lib/memberRules'
 import { Check, Loader2, Lock, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -62,6 +64,7 @@ export function FollowButton({
   const reserved = RESERVED_HANDLES.some((reserved) => reserved === handle)
   const active = status === 'signed-in' && !!me && !mine && !reserved
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
+  const followOff = useCompanyOff('follow')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -152,6 +155,10 @@ export function FollowButton({
       } finally {
         setBusy(false)
       }
+      return
+    }
+    if (ready.follow === 'none' && followOff) {
+      setMessage(COMPANY_OFF_TEXT)
       return
     }
     if (ready.follow === 'none' && !user.emailVerified) {

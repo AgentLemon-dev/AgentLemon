@@ -37,8 +37,6 @@ export function liveSince(builtAt: string | undefined): string | null {
 export interface LiveDelta {
   skills: SkillIndexEntry[]
   agents: AgentManifest[]
-  /** When the query was sent. Missing on the empty delta. */
-  readAt?: number
 }
 
 export const EMPTY_DELTA: LiveDelta = { skills: [], agents: [] }

@@ -1,3 +1,5 @@
+import { useCompanyOff } from '@/lib/companyLimits'
+import { COMPANY_OFF_TEXT } from '@/lib/memberRules'
 import { ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -69,12 +71,18 @@ export function VoteButtons({
     }
   }, [kind, itemId, uid])
 
+  const voteOff = useCompanyOff('vote')
   async function handleVote(targetValue: VoteValue) {
     if (!uid) {
       openSignIn({ reason: 'Sign in to vote.' })
       return
     }
     if (busy) return
+    // Taking a vote back is always allowed.
+    if (voteOff && userVote !== targetValue) {
+      setMessage(COMPANY_OFF_TEXT)
+      return
+    }
 
     const prevUp = thumbsUp
     const prevDown = thumbsDown

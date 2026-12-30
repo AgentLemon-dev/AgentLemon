@@ -1,3 +1,4 @@
+import { UnlessCompanyOff } from '@/components/company/CompanyOff'
 import { useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { secondaryButton } from '@/components/studio/parts'
@@ -49,86 +50,90 @@ function AppsPanel({ uid }: { uid: string }) {
       >
         Connected apps
       </h2>
-      <details
-        onToggle={(event) => {
-          if (event.currentTarget.open) void run('load')
-        }}
-      >
-        <summary className="w-fit cursor-pointer">
-          Manage AI app connections
-        </summary>
-        <div className="mt-3 space-y-3">
-          <p>
-            Add this AI connection link in your AI app to access your items and
-            save from chat.
-          </p>
-          <input
-            aria-label="Account connector URL"
-            value={ACCOUNT_RESOURCE}
-            readOnly
-            onFocus={(event) => event.currentTarget.select()}
-            className="w-full rounded-lg border border-line bg-surface-2 p-2 font-mono text-xs"
-          />
-          {busy && apps === null && (
-            <p role="status">Loading connected apps…</p>
-          )}
-          {error && (
-            <p role="alert" className="text-danger-text">
-              {error}
+      <UnlessCompanyOff feature="connector">
+        <details
+          onToggle={(event) => {
+            if (event.currentTarget.open) void run('load')
+          }}
+        >
+          <summary className="w-fit cursor-pointer">
+            Manage AI app connections
+          </summary>
+          <div className="mt-3 space-y-3">
+            <p>
+              Add this AI connection link in your AI app to access your items
+              and save from chat.
             </p>
-          )}
-          {error && apps === null && (
-            <button
-              type="button"
-              className={secondaryButton}
-              disabled={busy}
-              onClick={() => void run('load')}
-            >
-              Try again
-            </button>
-          )}
-          {apps?.length === 0 && <p>No connected apps.</p>}
-          {!!apps?.length && (
-            <>
-              <ul className="divide-y divide-line">
-                {apps.map((app) => (
-                  <li
-                    key={app.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2"
-                  >
-                    <div>
-                      <p className="font-semibold">{app.app}</p>
-                      <p>
-                        Last refreshed{' '}
-                        <time dateTime={new Date(app.refreshed).toISOString()}>
-                          {new Date(app.refreshed).toLocaleString()}
-                        </time>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className={secondaryButton}
-                      disabled={busy}
-                      onClick={() => void run('disconnect', app.id)}
-                      aria-label={`Disconnect ${app.app}`}
-                    >
-                      Disconnect
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            <input
+              aria-label="Account connector URL"
+              value={ACCOUNT_RESOURCE}
+              readOnly
+              onFocus={(event) => event.currentTarget.select()}
+              className="w-full rounded-lg border border-line bg-surface-2 p-2 font-mono text-xs"
+            />
+            {busy && apps === null && (
+              <p role="status">Loading connected apps…</p>
+            )}
+            {error && (
+              <p role="alert" className="text-danger-text">
+                {error}
+              </p>
+            )}
+            {error && apps === null && (
               <button
                 type="button"
                 className={secondaryButton}
                 disabled={busy}
-                onClick={() => void run('disconnect')}
+                onClick={() => void run('load')}
               >
-                Disconnect all apps
+                Try again
               </button>
-            </>
-          )}
-        </div>
-      </details>
+            )}
+            {apps?.length === 0 && <p>No connected apps.</p>}
+            {!!apps?.length && (
+              <>
+                <ul className="divide-y divide-line">
+                  {apps.map((app) => (
+                    <li
+                      key={app.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <div>
+                        <p className="font-semibold">{app.app}</p>
+                        <p>
+                          Last refreshed{' '}
+                          <time
+                            dateTime={new Date(app.refreshed).toISOString()}
+                          >
+                            {new Date(app.refreshed).toLocaleString()}
+                          </time>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className={secondaryButton}
+                        disabled={busy}
+                        onClick={() => void run('disconnect', app.id)}
+                        aria-label={`Disconnect ${app.app}`}
+                      >
+                        Disconnect
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  disabled={busy}
+                  onClick={() => void run('disconnect')}
+                >
+                  Disconnect all apps
+                </button>
+              </>
+            )}
+          </div>
+        </details>
+      </UnlessCompanyOff>
     </section>
   )
 }

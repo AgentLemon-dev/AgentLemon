@@ -1,3 +1,4 @@
+import { useCompanyLimits } from '@/lib/companyLimits'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { choicesFor } from '@/lib/privateAccount'
 import { useEffect } from 'react'
@@ -39,6 +40,7 @@ export function StepVisibility({
   liveIsPublic,
 }: StepProps & { liveIsPublic: boolean }) {
   const isPrivate = useAccountPrivate()
+  const companyOff = useCompanyLimits()
   // A draft that was Public falls back to Friends once the account is private.
   useEffect(() => {
     if (isPrivate && draft.visibility === 'public')
@@ -51,7 +53,7 @@ export function StepVisibility({
           Who can see this agent?
         </legend>
         <div className="space-y-2">
-          {choicesFor(VISIBILITY_CHOICES, isPrivate).map(
+          {choicesFor(VISIBILITY_CHOICES, isPrivate, companyOff).map(
             ({ value, label, line, icon: Icon, disabled }) => (
               <label
                 key={value}

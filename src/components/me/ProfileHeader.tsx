@@ -1,3 +1,4 @@
+import { useCompanyOff } from '@/lib/companyLimits'
 import { ExternalLink, Pencil, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -30,6 +31,7 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
   const { user } = useAuth()
   const uid = user?.uid ?? null
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
+  const profileOff = useCompanyOff('profile')
   const [editing, setEditing] = useState(false)
 
   useEffect(() => {
@@ -97,7 +99,7 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
         ]}
         actions={
           <>
-            {ready && (
+            {ready && !profileOff && (
               <button
                 type="button"
                 onClick={() => setEditing(true)}

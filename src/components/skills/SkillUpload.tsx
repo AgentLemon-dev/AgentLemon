@@ -1,3 +1,4 @@
+import { useCompanyLimits } from '@/lib/companyLimits'
 import { LockedNotice, useSavedCopy } from '@/components/me/SavedOrigin'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { choicesFor } from '@/lib/privateAccount'
@@ -109,6 +110,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     usePublishingReview<SkillManifest>()
   const { user, needsEmailVerification } = useAuth()
   const isPrivate = useAccountPrivate()
+  const companyOff = useCompanyLimits()
   const { go } = useRoute()
   const editing = editId !== null
   const savedCopy = useSavedCopy('skill', editId ?? '')
@@ -874,7 +876,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             Who can see this skill?
           </legend>
           <div className="space-y-2">
-            {choicesFor(SKILL_VISIBILITY_CHOICES, isPrivate).map(
+            {choicesFor(SKILL_VISIBILITY_CHOICES, isPrivate, companyOff).map(
               ({ value, label, line, icon: Icon, disabled }) => (
                 <label
                   key={value}

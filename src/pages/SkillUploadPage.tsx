@@ -1,3 +1,4 @@
+import { UnlessCompanyOff } from '@/components/company/CompanyOff'
 import RequireAccount from '@/components/RequireAccount'
 import { PageShell } from '@/components/PageShell'
 import { SkillUpload } from '@/components/skills/SkillUpload'
@@ -19,7 +20,13 @@ export default function SkillUploadPage() {
             : 'A skill teaches your AI how to complete a specific task. Tell us what your skill does and add the instructions your AI should follow.'}
         </p>
         {/* Keyed so switching between skills, or from new to edit, starts fresh. */}
-        <SkillUpload key={editId ?? 'new'} editId={editId} />
+        {editId ? (
+          <SkillUpload key={editId} editId={editId} />
+        ) : (
+          <UnlessCompanyOff feature="save">
+            <SkillUpload key="new" editId={null} />
+          </UnlessCompanyOff>
+        )}
       </PageShell>
     </RequireAccount>
   )
