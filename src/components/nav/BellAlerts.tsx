@@ -14,6 +14,7 @@ import {
   type PublicItem,
 } from '@/lib/bellAlerts'
 import { agentRepository } from '@/lib/agentRepository'
+import { latest } from '@/lib/liveCatalog'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
@@ -94,7 +95,7 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
           ])
           if (skills.state !== 'error') {
             const current = new Map<string, PublicItem>()
-            for (const s of skills.skills)
+            for (const s of await latest('skills', skills.skills))
               current.set(`skill:${s.id}`, {
                 version: s.version,
                 name: s.name,
@@ -102,7 +103,7 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
                 authorUid: s.author.uid,
                 updated: s.stats.updated_at,
               })
-            for (const a of agents)
+            for (const a of await latest('agents', agents))
               current.set(`agent:${a.id}`, {
                 version: a.version,
                 name: a.name,

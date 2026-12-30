@@ -85,7 +85,7 @@ async function withVerdicts(items: ReviewedItem[]): Promise<ReviewedItem[]> {
 }
 
 /** Review outcomes of the user's own items, for the update bell. */
-export function useReviewNotices(uid: string) {
+export function useReviewNotices(uid: string, epoch = 0) {
   const [notices, setNotices] = useState<ReviewNotice[]>([])
   // A failure here never hides the other bell content.
   useEffect(() => {
@@ -100,7 +100,7 @@ export function useReviewNotices(uid: string) {
     return () => {
       active = false
     }
-  }, [uid])
+  }, [uid, epoch])
   function dismiss(notice: ReviewNotice) {
     const seen = loadDismissed(uid)
     seen.add(notice.key)

@@ -5,6 +5,9 @@ import { catalogGridClass } from '@/components/catalog/CatalogPage'
 import { SkillCard } from '@/components/skills/SkillCard'
 import { AuthorTag } from '@/components/ui'
 import { catalogComparators } from '@/lib/catalogSort'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
+import { useWithoutPulled } from '@/lib/pulledList'
 import { skillRepository } from '@/lib/skillRepository'
 import { publicCouncils } from '@/services/councilPublic'
 import type { CouncilIndexEntry } from '@/types/council'
@@ -17,8 +20,8 @@ export interface PublicLists {
 
 /**
  * This author's public skills and councils, read from the static
- * `skills.json` and `councils.json`. No Firestore reads, so a signed-out
- * visitor can load it.
+ * `skills.json` and `councils.json`. A signed-out visitor reads nothing else;
+ * signed-in people also get newer skills and lose removed ones at once.
  */
 export function usePublicLists(handle: string): PublicLists {
   const [skills, setSkills] = useState<SkillIndexEntry[] | null>(null)
@@ -37,18 +40,20 @@ export function usePublicLists(handle: string): PublicLists {
       live = false
     }
   }, [])
+  const live = useLiveDelta(skills !== null)
+  const withoutPulled = useWithoutPulled()
   return useMemo(
     () => ({
       skills:
-        skills
+        (skills && withoutPulled('skill', mergeLive(skills, live?.skills)))
           ?.filter((skill) => skill.author.handle === handle)
           .sort(catalogComparators.newest) ?? null,
       councils:
-        councils
+        (councils && withoutPulled('council', councils))
           ?.filter((council) => council.author.handle === handle)
           .sort(catalogComparators.newest) ?? null,
     }),
-    [skills, councils, handle],
+    [skills, councils, handle, live, withoutPulled],
   )
 }
 

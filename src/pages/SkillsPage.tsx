@@ -21,6 +21,7 @@ import {
 } from '@/lib/skillRepository'
 import { useLiveDelta } from '@/lib/liveCatalog'
 import { mergeLive } from '@/lib/liveMerge'
+import { useWithoutPulled } from '@/lib/pulledList'
 import { Link } from '@/router/Router'
 
 // Kept for the session, so returning to the page shows the list at once.
@@ -56,14 +57,19 @@ export default function SkillsPage() {
 
   const live = useLiveDelta(index?.state === 'ready')
   const withoutBlocked = useWithoutBlocked()
+  const withoutPulled = useWithoutPulled()
   const listed = useMemo(
     () => (index ? mergeLive(index.skills, live?.skills) : []),
     [index, live],
   )
   // Filtered after the live items are added, so those are hidden too.
   const skills = useMemo(
-    () => withoutBlocked(listed, (s) => s.author),
-    [listed, withoutBlocked],
+    () =>
+      withoutPulled(
+        'skill',
+        withoutBlocked(listed, (s) => s.author),
+      ),
+    [listed, withoutBlocked, withoutPulled],
   )
   const visible = useMemo(
     () => (index ? querySkills(skills, query) : []),

@@ -5,6 +5,7 @@ import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
 import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
+import { usePulled } from '@/lib/pulledList'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
 import { InstallDialog } from '@/components/detail/InstallDialog'
@@ -69,6 +70,7 @@ export default function CouncilPage() {
   const uid = user?.uid
   const officialUid = useOfficialUid(!!user)
   const blockedUsers = useBlockedUsers()
+  const pulled = usePulled()
   const [view, setView] = useState<View | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -270,6 +272,10 @@ export default function CouncilPage() {
     )
   }
   const ref = formatCouncilRef(council.id, council.version)
+  const isRemoved = (member: { kind: string; id: string }) =>
+    pulled.has(`${member.kind}:${member.id}`)
+  const removedMember =
+    view.public && council.members.some((member) => isRemoved(member.ref))
   const origin = publicOriginLabel(council.origin_app)
   const prompt = view.public
     ? 'Load ' +
@@ -280,6 +286,16 @@ export default function CouncilPage() {
       ' and version ' +
       council.version +
       '. Load each exact member pin and use the coordination instructions for my task.'
+
+  if (view.public && pulled.has(`council:${council.id}`))
+    return (
+      <PageShell
+        title="Council removed"
+        onClose={() => closeDetail(go, account ? '/me' : '/councils')}
+      >
+        <p>This was removed as harmful.</p>
+      </PageShell>
+    )
 
   if (
     view.public &&
@@ -325,7 +341,7 @@ export default function CouncilPage() {
               kind="Council"
               copy={{ kind: 'council', id: council.id }}
               name={council.name}
-              directText={view.directText}
+              directText={removedMember ? null : view.directText}
               connectedText={prompt}
               account={!view.public}
               restricted={!view.public}
@@ -534,7 +550,21 @@ export default function CouncilPage() {
         )}
         <section className="space-y-3" aria-label="Council Members">
           <h2 className="text-lg text-2xl font-semibold">Council Members</h2>
-          <CouncilRoster members={council.members} details={details} />
+          <CouncilRoster
+            members={council.members}
+            details={
+              removedMember
+                ? council.members.map(({ ref }, index) =>
+                    isRemoved(ref)
+                      ? {
+                          name: details[index]?.name ?? ref.id,
+                          state: 'Removed as harmful',
+                        }
+                      : (details[index] ?? null),
+                  )
+                : details
+            }
+          />
         </section>
         <section className="space-y-3" aria-label="How the Council Works">
           <h2 className="text-lg text-2xl font-semibold">

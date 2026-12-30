@@ -5,6 +5,7 @@ import {
   LIVE_LIMIT,
   LIVE_REFRESH_MS,
   liveSince,
+  mergeLive,
   newerThanStatic,
   liveUntil,
   skillIndexEntry,
@@ -15,7 +16,7 @@ import { liveVersion, rememberLiveVersions } from './liveVersions'
 declare const __CATALOG_BUILT_AT__: string | undefined
 
 /** When this build read the catalog; unset outside a real build. */
-function builtAt(): string | undefined {
+export function builtAt(): string | undefined {
   return typeof __CATALOG_BUILT_AT__ === 'string'
     ? __CATALOG_BUILT_AT__
     : undefined
@@ -35,6 +36,7 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
     import('./liveRecords'),
   ])
   const { db } = getFirebaseServices()
+  const readAt = Date.now()
   const until = liveUntil()
   const newest = (name: 'skills' | 'agents') =>
     query(
@@ -65,6 +67,7 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
   const delta = {
     skills: manifests.map(skillIndexEntry),
     agents: liveAgentManifests(agents),
+    readAt,
   }
   await markUnchecked(delta)
   return delta
@@ -136,6 +139,18 @@ export function loadLiveDelta(): Promise<LiveDelta> {
     current = fetchDelta(since).catch(() => EMPTY_DELTA)
   }
   return current
+}
+
+/**
+ * The static list with newer and newly approved items laid over it, for callers
+ * that are not React pages (the bell). Signed-in callers only.
+ */
+export async function latest<K extends 'skills' | 'agents'>(
+  kind: K,
+  base: readonly LiveDelta[K][number][],
+): Promise<LiveDelta[K][number][]> {
+  const delta = await loadLiveDelta()
+  return mergeLive<LiveDelta[K][number]>(base, delta[kind])
 }
 
 /**

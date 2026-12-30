@@ -1,0 +1,72 @@
+name: Weekly cleanup
+
+# Deletes what earlier single deletions left behind: old versions of deleted
+# items, comments, votes and reports under them, their review notes, and the
+# words of hidden comments (docs/ACCOUNT_DELETION.md). Counts first and stops
+# when the count is unusually high (scripts/weeklyCleanup.ts).
+on:
+  schedule:
+    - cron: '43 7 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Count what would be deleted and change nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  # Only for the alarm at the end.
+  issues: write
+
+# Never at the same time as a hand-started move of the starter items.
+concurrency:
+  group: official-account
+  cancel-in-progress: false
+
+env:
+  FIREBASE_PROJECT: agentforge-b10db
+
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check for credentials
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set. Nothing was deleted."
+            exit 1
+          fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Clean up leftovers
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: npx tsx scripts/weeklyCleanup.ts
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
+      # One open issue at a time, assigned to the owner so GitHub notifies them.
+      - name: Raise the alarm
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Weekly cleanup needs a look
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The weekly cleanup did not finish. Its log says whether it stopped because the count was unusually high (nothing deleted) or failed. After reading the counts, a person can run the cleanup by hand from the Account deletion workflow with sweep ticked. Run: $RUN"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
+          if [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --assignee aarmenia10
+          fi
