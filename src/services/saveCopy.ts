@@ -20,7 +20,11 @@ import { skillRepository } from '@/lib/skillRepository'
 import type { AgentManifest } from '@/types/agent'
 import type { CouncilRecord } from '@/types/council'
 import type { ItemRef, SkillManifest } from '@/types/skill'
-import { savedCopiesStore } from './savedCopiesStore'
+
+// Loaded on the first save: it brings the Firestore code, and this file is part
+// of every agent, skill and council page, signed out included (README 7.2).
+const savedCopiesStore = () =>
+  import('./savedCopiesStore').then((module) => module.savedCopiesStore())
 
 type Manifest = AgentManifest | SkillManifest
 type ItemKind = 'agent' | 'skill'
