@@ -160,6 +160,31 @@ for (const width of [1440, 375]) {
     await gate.waitFor()
     await gate.getByRole('heading', { name: 'Before you continue' }).waitFor()
     await shot(page, `${width}-10-ask-signed-in-member`)
+    // The arrows work while the box waits: a new tab from its Terms link goes
+    // on to Privacy, back again, and then home, where the box is still asked.
+    const [reading] = await Promise.all([
+      page.context().waitForEvent('page'),
+      gate.getByRole('link', { name: 'Terms of Service' }).click(),
+    ])
+    await reading.getByRole('heading', { name: 'Terms of Service' }).waitFor()
+    const top = reading.getByRole('group', {
+      name: 'Terms and Privacy, top',
+    })
+    await shot(reading, `${width}-21-terms-arrows`)
+    await top.getByRole('link', { name: 'Privacy' }).click()
+    await reading.getByRole('heading', { name: 'Privacy Policy' }).waitFor()
+    await shot(reading, `${width}-22-privacy-arrows`)
+    await top.getByRole('link', { name: 'Terms' }).click()
+    await reading.getByRole('heading', { name: 'Terms of Service' }).waitFor()
+    await top.getByRole('link', { name: 'Privacy' }).click()
+    await reading
+      .getByRole('group', { name: 'Terms and Privacy, bottom' })
+      .getByRole('link', { name: 'Home' })
+      .click()
+    await reading.getByText('Agree and continue').waitFor()
+    assert.equal(new URL(reading.url()).pathname, '/')
+    await reading.close()
+
     await gate.getByRole('button', { name: 'Agree and continue' }).click()
     await gate.getByText('Tick the box to continue.').waitFor()
     await page.keyboard.press('Escape')
