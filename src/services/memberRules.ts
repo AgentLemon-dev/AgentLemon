@@ -5,6 +5,7 @@
  */
 import {
   collection,
+  deleteField,
   doc,
   getDocsFromServer,
   limit,
@@ -86,6 +87,30 @@ export function watchOwnLimits(
   }
 }
 
+/**
+ * Older library items hold their file, which anyone who can see the list can
+ * read. Moves each file to its own document, which the download switch covers.
+ * New items never hold one, so once this has run there is nothing left to move.
+ */
+export async function separateLibraryFiles(db: Firestore, domain: string) {
+  const items = collection(db, 'enterprise_orgs', domain, 'items')
+  let last: QueryDocumentSnapshot | undefined
+  do {
+    const page = await getDocsFromServer(
+      query(items, limit(50), ...(last ? [startAfter(last)] : [])),
+    )
+    for (const { id, ref } of page.docs.filter((item) => item.get('file')))
+      // Read again inside, so an edit made meanwhile is never lost.
+      await runTransaction(db, async (tx) => {
+        const file = (await tx.get(ref)).get('file')
+        if (!file) return
+        tx.set(doc(db, 'enterprise_orgs', domain, 'files', id), { file })
+        tx.update(ref, { file: deleteField() })
+      })
+    last = page.docs.length === 50 ? page.docs.at(-1) : undefined
+  } while (last)
+}
+
 /** Flips one switch and writes its line in the change record together. */
 export async function setMemberRule(
   db: Firestore,
@@ -94,6 +119,8 @@ export async function setMemberRule(
   rule: MemberFeature,
   allowed: boolean,
 ) {
+  if (rule === 'library_download' && !allowed)
+    await separateLibraryFiles(db, domain)
   await runTransaction(db, async (tx) => {
     const off = offIn((await tx.get(rulesRef(db, domain))).data())
     // A colleague already made the same choice.

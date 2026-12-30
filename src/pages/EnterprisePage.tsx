@@ -10,6 +10,7 @@ import {
 } from 'react'
 import {
   Bytes,
+  deleteField,
   collection,
   doc,
   getDocFromServer,
@@ -1061,6 +1062,7 @@ function Repository({
     [],
   )
   const addOff = useCompanyOff('library_add')
+  const downloadOff = useCompanyOff('library_download') && !demo
   const [company, setCompany] = useState(domain)
   const [inviteEmail, setInviteEmail] = useState('')
   const [search, setSearch] = useState('')
@@ -1141,27 +1143,31 @@ function Repository({
       )
         throw new Error('Invalid file size')
       const fields = { name: name.trim(), description, category, kind }
-      const attachment = file
-        ? {
-            filename: file.name,
-            file: Bytes.fromUint8Array(
-              new Uint8Array(await file.arrayBuffer()),
-            ),
-          }
-        : {}
-      if (editing)
-        await updateDoc(doc(org, 'items', editing), {
-          ...fields,
-          ...attachment,
-        })
+      const contents = file && {
+        file: Bytes.fromUint8Array(new Uint8Array(await file.arrayBuffer())),
+      }
+      const item = editing
+        ? doc(org, 'items', editing)
+        : doc(collection(org, 'items'))
+      const batch = writeBatch(db)
+      // A demo keeps the file in the item. A workspace keeps it beside it, so
+      // the download switch can cover it (docs/ENTERPRISE.md).
+      const attachment = file &&
+        contents && {
+          filename: file.name,
+          ...(demo ? contents : editing ? { file: deleteField() } : {}),
+        }
+      if (editing) batch.update(item, { ...fields, ...attachment })
       else
-        await setDoc(doc(collection(org, 'items')), {
+        batch.set(item, {
           ...fields,
           ...attachment,
           owner: uid,
           creator: email,
           createdAt: serverTimestamp(),
         })
+      if (contents && !demo) batch.set(doc(org, 'files', item.id), contents)
+      await batch.commit()
       reset()
     })
   }
@@ -1344,7 +1350,7 @@ function Repository({
           </button>
         </form>
       ) : addOff && !demo ? (
-        <CompanyOffNote />
+        <CompanyOffNote about="Adding items" />
       ) : (
         <button
           type="button"
@@ -1362,6 +1368,7 @@ function Repository({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
+      {downloadOff && <CompanyOffNote about="Downloads" />}
       <TeamButtons teams={allTeams} chosen={chosen} onChoose={setTeam} />
       {items.length === 0 ? (
         <p>Nothing here yet. Add the first agent or skill for your team.</p>
@@ -1372,35 +1379,42 @@ function Repository({
         teams={shown}
         actions={(item) => (
           <>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              aria-label={`Download ${item.name}`}
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  const current = (
-                    await getDocFromServer(doc(org, 'items', item.id))
-                  ).data()
-                  if (!current) throw new Error('Not found')
-                  const bytes = Uint8Array.from(
-                    (current.file as Bytes).toUint8Array(),
-                  )
-                  const url = URL.createObjectURL(
-                    new Blob([bytes], {
-                      type: 'application/octet-stream',
-                    }),
-                  )
-                  const link = document.createElement('a')
-                  link.href = url
-                  link.download = current.filename
-                  link.click()
-                  setTimeout(() => URL.revokeObjectURL(url), 1000)
-                })
-              }
-            >
-              Download
-            </button>
+            {!downloadOff && (
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                aria-label={`Download ${item.name}`}
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    const current = (
+                      await getDocFromServer(doc(org, 'items', item.id))
+                    ).data()
+                    if (!current) throw new Error('Not found')
+                    const file =
+                      current.file ??
+                      (
+                        await getDocFromServer(doc(org, 'files', item.id))
+                      ).data()?.file
+                    const bytes = Uint8Array.from(
+                      (file as Bytes).toUint8Array(),
+                    )
+                    const url = URL.createObjectURL(
+                      new Blob([bytes], {
+                        type: 'application/octet-stream',
+                      }),
+                    )
+                    const link = document.createElement('a')
+                    link.href = url
+                    link.download = current.filename
+                    link.click()
+                    setTimeout(() => URL.revokeObjectURL(url), 1000)
+                  })
+                }
+              >
+                Download
+              </button>
+            )}
             {(admin || item.owner === uid) && (
               <>
                 <button
@@ -1425,7 +1439,12 @@ function Repository({
                   disabled={busy}
                   onClick={() => {
                     if (confirm('Delete this private item?'))
-                      void act(() => deleteDoc(doc(org, 'items', item.id)))
+                      void act(async () => {
+                        const batch = writeBatch(db)
+                        batch.delete(doc(org, 'items', item.id))
+                        if (!demo) batch.delete(doc(org, 'files', item.id))
+                        await batch.commit()
+                      })
                   }}
                 >
                   Delete

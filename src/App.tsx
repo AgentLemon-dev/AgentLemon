@@ -74,6 +74,7 @@ const BROWSE_PAGES: readonly RouteName[] = [
   'suggestions',
 ]
 const STACK_PAGES: readonly RouteName[] = ['stacks', 'stack-settings']
+const ROOM_PAGES: readonly RouteName[] = ['rooms', 'room']
 
 /** The shell: nav, the routed page, the footer. */
 export default function App() {
@@ -105,7 +106,8 @@ export default function App() {
   const limits = useCompanyLimits()
   const companyOff =
     (limits.includes('browse') && BROWSE_PAGES.includes(route.name)) ||
-    (limits.includes('stacks') && STACK_PAGES.includes(route.name))
+    (limits.includes('stacks') && STACK_PAGES.includes(route.name)) ||
+    (limits.includes('rooms_open') && ROOM_PAGES.includes(route.name))
   const Page = route.name === 'home' ? null : PAGES[route.name]
   const pageKey = `${route.name}:${route.name === 'agents' ? '' : (route.params.handle ?? route.params.id ?? '')}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`
 
