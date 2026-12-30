@@ -108,6 +108,27 @@ export function readSavedCopies(value: unknown): SavedCopiesDoc | null {
   return raw as unknown as SavedCopiesDoc
 }
 
+/**
+ * The ids recorded as copies of one original, best first: the one that gets
+ * notices, then the newest. A member that came with a saved council belongs to
+ * that council, so it does not count as a copy of the item by itself.
+ */
+export function copiesOf(
+  copies: Readonly<Record<string, SavedCopy>>,
+  kind: CopyKind,
+  id: string,
+): string[] {
+  const source = copyKey(kind, id)
+  return (Object.entries(copies) as [CopyKey, SavedCopy][])
+    .filter(([, entry]) => entry.source === source && !entry.council)
+    .sort(
+      ([, a], [, b]) =>
+        Number(b.follow) - Number(a.follow) ||
+        b.saved_at.localeCompare(a.saved_at),
+    )
+    .map(([key]) => splitKey(key).id)
+}
+
 export function addCopies(
   doc: SavedCopiesDoc,
   added: Partial<Record<CopyKey, SavedCopy>>,

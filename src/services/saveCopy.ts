@@ -125,6 +125,23 @@ export async function saveItem(
   return id
 }
 
+/**
+ * The Save button: at most one copy of each original. The record is read fresh,
+ * so a save made on another device or before a reload is found. "Save both"
+ * does not come through here: it makes a second copy on purpose.
+ */
+export async function saveOnce(
+  kind: CopyKind,
+  source: string,
+  make: () => Promise<string>,
+): Promise<{ id: string; existed: boolean }> {
+  const store = await savedCopiesStore()
+  const { ownedCopy } = await import('./copyLocks')
+  const mine = await ownedCopy((await store.load()).copies, kind, source)
+  if (mine) return { id: mine, existed: true }
+  return { id: await make(), existed: false }
+}
+
 async function publicCouncil(id: string) {
   const { publicCouncils } = await import('./councilPublic')
   return publicCouncils.get(id)

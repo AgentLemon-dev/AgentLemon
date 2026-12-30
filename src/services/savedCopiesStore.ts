@@ -11,6 +11,7 @@ import {
   type SavedCopiesDoc,
 } from '../lib/savedCopies'
 import { readPulled } from '../lib/pulled'
+import { clearSavedCache } from '../lib/savedCopiesCache'
 
 const unreadable = 'Your saved copies could not be read.'
 
@@ -27,7 +28,7 @@ export function createSavedCopiesStore(db: Firestore, uid: string) {
     async change(
       change: (current: SavedCopiesDoc) => SavedCopiesDoc,
     ): Promise<SavedCopiesDoc> {
-      return runTransaction(db, async (transaction) => {
+      const saved = await runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(ref())
         const current = snapshot.exists()
           ? readSavedCopies(snapshot.data())
@@ -39,6 +40,8 @@ export function createSavedCopiesStore(db: Firestore, uid: string) {
         transaction.set(ref(), next)
         return next
       })
+      clearSavedCache()
+      return saved
     },
     async pulled(): Promise<ReadonlySet<string>> {
       // getDoc asks the server and only falls back to the cache when offline.
