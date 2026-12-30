@@ -379,7 +379,7 @@ export default function EnterprisePage() {
               : 'Your workspace'
       const inside = workspace && view !== 'home' && info?.admin
       return (
-        <PageShell title={title} wide={workspace && view === 'home'}>
+        <PageShell title={title} wide={workspace && view !== 'access'}>
           <Link
             className={textAction}
             to={inside ? '/enterprise?workspace' : '/enterprise'}
@@ -863,6 +863,7 @@ function Repository({
   const [company, setCompany] = useState(domain)
   const [inviteEmail, setInviteEmail] = useState('')
   const [search, setSearch] = useState('')
+  const [team, setTeam] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -1019,12 +1020,17 @@ function Repository({
     )
 
   const words = search.toLowerCase()
-  const found = items.filter((item) =>
-    [item.name, item.description, item.category, item.kind, item.creator]
-      .join(' ')
-      .toLowerCase()
-      .includes(words),
-  )
+  const allTeams = groupByTeam(items)
+  // A team disappears with its last item, so fall back to showing them all.
+  const chosen = allTeams.some(({ key }) => key === team) ? team : ''
+  const shown = groupByTeam(
+    items.filter((item) =>
+      [item.name, item.description, item.category, item.kind, item.creator]
+        .join(' ')
+        .toLowerCase()
+        .includes(words),
+    ),
+  ).filter(({ key }) => !chosen || key === chosen)
   const refreshButton = (label: string) => (
     <button
       type="button"
@@ -1065,13 +1071,20 @@ function Repository({
             />
           </label>
           <label className="block">
-            Category
+            Team
             <input
+              list="enterprise-teams"
+              placeholder="For example, Finance"
               className={input}
               maxLength={80}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             />
+            <datalist id="enterprise-teams">
+              {allTeams.map(({ key, name }) => (
+                <option key={key} value={name} />
+              ))}
+            </datalist>
           </label>
           <label className="block">
             Type
@@ -1121,94 +1134,142 @@ function Repository({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
+      {allTeams.length > 1 && (
+        <div
+          role="group"
+          aria-label="Show a team"
+          className="flex flex-wrap gap-2"
+        >
+          {[{ key: '', name: 'All teams' }, ...allTeams].map(
+            ({ key, name }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={key === chosen}
+                className={cn(
+                  'min-h-11 max-w-full rounded-full border border-line px-4 text-sm font-semibold break-words',
+                  key === chosen
+                    ? 'bg-accent text-accent-ink'
+                    : 'bg-surface text-fg',
+                )}
+                onClick={() => setTeam(key)}
+              >
+                {name}
+              </button>
+            ),
+          )}
+        </div>
+      )}
       {items.length === 0 ? (
         <p>Nothing here yet. Add the first agent or skill for your team.</p>
       ) : (
-        found.length === 0 && <p>Nothing matches your search.</p>
+        shown.length === 0 && <p>Nothing matches your search.</p>
       )}
-      <ul className={rows}>
-        {found.map((item) => (
-          <li className={row} key={item.id}>
-            <div className="min-w-0 flex-[1_1_16rem]">
-              <h3 className="flex items-center gap-2 text-base font-semibold tracking-normal break-words">
-                <KindDots kind={item.kind === 'skill' ? 'skill' : 'agent'} />
-                {item.name}
-              </h3>
-              <p className="break-words">{item.description}</p>
-              <p className="text-xs break-words text-fg-muted">
-                {[
-                  item.kind === 'skill' ? 'Skill' : 'Agent',
-                  item.category,
-                  item.creator,
-                  item.createdAt?.toDate().toLocaleDateString(),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-4">
-              {(admin || item.owner === uid) && (
-                <>
-                  <button
-                    type="button"
-                    className={textAction}
-                    aria-label={`Edit ${item.name}`}
-                    onClick={() => {
-                      setEditing(item.id)
-                      setName(item.name)
-                      setDescription(item.description)
-                      setCategory(item.category)
-                      setKind(item.kind)
-                      setFile(null)
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={textAction}
-                    aria-label={`Delete ${item.name}`}
-                    disabled={busy}
-                    onClick={() => {
-                      if (confirm('Delete this private item?'))
-                        void act(() => deleteDoc(doc(org, 'items', item.id)))
-                    }}
-                  >
-                    Delete
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                aria-label={`Download ${item.name}`}
-                disabled={busy}
-                onClick={() =>
-                  void act(async () => {
-                    const current = (
-                      await getDocFromServer(doc(org, 'items', item.id))
-                    ).data()
-                    if (!current) throw new Error('Not found')
-                    const bytes = Uint8Array.from(
-                      (current.file as Bytes).toUint8Array(),
-                    )
-                    const url = URL.createObjectURL(
-                      new Blob([bytes], { type: 'application/octet-stream' }),
-                    )
-                    const link = document.createElement('a')
-                    link.href = url
-                    link.download = current.filename
-                    link.click()
-                    setTimeout(() => URL.revokeObjectURL(url), 1000)
-                  })
-                }
+      {shown.map(({ key, name, items }) => (
+        <section
+          key={key}
+          aria-labelledby={`team-${key}`}
+          className="space-y-3 pt-4"
+        >
+          <h3
+            id={`team-${key}`}
+            className="text-xl font-semibold tracking-normal break-words"
+          >
+            {name}{' '}
+            <span className="text-sm font-normal text-fg-muted">
+              {count(items.length, 'item', 'items')}
+            </span>
+          </h3>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
+            {items.map((item) => (
+              <li
+                className="flex min-w-0 flex-col gap-2 rounded-2xl border border-line bg-surface p-5"
+                key={item.id}
               >
-                Download
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+                <p className="flex items-center gap-2 text-fg-muted">
+                  <KindDots kind={item.kind === 'skill' ? 'skill' : 'agent'} />
+                  {item.kind === 'skill' ? 'Skill' : 'Agent'}
+                </p>
+                <h4 className="text-lg font-semibold tracking-normal break-words">
+                  {item.name}
+                </h4>
+                <p className="line-clamp-4 text-base break-words">
+                  {item.description}
+                </p>
+                <p className="text-xs break-words text-fg-muted">
+                  {[item.creator, item.createdAt?.toDate().toLocaleDateString()]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                <div className="mt-auto flex flex-wrap items-center gap-x-4 pt-2">
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    aria-label={`Download ${item.name}`}
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        const current = (
+                          await getDocFromServer(doc(org, 'items', item.id))
+                        ).data()
+                        if (!current) throw new Error('Not found')
+                        const bytes = Uint8Array.from(
+                          (current.file as Bytes).toUint8Array(),
+                        )
+                        const url = URL.createObjectURL(
+                          new Blob([bytes], {
+                            type: 'application/octet-stream',
+                          }),
+                        )
+                        const link = document.createElement('a')
+                        link.href = url
+                        link.download = current.filename
+                        link.click()
+                        setTimeout(() => URL.revokeObjectURL(url), 1000)
+                      })
+                    }
+                  >
+                    Download
+                  </button>
+                  {(admin || item.owner === uid) && (
+                    <>
+                      <button
+                        type="button"
+                        className={textAction}
+                        aria-label={`Edit ${item.name}`}
+                        onClick={() => {
+                          setEditing(item.id)
+                          setName(item.name)
+                          setDescription(item.description)
+                          setCategory(item.category)
+                          setKind(item.kind)
+                          setFile(null)
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className={textAction}
+                        aria-label={`Delete ${item.name}`}
+                        disabled={busy}
+                        onClick={() => {
+                          if (confirm('Delete this private item?'))
+                            void act(() =>
+                              deleteDoc(doc(org, 'items', item.id)),
+                            )
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       {refreshButton('Refresh library')}
     </section>
   )
@@ -1376,6 +1437,30 @@ function Repository({
 
 const rows = 'divide-y divide-line/55 border-y border-line/55 empty:hidden'
 const row = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4'
+
+/**
+ * Items by team, both A to Z, with the ones that name no team last. "finance"
+ * and "Finance" are one team.
+ */
+function groupByTeam<T extends DocumentData>(items: T[]) {
+  const teams = new Map<string, { key: string; name: string; items: T[] }>()
+  const sorted = [...items].sort((a, b) =>
+    String(a.name).localeCompare(String(b.name)),
+  )
+  for (const item of sorted) {
+    const text = String(item.category ?? '').trim()
+    const name = text.charAt(0).toUpperCase() + text.slice(1)
+    const key = name.toLowerCase() || 'no-team'
+    const team = teams.get(key) ?? { key, name: name || 'No team', items: [] }
+    team.items.push(item)
+    teams.set(key, team)
+  }
+  return [...teams.values()].sort(
+    (a, b) =>
+      Number(a.key === 'no-team') - Number(b.key === 'no-team') ||
+      a.name.localeCompare(b.name),
+  )
+}
 
 const focusField = (field: HTMLElement | null) => field?.focus()
 

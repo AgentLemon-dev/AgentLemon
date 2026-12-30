@@ -278,6 +278,7 @@ for (const width of [1440, 375]) {
     await button('Add an agent or skill').click()
     await main.getByLabel('Name', { exact: true }).fill('Board Memo Editor')
     await main.getByLabel('Description').fill('Tidies board memos.')
+    await main.getByLabel('Team', { exact: true }).fill('Writing')
     await main.getByLabel('Type').selectOption('skill')
     await main.getByLabel(/^Package/).setInputFiles({
       name: 'memo.zip',
@@ -296,6 +297,36 @@ for (const width of [1440, 375]) {
     await main.getByLabel('Name', { exact: true }).fill('Memo Editor')
     await button('Save changes').click()
     await button('Download Memo Editor').waitFor()
+    // Cards sit under their team, and the team buttons show one at a time.
+    for (const [name, category] of [
+      ['Model Reviewer', 'Finance'],
+      ['Contract Summarizer', 'finance '],
+      ['Loose Notes', ''],
+    ])
+      await org.collection('items').add({
+        name,
+        category,
+        kind: 'agent',
+        description: 'Practice item.',
+        filename: 'practice.zip',
+        file: Buffer.from('practice file'),
+        owner: uid,
+        creator: email,
+        createdAt: new Date(),
+      })
+    await button('Refresh library').click()
+    await button('Download Loose Notes').waitFor()
+    const teams = main.getByRole('heading', { level: 3 })
+    assert.deepEqual(
+      (await teams.allTextContents()).map((text) => text.trim()),
+      ['Finance 2 items', 'Writing 1 item', 'No team 1 item'],
+    )
+    const finance = button('Finance')
+    await finance.click()
+    assert.equal(await finance.getAttribute('aria-pressed'), 'true')
+    assert.equal(await teams.count(), 1)
+    assert.equal(await button('Download Memo Editor').count(), 0)
+    await button('All teams').click()
     const search = main.getByRole('searchbox')
     await search.fill('nothing like it')
     await main.getByText('Nothing matches your search.').waitFor()
