@@ -31,10 +31,13 @@ Merging puts the id on the live site, so check these first at
    measurement" off.** This matters most. With it on, Google collects page
    addresses and link and form details by itself, going around the filter
    above, and private names could be sent.
-2. Admin, Data collection and modification, Data retention: 14 months or less,
+2. **Turn off "User-provided data collection"** (Admin, Data collection and
+   modification, Data collection), including automatic detection of email,
+   phone and address. The script Google served on 2026-12-30 had it on.
+3. Admin, Data collection and modification, Data retention: 14 months or less,
    and turn **"Reset user data on new activity" off**.
-3. Leave Google signals, ads links and data sharing off.
-4. After it is live: choose No thanks and check the Realtime report stays
+4. Leave Google signals, ads links and data sharing off.
+5. After it is live: choose No thanks and check the Realtime report stays
    empty; choose Allow and check you appear there.
 
 To turn Analytics off again, empty the setting by pull request.
@@ -45,4 +48,7 @@ To turn Analytics off again, empty the setting by pull request.
 made-up id (`VITE_GA_MEASUREMENT_ID=G-TEST000000`). The header of the file says
 how. Google's script is replaced by an empty one, so nothing reaches Google.
 `REAL_GTAG=1` loads the real script and still answers its messages locally. Run
-it once before the id goes live.
+it once before the id goes live. Checked on 2026-12-30 with Google's real
+script: nothing was sent before Allow and no private name was sent. A page view
+already waiting when someone picks No thanks can still go out a few seconds
+later; nothing new is collected after it.
