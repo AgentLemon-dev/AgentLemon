@@ -2,7 +2,7 @@
 
 Status: approved by the owner on 2026-12-12 (README section 4). Built in steps; this file says what each step does and what is still to come.
 
-Applies to skills, agents, councils and public stacks. Everything is free: Firebase stays on Spark, the jobs run as scheduled GitHub Actions, and the AI is a free API tier.
+Applies to skills, agents, councils and public stacks. The review adds no cost of its own: the jobs run as scheduled GitHub Actions and the AI is a free API tier. Firebase is on Blaze with spending limits (README section 3, rule 2), and the review waits while the $10 limit has paused it.
 
 ## The flow, when finished
 
