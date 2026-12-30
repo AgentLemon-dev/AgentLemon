@@ -21,6 +21,8 @@ const app = initializeApp({ projectId: 'demo-agentlemon' })
 const accounts = getAuth(app)
 const db = getFirestore(app)
 const password = 'a-practice-password'
+// LAUNCH_DATE in src/lib/legalVersion.ts, once for each document.
+const AGREED = '2026-12-30+2026-12-30'
 const AGREEMENT =
   /I'm 13 or older, I agree to the Terms of Service, and I've read the Privacy Policy\./
 
@@ -37,7 +39,8 @@ for (const width of [1440, 375]) {
   const height = width === 1440 ? 900 : 812
   test(`sign-in tick box, agreement record, legal pages and report at ${width}px`, async (t) => {
     const browser = await chromium.launch({
-      channel: process.env.CHROME_CHANNEL,
+      // e.g. CHROME_PATH=/usr/bin/google-chrome
+      executablePath: process.env.CHROME_PATH,
     })
     t.after(() => browser.close())
     const stamp = String(Date.now()).slice(-6)
@@ -90,7 +93,7 @@ for (const width of [1440, 375]) {
     }
     assert.ok(record.exists, 'agreement record was written')
     assert.equal(record.get('terms_schema_version'), 1)
-    assert.equal(record.get('version'), 'draft+draft')
+    assert.equal(record.get('version'), AGREED)
     assert.ok(
       Math.abs(record.get('agreed_at').toMillis() - Date.now()) < 60_000,
       'agreed_at is the server time',
@@ -113,11 +116,20 @@ for (const width of [1440, 375]) {
     await shot(page, `${width}-4-footer`)
     await footer.getByRole('link', { name: 'Terms', exact: true }).click()
     await page.getByRole('heading', { name: 'Terms of Service' }).waitFor()
-    await page.getByText(/placeholder page/i).waitFor()
+    await page.getByRole('heading', { name: '21. Contact' }).waitFor()
     await shot(page, `${width}-5-terms`)
     await footer.getByRole('link', { name: 'Privacy', exact: true }).click()
     await page.getByRole('heading', { name: 'Privacy Policy' }).waitFor()
+    await page.getByRole('heading', { name: 'Contact' }).waitFor()
     await shot(page, `${width}-6-privacy`)
+    // The tables fit the screen.
+    assert.ok(
+      (await page.evaluate(() => document.documentElement.scrollWidth)) <=
+        width,
+      'no sideways scrolling',
+    )
+    await page.getByRole('table').nth(1).scrollIntoViewIfNeeded()
+    await shot(page, `${width}-6b-privacy-table`)
 
     // 4. Someone already signed in with no agreement, or an older one, is asked.
     const gate = page
@@ -163,7 +175,7 @@ for (const width of [1440, 375]) {
     // An older version on record: told it changed.
     await agreementRef.set({
       terms_schema_version: 1,
-      version: 'older+draft',
+      version: 'older+older',
       agreed_at: FieldValue.serverTimestamp(),
     })
     await forget()
@@ -185,7 +197,7 @@ for (const width of [1440, 375]) {
     await gate.getByRole('checkbox', { name: AGREEMENT }).check()
     await gate.getByRole('button', { name: 'Agree and continue' }).click()
     await gate.waitFor({ state: 'hidden' })
-    await expectStored('draft+draft')
+    await expectStored(AGREED)
     await page.reload({ waitUntil: 'load' })
     await page.waitForTimeout(1500)
     assert.equal(await gate.count(), 0)
@@ -300,7 +312,27 @@ for (const width of [1440, 375]) {
     assert.equal(stored.get('uid'), undefined)
     assert.equal(stored.get('reason'), 'harmful')
 
+    // Signed out, every item and profile still has a Report link that fills
+    // in the address.
+    for (const path of [
+      '/agents/academic-paper-synthesizer',
+      `/skills/binomial-option-pricing`,
+      `/councils/bug-fix-council`,
+      '/u/agentlemon',
+    ]) {
+      await guest.goto(`${preview}${path}`, { waitUntil: 'load' })
+      const link = guest.getByRole('link', { name: 'Report', exact: true })
+      await link.first().waitFor()
+      await link.first().scrollIntoViewIfNeeded()
+      await shot(guest, `${width}-19-report-link-${path.split('/')[1]}`)
+      await link.first().click()
+      await guest.getByRole('heading', { name: 'Report content' }).waitFor()
+      const filled = await guest.getByLabel(/Where is it/).inputValue()
+      assert.ok(filled.startsWith(`${preview}${path}`), filled)
+    }
+
     // 7. An intimate image: only the address is asked for.
+    await guest.goto(`${preview}/report-content`, { waitUntil: 'load' })
     await guest.reload({ waitUntil: 'load' })
     await guest.getByLabel(/What is the problem/).selectOption('intimate-image')
     assert.equal(await guest.getByLabel(/Details/).count(), 0)
@@ -348,7 +380,7 @@ for (const width of [1440, 375]) {
     await db.doc(`admins/${admin.uid}`).set({})
     await db.doc(`users/${admin.uid}/private/terms_agreement`).set({
       terms_schema_version: 1,
-      version: 'draft+draft',
+      version: AGREED,
       agreed_at: FieldValue.serverTimestamp(),
     })
     const desk = await browser.newPage({ viewport: { width, height } })

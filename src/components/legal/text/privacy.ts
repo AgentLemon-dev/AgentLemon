@@ -38,7 +38,7 @@ When the site says that Agent Lemon reviews an item, this check is part of that 
 
 **What you make and save.** We store the agents, skills, councils and stacks you create or upload, and your categories and settings. When you save someone else’s item, we store your copy and a private note of where it came from, with the item’s name and its author’s username, so we can tell you when the original changes. When you give an agent or skill a thumbs up, we add it to your Liked list. If you used Bookmarks before the Liked list replaced it, we still store your old list until you delete your account. If you answer the optional questions about how you use AI, we store those answers.
 
-**Images you upload.** We store your profile picture, your banner and any pictures you add to items. We also store any details saved inside the image file, which can include where and when a photo was taken. We may check images automatically before they show, and an outside service, such as Google, may do that for us. An image that’s rejected won’t be posted.
+**Images you upload.** We store your profile picture, your banner and any pictures you add to items. We remove the details saved inside the image file, which can include where and when a photo was taken. We may check images automatically before they show, and an outside service, such as Google, may do that for us. An image that’s rejected won’t be posted.
 
 **What you do with other people.** We store who you follow and who follows you, people you block, your thumbs up or down, your comments and your messages in Rooms.
 
@@ -142,7 +142,7 @@ A few things stay after you delete your account:
 - **Your account’s ID number:** we keep only the number, in our database and with our backups, so that restoring a backup can’t bring your account back. This has no end date.
 - **Copies other people saved:** if someone saved a copy of your public item, their copy stays with them. So does their private note of where it came from, which has the item’s name and your username.
 - **Company files:** files you added to a company’s Enterprise workspace stay with that company, and they may still show your work email. If you were an administrator there, the company’s list of rule changes keeps your work email and account ID. The company controls its workspace and the records in it, so if you want something there removed, ask the company’s administrator. They can delete files themselves and ask us about the rest.
-- **Reports you sent:** what you sent through our Report content form stays, without your account, contact email or typed signature.
+- **Reports you sent:** what you sent through our Report content form while signed in stays, without your account, contact email or typed signature.
 - **Demo requests:** if you asked for an Enterprise demo, that request stays until you email us and ask us to delete it.
 - **Bans:** if you’re still banned from Rooms when you delete your account, we keep a scrambled copy of your email address so the ban still counts.
 - **Legal records:** we may keep a small record where the law requires it.
