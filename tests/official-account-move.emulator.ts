@@ -400,9 +400,16 @@ test('the two commands run as commands, checking the real sign-in', async () => 
   const run = (script: string, ...args: string[]) =>
     promisify(execFile)(
       process.execPath,
-      ['--import', 'tsx', `scripts/${script}.ts`, '--uid', OFFICIAL, ...args],
+      // No --uid: the workflow finds the account by its username.
+      ['--import', 'tsx', `scripts/${script}.ts`, ...args],
       { env: { ...process.env, OFFICIAL_ACCOUNT_EMAIL: EMAIL } },
     )
+  await db.doc('handles/agentlemonhq').delete()
+  await assert.rejects(
+    run('officialAccountMove'),
+    /No account has the username agentlemonhq/,
+  )
+  await db.doc('handles/agentlemonhq').set({ uid: OFFICIAL })
   assert.match((await run('officialAccountMove')).stdout, /Counts only/)
   assert.equal(await readOfficial(db), null)
   assert.match((await run('officialAccountMove', '--apply')).stdout, /Done/)
