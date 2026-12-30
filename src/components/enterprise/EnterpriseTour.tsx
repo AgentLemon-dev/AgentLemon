@@ -195,7 +195,6 @@ function TourHome({ active, waiting }: { active: number; waiting: number }) {
         to={pathTo('library')}
         title="Company library"
         icon={<BookOpen {...icon} />}
-        className="bg-accent text-accent-ink"
       >
         {count(sampleItems.length, 'agent or skill', 'agents and skills')} your
         team shares.
@@ -204,7 +203,6 @@ function TourHome({ active, waiting }: { active: number; waiting: number }) {
         to={pathTo('access')}
         title="Employee access"
         icon={<Users {...icon} />}
-        className="bg-surface text-fg"
         badge={waiting > 0 && `${waiting} waiting`}
       >
         {count(active, 'person', 'people')}
