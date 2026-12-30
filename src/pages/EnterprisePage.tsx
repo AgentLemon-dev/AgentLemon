@@ -72,9 +72,13 @@ const sampleLibrary = [
   { name: 'New Hire Briefing', kind: 'skill', label: 'Skill' },
 ] as const
 
+const hasPersonalEmail = (user: { email: string } | null) =>
+  isPersonalEmailDomain(user?.email.split('@')[1] ?? '')
+
 function EnterpriseLanding({ children }: { children?: ReactNode }) {
   const auth = useAuth()
   const signedOut = auth.status === 'signed-out'
+  const personal = hasPersonalEmail(auth.user)
   const walkthrough = useRef<HTMLButtonElement>(null)
   const [walkthroughOpen, setWalkthroughOpen] = useState(false)
 
@@ -115,29 +119,10 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
               your team builds.
             </p>
 
-            {signedOut ? (
-              <div className="mt-1">
-                <Link
-                  to="/enterprise?tour"
-                  className={primaryButtonClass}
-                  aria-describedby="enterprise-tour-note"
-                >
-                  Take a quick tour
-                  <ArrowIcon />
-                </Link>
-                <p
-                  id="enterprise-tour-note"
-                  className="mt-2 text-sm text-fg-muted"
-                >
-                  No sign-up or work email needed
-                </p>
-              </div>
-            ) : (
-              children
-            )}
+            {signedOut ? <StartActions /> : children}
 
             <div className="flex flex-wrap gap-x-6">
-              {auth.status === 'signed-in' && (
+              {auth.user && !personal && (
                 <Link className={textAction} to="/enterprise?tour">
                   Take a quick tour
                 </Link>
@@ -162,20 +147,6 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
               >
                 Book a walkthrough
               </button>
-              {signedOut && (
-                <button
-                  type="button"
-                  className={textAction}
-                  onClick={() =>
-                    auth.openSignIn({
-                      mode: 'sign-up',
-                      reason: 'Register using your company email.',
-                    })
-                  }
-                >
-                  Register your company
-                </button>
-              )}
             </div>
             {signedOut && (
               <p
@@ -224,6 +195,98 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
         }}
       />
     </main>
+  )
+}
+
+/** The two ways to start, for anyone not yet signed in with a work email. */
+const StartActions = () => (
+  <div className="mt-1">
+    <div className="flex flex-wrap gap-3">
+      <Link
+        to="/enterprise?tour"
+        className={primaryButtonClass}
+        aria-describedby="enterprise-tour-note"
+      >
+        Take a quick tour
+        <ArrowIcon />
+      </Link>
+      <Link
+        to="/enterprise?setup"
+        className={cn(secondaryButtonClass, 'border-2 border-fg')}
+      >
+        Register your company
+      </Link>
+    </div>
+    <p id="enterprise-tour-note" className="mt-2 text-sm text-fg-muted">
+      The tour needs no sign-up or work email.
+    </p>
+  </div>
+)
+
+/** Company setup for a visitor with no account open: the steps, then a way in. */
+function SetupSignIn() {
+  const auth = useAuth()
+  return (
+    <section className={panel}>
+      <h2 className="text-2xl font-semibold">How it works</h2>
+      <ol className="list-decimal space-y-2 pl-5 text-base">
+        <li>Create an account with your work email, or sign in.</li>
+        <li>Confirm your email and enter your company’s name.</li>
+        <li>
+          Get your code and add it to your web address settings. We open your
+          workspace when we find it.
+        </li>
+      </ol>
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="button"
+          className={primaryButtonClass}
+          onClick={() =>
+            auth.openSignIn({
+              mode: 'sign-up',
+              reason: 'Register using your company email.',
+            })
+          }
+        >
+          Create an account
+        </button>
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          onClick={() =>
+            auth.openSignIn({ reason: 'Sign in using your company email.' })
+          }
+        >
+          I already have an account
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/** Company setup for someone signed in with Gmail or another personal email. */
+function SetupPersonalEmail({ email }: { email: string }) {
+  const auth = useAuth()
+  const [failed, setFailed] = useState(false)
+  return (
+    <section className={panel}>
+      <h2 className="text-2xl font-semibold">Use your work email</h2>
+      <p className="text-base break-words">
+        You’re signed in as {email}, which is a personal email. To register a
+        company, sign out, then use an email at your company’s own web address.
+      </p>
+      <button
+        type="button"
+        className={primaryButtonClass}
+        onClick={() => {
+          setFailed(false)
+          void auth.signOut().catch(() => setFailed(true))
+        }}
+      >
+        Sign out and continue
+      </button>
+      {failed && <p role="alert">Could not sign you out. Try again.</p>}
+    </section>
   )
 }
 
@@ -318,7 +381,8 @@ export default function EnterprisePage() {
   // The router treats a new query string as the same page, so moving between
   // the workspace screens has to announce the new heading here.
   const tour = params.has('tour') ? tourStep(params.get('tour')) : undefined
-  const screen = tour ? `tour ${tour}` : view
+  const setup = params.has('setup')
+  const screen = tour ? `tour ${tour}` : setup ? 'setup' : view
   const lastScreen = useRef(screen)
   useEffect(() => {
     if (lastScreen.current === screen) return
@@ -358,7 +422,7 @@ export default function EnterprisePage() {
                 })
               }
             >
-              Register company
+              Create an account
             </button>
             <button
               className={secondaryButtonClass}
@@ -385,11 +449,17 @@ export default function EnterprisePage() {
   }
 
   const workspace = params.has('workspace')
-  const setup = params.has('setup')
   let actions: ReactNode
   if (auth.status === 'restoring') actions = restoring
-  else if (user && !user.emailVerified) actions = <VerifyEmail />
-  else if (user) {
+  else if (!user) actions = setup && <SetupSignIn />
+  else if (hasPersonalEmail(user))
+    actions = setup ? (
+      <SetupPersonalEmail email={user.email} />
+    ) : (
+      <StartActions />
+    )
+  else if (!user.emailVerified) actions = <VerifyEmail />
+  else
     actions = (
       <VerifiedSession key={user.uid + ':' + user.email}>
         <Workspace
@@ -401,29 +471,29 @@ export default function EnterprisePage() {
         />
       </VerifiedSession>
     )
-    if (workspace || setup) {
-      const title = !workspace
-        ? 'Company setup'
-        : view === 'library'
-          ? 'Company library'
-          : view === 'access'
-            ? 'Employee access'
-            : info
-              ? `${info.name} workspace`
-              : 'Your workspace'
-      const inside = workspace && view !== 'home' && info?.admin
-      return (
-        <PageShell title={title} wide={workspace && view !== 'access'}>
-          <Link
-            className={textAction}
-            to={inside ? '/enterprise?workspace' : '/enterprise'}
-          >
-            {inside ? 'Back to workspace home' : 'Back to Enterprise Beta'}
-          </Link>
-          {actions}
-        </PageShell>
-      )
-    }
+  // Setup explains itself to everyone. The workspace needs someone signed in.
+  if (setup || (workspace && user)) {
+    const title = !workspace
+      ? 'Company setup'
+      : view === 'library'
+        ? 'Company library'
+        : view === 'access'
+          ? 'Employee access'
+          : info
+            ? `${info.name} workspace`
+            : 'Your workspace'
+    const inside = workspace && view !== 'home' && info?.admin
+    return (
+      <PageShell title={title} wide={workspace && view !== 'access'}>
+        <Link
+          className={textAction}
+          to={inside ? '/enterprise?workspace' : '/enterprise'}
+        >
+          {inside ? 'Back to workspace home' : 'Back to Enterprise Beta'}
+        </Link>
+        {actions}
+      </PageShell>
+    )
   }
   return <EnterpriseLanding>{actions}</EnterpriseLanding>
 }
@@ -781,13 +851,6 @@ function CompanySetup({
     return (
       <p role="status">
         Access requested. Waiting for your company administrator’s approval.
-      </p>
-    )
-  if (isPersonalEmailDomain(domain))
-    return (
-      <p role="status">
-        You’re signed in with a personal email. Sign out, then sign in with your
-        work email to set up your company.
       </p>
     )
   if (!open)
