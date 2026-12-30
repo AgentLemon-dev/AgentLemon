@@ -13,7 +13,14 @@ import {
   Timestamp,
   type Firestore,
 } from 'firebase-admin/firestore'
-import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore'
 import { emailHash, eraseAccount } from '../scripts/accountErasure'
 import { processDeletions } from '../scripts/processAccountDeletions'
 import { purgeDeleted } from '../scripts/purgeDeleted'
@@ -666,6 +673,79 @@ test('rules: one recent request per person; a deleted comment loses its words', 
     await assertFails(updateDoc(comment, { deleted: true }))
     await assertFails(updateDoc(comment, { deleted: true, body: 'still here' }))
     await assertSucceeds(updateDoc(comment, { deleted: true, body: '' }))
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('erased account ids are listed, and a restored copy is erased again', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-list' }, 'list')
+  const db = getFirestore(app)
+  const auth = getAuth(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  const listed = db.doc('deleted_accounts/p1')
+  try {
+    process.env.GCLOUD_PROJECT = 'demo-agentlemon-list'
+    await auth.createUser({ uid: 'p1', email: 'p1@example.com' })
+    await put('users/p1', { handle: 'p1-handle' })
+    await put('account_deletions/p1', { requested_at: Timestamp.now() })
+
+    await processDeletions(db, auth, { dryRun: true })
+    assert.equal((await listed.get()).exists, false)
+
+    const t0 = Date.now()
+    await processDeletions(db, auth, { now: () => t0 })
+    // The id is the only thing kept: the document has no fields.
+    assert.deepEqual((await listed.get()).data(), {})
+    await processDeletions(db, auth, { now: () => t0 + 66 * 60_000 })
+    assert.ok((await listed.get()).exists)
+    await assert.rejects(auth.getUser('p1'))
+
+    // What a restore brings back: the data, a disabled sign-in, a new request,
+    // and, from an older backup, a freeze that had since been lifted.
+    await auth.createUser({
+      uid: 'p1',
+      email: 'p1@example.com',
+      disabled: true,
+    })
+    await put('users/p1', { handle: 'p1-handle' })
+    await put('skills/p1-skill', live('p1'))
+    await put('frozen_accounts/p1')
+    await put('account_deletions/p1', { requested_at: Timestamp.now() })
+    const t1 = t0 + 100 * 60_000
+    const first = await processDeletions(db, auth, { now: () => t1 })
+    assert.equal(first.erased, 1)
+    const last = await processDeletions(db, auth, {
+      now: () => t1 + 66 * 60_000,
+    })
+    assert.equal(last.finished, 1)
+    assert.equal(await exists(db, 'users/p1'), false)
+    assert.equal(await exists(db, 'skills/p1-skill'), false)
+    await assert.rejects(auth.getUser('p1'))
+
+    // A frozen account that was never deleted still waits.
+    await auth.createUser({ uid: 'p2' })
+    await put('users/p2')
+    await put('frozen_accounts/p2')
+    await put('account_deletions/p2', { requested_at: Timestamp.now() })
+    await processDeletions(db, auth, { now: () => t1 })
+    assert.ok(await exists(db, 'users/p2'))
+    assert.equal(await exists(db, 'deleted_accounts/p2'), false)
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('browsers cannot read or write the list of deleted accounts', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-agentlemon-listrules',
+    firestore: { rules: await readFile('firestore.rules', 'utf8') },
+  })
+  try {
+    const db = env.authenticatedContext('p1').firestore()
+    await assertFails(getDoc(doc(db, 'deleted_accounts/p1')))
+    await assertFails(setDoc(doc(db, 'deleted_accounts/p1'), {}))
+    await assertFails(deleteDoc(doc(db, 'deleted_accounts/p1')))
   } finally {
     await env.cleanup()
   }

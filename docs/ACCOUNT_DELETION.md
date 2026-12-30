@@ -27,7 +27,26 @@ decided yet. Decision row: README section 4, 2026-12-27 (proposed).
    hour after the account is disabled and could still write, so the job erases
    again, deletes the sign-in, and removes the request.
 
-Every step is safe to repeat. The repository is public, so job logs carry step
+Every step is safe to repeat.
+
+## The list of deleted accounts
+
+So that restoring a backup cannot bring a deleted account back, the job writes
+`deleted_accounts/<account id>` once an account is erased. The document is
+empty: the id is all that is kept (owner decision, README section 4,
+2026-12-30). The rules give no browser access to it.
+
+A list kept only in the database would be lost with the database, so the private
+backups repository copies it into its own `deleted-accounts.txt` every 6 hours.
+That copy only grows. After a restore, `restore.mjs` there puts the list back,
+leaves those sign-ins disabled and files a new `account_deletions` request for
+each, and this job erases them again. A listed account is erased even if the
+backup brings back an old freeze on it. The backups README has the steps,
+including for a restore made with Google's own tools.
+
+Limits: if the whole database is lost, a deletion from the last few hours before
+the loss may not have been copied yet. Accounts deleted before this list existed
+are not on it. The repository is public, so job logs carry step
 names and error codes only.
 
 **When a run fails** (an error, a time limit or a missing key), the workflow
@@ -127,12 +146,8 @@ number of items and people.
 1. **Company files.** Files someone added to an Enterprise workspace stay with
    the company (kept by default). Options: keep them, delete the ones that
    person added, or keep them and blank the `creator` email.
-2. **Backups.** A weekly backup lives up to 30 days and still holds a deleted
-   account. Restoring one would bring it back. Options: (a) say in the policy
-   that backups expire within 30 days and accept the risk of a restore in that
-   window; (b) keep a list of erased account ids (ids only) and make the restore
-   script erase them again right after a restore; (c) both. (b) changes the
-   backups repository (`restore.mjs`).
+2. **Backups.** Decided by Aidan (2026-12-30): keep a list of deleted account
+   ids, nothing else (see "The list of deleted accounts").
 3. **Bans.** Decided by Aidan (decision card, 2026-12-27): an active chat ban
    is kept as a scrambled copy of the email, as described above.
 4. **Speed.** The Worker's timer brings a deletion to about two hours. The page
