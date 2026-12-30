@@ -209,6 +209,27 @@ for (const width of [1440, 375]) {
     await page('/settings')
     await main.getByText(off).first().waitFor()
 
+    // Different rules for one person.
+    const chooser = boss.page.getByLabel('Rules for')
+    await chooser.selectOption({ label: mel.email })
+    await rule('Use stacks').click()
+    await boss.page.getByText(`Use stacks: on for ${mel.email}.`).waitFor()
+    await boss.page
+      .getByText('Different from everyone, who has this off.')
+      .waitFor()
+    await shot(boss.page, 'rules-person', true)
+    await page('/stacks')
+    await main.getByRole('heading', { level: 1 }).waitFor()
+    await main.getByText(off).waitFor({ state: 'detached' })
+    await rule('Use stacks').click()
+    await boss.page.getByText(`Use stacks: off for ${mel.email}.`).waitFor()
+    await main.getByText(off).waitFor()
+    await boss.page
+      .getByText(`Use stacks turned off for ${mel.email}`)
+      .waitFor()
+    await chooser.selectOption('')
+    await rule('Use stacks').waitFor()
+
     // A member cannot open the rules.
     await page('/enterprise?workspace=rules')
     await mel.page.waitForURL(/workspace=library/)
