@@ -92,6 +92,25 @@ for (const width of [1440, 375]) {
     // The administrator's screen.
     await boss.page.getByRole('link', { name: /Member rules/ }).waitFor()
     await shot(boss.page, 'home', true)
+    // Every card is plain at rest and takes the accent color under the pointer.
+    for (const name of [/Company library/, /Employee access/, /Member rules/]) {
+      const card = boss.page.getByRole('link', { name })
+      const painted = (color) =>
+        card.evaluate(async (element, color) => {
+          await Promise.all(element.getAnimations().map((a) => a.finished))
+          const probe = document.createElement('i')
+          probe.style.backgroundColor = `var(${color})`
+          element.append(probe)
+          const wanted = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return getComputedStyle(element).backgroundColor === wanted
+        }, color)
+      await boss.page.mouse.move(0, 0)
+      assert.ok(await painted('--lm-surface'), `${name} at rest`)
+      await card.hover()
+      assert.ok(await painted('--lm-accent'), `${name} under the pointer`)
+      await shot(boss.page, `hover-${name.source.split(' ')[0]}`, true)
+    }
     await boss.page.getByRole('link', { name: /Member rules/ }).click()
     const rule = (name) => boss.page.getByRole('switch', { name, exact: true })
     const flip = async (name, on) => {

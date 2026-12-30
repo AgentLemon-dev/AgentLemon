@@ -1212,7 +1212,6 @@ function Repository({
                 aria-hidden="true"
               />
             }
-            className="bg-accent text-accent-ink"
           >
             {items.length === 0
               ? 'Add the first agent or skill for your team.'
@@ -1228,7 +1227,6 @@ function Repository({
                 aria-hidden="true"
               />
             }
-            className="bg-surface text-fg"
             badge={requests.length > 0 && `${requests.length} waiting`}
           >
             {count(
@@ -1250,7 +1248,6 @@ function Repository({
                 aria-hidden="true"
               />
             }
-            className="bg-surface text-fg"
           >
             Choose what members can and can’t do.
           </Door>
