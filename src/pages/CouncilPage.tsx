@@ -1,4 +1,5 @@
 import { useCompanyLimits } from '@/lib/companyLimits'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { useSavedCopy } from '@/components/me/SavedOrigin'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { ItemSaveActions } from '@/components/detail/ItemSaveActions'
@@ -461,6 +462,9 @@ export default function CouncilPage() {
                 {editing ? 'Close editor' : 'Edit council'}
               </button>
             </div>
+            {!isPrivate && !companyOff.includes('public') && (
+              <PublishRightsNote />
+            )}
             {share &&
               (() => {
                 const avoid = {

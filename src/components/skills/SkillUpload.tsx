@@ -27,6 +27,7 @@ import {
   textLink,
 } from '@/components/studio/parts'
 import { checkSelfContained } from '@/lib/selfContained'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { usePublishingReview } from '@/components/me/PublishingReview'
 import {
   formatNotPackaged,
@@ -980,6 +981,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
       </Section>
 
       <Section id={`${ids}-save`} title="4. Publish Skill">
+        {draft.visibility === 'public' && <PublishRightsNote />}
         <p className="text-xs text-fg-muted">
           {check.findings.length === 0
             ? NO_FINDINGS_TEXT

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ConnectTermsNote } from '@/components/legal/LegalNotes'
 import SignInDialog from '@/components/auth/SignInDialog'
 import { PageShell } from '@/components/PageShell'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
@@ -158,6 +159,7 @@ export default function ConnectPage() {
           {finishing && !email && (
             <p role="status">Finishing Google sign-in…</p>
           )}
+          {email && <ConnectTermsNote />}
           <div className="flex flex-wrap gap-2">
             {email ? (
               <button

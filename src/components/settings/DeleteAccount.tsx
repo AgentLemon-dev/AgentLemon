@@ -102,8 +102,13 @@ export function DeleteAccount({
       </p>
       <p className="mt-2 text-fg-muted">
         It finishes within a day. Copies in our weekly backups are removed
-        within 30 days. Files you added to a company workspace stay with the
-        company. An active chat ban is kept as a scrambled copy of your email.
+        within 30 days. We keep your account ID on a list, with nothing else
+        attached, so restoring a backup cannot bring your account back. Copies
+        other people saved of your items stay with them. Reports you sent
+        through Report content while signed in stay, without your account,
+        contact email or typed signature. Files you added to a company workspace
+        stay with the company. An active chat ban is kept as a scrambled copy of
+        your email.
       </p>
 
       {phase === 'idle' && (
