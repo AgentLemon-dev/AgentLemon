@@ -134,7 +134,7 @@ export const ACADEMY_STEPS: readonly AcademyStep[] = [
     minutes: 1,
     body: [
       'From any AI app connected to your AgentLemon account, ask for one of your own items by name.',
-      'Open My items to share with friends or ask to make something public. AgentLemon reviews it before it appears in the public library.',
+      'Open My items to share with friends or ask to make something public. It can appear in the public library, marked Pending verification, before AgentLemon’s check finishes.',
       'Want to try another helper? See the agents and skills picked for you.',
     ],
     link: { label: 'Agents and skills picked for you', to: '/suggestions' },

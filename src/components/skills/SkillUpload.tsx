@@ -1427,9 +1427,9 @@ function EditBanner({
           title={`Version ${live.version} is live on the public skills page`}
         >
           <p>
-            Your edit goes to review first. The current version stays live
-            meanwhile. The new version number must be higher than {live.version}
-            .
+            The current version stays live until your edit is published, which
+            can be before AgentLemon’s check finishes. The new version number
+            must be higher than {live.version}.
           </p>
           {!isHigherVersion(version, live.version) && (
             <button
