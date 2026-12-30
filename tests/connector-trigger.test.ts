@@ -300,3 +300,47 @@ test('ci.yml: the connector dispatch behaves as a schedule run, a manual run doe
   ])
   assert.ok(ci.includes("env.EXPORT_RUN_IS_SCHEDULED == 'true'"))
 })
+
+test('ci.yml: only a rebuild of a commit that passed every check skips the checks', async () => {
+  const ci = (await readFile('.github/workflows/ci.yml', 'utf8')).replace(
+    /\r\n/g,
+    '\n',
+  )
+  const steps = ci.split(/\n {6}- /).slice(1)
+  const at = (text: string) => {
+    const index = steps.findIndex((step) => step.startsWith(text))
+    assert.notEqual(index, -1, text)
+    return index
+  }
+  const lookup = steps[at('name: Look for a passed check of this exact commit')]
+  assert.match(
+    lookup,
+    /if: github\.ref == 'refs\/heads\/main' && env\.EXPORT_RUN_IS_SCHEDULED == 'true'\n/,
+  )
+  // The exact commit only: a fallback key would accept another commit's pass.
+  assert.match(lookup, /key: tests-passed-\$\{\{ github\.sha \}\}\n/)
+  assert.doesNotMatch(lookup, /restore-keys/)
+
+  const save = at('name: Save the note for later rebuilds')
+  const checks = [
+    'name: Lint',
+    'name: Check formatting',
+    'name: Build',
+    'name: Test\n',
+    'name: Check standalone package',
+    'name: Test Firestore rules',
+  ].map(at)
+  for (const index of checks) {
+    assert.match(
+      steps[index],
+      /\n {8}if: steps\.tested\.outputs\.cache-hit != 'true'\n/,
+    )
+    // A failed check stops the job before the note is written.
+    assert.doesNotMatch(steps[index], /continue-on-error|always\(\)/)
+    assert.ok(index < save)
+  }
+  assert.match(steps[save], /if: github\.ref == 'refs\/heads\/main' &&/)
+  // Nothing that publishes depends on the skip.
+  for (const step of steps.slice(save + 1))
+    assert.doesNotMatch(step, /steps\.tested/)
+})
