@@ -124,7 +124,13 @@ export async function erasePictures(
     }
   }
   for (const area of ['waiting', 'approved']) {
-    const [files] = await bucket.getFiles({ prefix: `${area}/${uid}/` })
+    // The switch can be on before the bucket is made. No bucket, no files.
+    const [files] = await bucket
+      .getFiles({ prefix: `${area}/${uid}/` })
+      .catch((error: { code?: number }): [File[]] => {
+        if (error.code === 404) return [[]]
+        throw error
+      })
     for (const file of files)
       await dispose(db, bucket, file, hashOf(file.metadata.md5Hash!))
   }
@@ -233,14 +239,13 @@ export async function review(
   try {
     const source = bucket.file(waiting.name, { generation: meta.generation })
     if ((await copy(source, candidate)) !== hash) throw Error()
-    const [prefix] = await candidate.download({
-      start: 0,
-      end: 4095,
+    // The whole file (500 KB at most), so nothing can ride along after the image.
+    const [bytes] = await candidate.download({
       validation: false,
       decompress: false,
     })
     try {
-      header(prefix, kind)
+      header(bytes, kind)
     } catch {
       await finish('rejected')
       return

@@ -19,7 +19,9 @@ export function ProfileBanner({
     <div
       aria-hidden="true"
       data-own-look
-      className={cn('w-full', className)}
+      // The themes square every child, so the frame has to clip an uploaded
+      // picture to its own rounded corners.
+      className={cn('w-full overflow-hidden', className)}
       style={{ background: preset.background }}
     >
       {uploaded && (

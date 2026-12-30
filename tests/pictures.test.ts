@@ -25,7 +25,7 @@ test('SafeSearch thresholds and incomplete results', () => {
 })
 
 const jpeg = Buffer.from(
-  'ffd8ffc00011080200020003012200021101031101ffda0008010100003f00',
+  'ffd8ffc00011080200020003012200021101031101ffda0008010100003f0012ff00ffd9',
   'hex',
 )
 test('the job refuses comments, location segments and wrong dimensions', () => {
@@ -40,6 +40,43 @@ test('the job refuses comments, location segments and wrong dimensions', () => {
     assert.throws(() => header(tagged, 'photo'))
     assert.deepEqual(Buffer.concat(header(tagged, 'photo', true)), jpeg)
   }
+})
+
+test('nothing may follow the picture: the server refuses it, the site cuts it', () => {
+  const extra = Buffer.from('GPS 40.1,-79.9')
+  for (const tail of [
+    extra,
+    Buffer.concat([extra, Buffer.from([255, 217])]),
+    jpeg,
+  ]) {
+    const padded = Buffer.concat([jpeg, tail])
+    assert.throws(() => header(padded, 'photo'))
+    assert.deepEqual(Buffer.concat(header(padded, 'photo', true)), jpeg)
+  }
+  // Cut off, or a metadata segment between the scan and the end.
+  assert.throws(() => header(jpeg.subarray(0, -2), 'photo'))
+  const hidden = Buffer.concat([
+    jpeg.subarray(0, -2),
+    Buffer.from([255, 225, 0, 5, 71, 80, 83, 255, 217]),
+  ])
+  assert.throws(() => header(hidden, 'photo'))
+  assert.throws(() => header(hidden, 'photo', true))
+})
+
+test('account deletion carries on when the storage bucket does not exist yet', async () => {
+  const f = fixture()
+  const failing = (code: number) =>
+    ({
+      ...f.bucket,
+      file: () => ({ delete: async () => [] }),
+      getFiles: async () => {
+        throw Object.assign(Error('bucket'), { code })
+      },
+    }) as unknown as typeof f.bucket
+  await erasePictures(f.db, failing(404), 'member')
+  assert.ok(!f.rows.has(f.ticket))
+  assert.ok(!f.rows.has(f.current))
+  await assert.rejects(erasePictures(fixture().db, failing(403), 'member'))
 })
 
 // In-memory fakes exercise the job itself, including the transaction gates,
@@ -135,10 +172,7 @@ function fixture() {
       getMetadata: async () => [file(name).metadata],
       copy: async (to: { name: string }) =>
         objects.set(to.name, Buffer.from(objects.get(name)!)),
-      download: async (opts: { end: number }) => {
-        assert.equal(opts.end, 4095)
-        return [objects.get(name)]
-      },
+      download: async () => [objects.get(name)],
     }
   }
   const bucket = {

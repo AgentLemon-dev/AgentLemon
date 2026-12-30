@@ -18,7 +18,14 @@ export function header(bytes: Uint8Array, kind: Kind, strip = false) {
       length = word(i + 2),
       end = i + 2 + length
     if (length < 2 || end > bytes.length) break
-    if (marker === 0xffda && frame) return [...parts, bytes.slice(i)]
+    if (marker === 0xffda && frame) {
+      // The picture must stop at its own end marker. Appended bytes could
+      // carry location details, so the server refuses them and the site cuts
+      // them off.
+      const stop = scanEnd(bytes, end)
+      if (!stop || (!strip && stop !== bytes.length)) break
+      return [...parts, bytes.slice(i, stop)]
+    }
     if (marker === 0xffc0) {
       if (
         frame ||
@@ -39,4 +46,17 @@ export function header(bytes: Uint8Array, kind: Kind, strip = false) {
     i = end
   }
   throw Error('Header')
+}
+
+/** Just past the end marker, or 0 if the scan holds any other segment. */
+function scanEnd(bytes: Uint8Array, from: number) {
+  for (let i = from; i + 1 < bytes.length; i++) {
+    if (bytes[i] !== 0xff) continue
+    const next = bytes[i + 1]!
+    if (next === 0xd9) return i + 2
+    // A stuffed zero or a restart marker is still picture data.
+    if (next !== 0 && (next < 0xd0 || next > 0xd7)) return 0
+    i++
+  }
+  return 0
 }
