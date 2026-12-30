@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { agentRepository } from './agentRepository'
+import { loadLiveDelta } from './liveCatalog'
 import { readPulled } from './pulled'
 import { restoredKeys } from './pulledState'
 import { skillRepository } from './skillRepository'
@@ -30,18 +31,24 @@ let current: Promise<PulledList> | undefined
 let fetchedAt = 0
 const listeners = new Set<() => void>()
 
-/** `kind:id` of everything the static catalog files hold. */
+/**
+ * `kind:id` of everything pages can show: the static catalog files, plus the
+ * live items, such as one corrected and approved after a rebuild dropped it.
+ */
 async function catalogKeys(): Promise<Set<string>> {
   const { publicCouncils } = await import('@/services/councilPublic')
-  const [agents, skills, councils] = await Promise.all([
+  const [agents, skills, councils, live] = await Promise.all([
     agentRepository.listAgents().catch(() => []),
     skillRepository
       .listSkills()
       .then((r) => r.skills)
       .catch(() => []),
     publicCouncils.list().catch(() => []),
+    loadLiveDelta(),
   ])
   return new Set([
+    ...live.agents.map((a) => `agent:${a.id}`),
+    ...live.skills.map((s) => `skill:${s.id}`),
     ...agents.map((a) => `agent:${a.id}`),
     ...skills.map((s) => `skill:${s.id}`),
     ...councils.map((c) => `council:${c.id}`),

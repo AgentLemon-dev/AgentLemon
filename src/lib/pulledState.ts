@@ -1,8 +1,8 @@
 /**
  * Which listed items are public again. The list locks saved copies; it does not
  * say whether an item is still down, and it has one date for all of them. So the
- * item's own record decides. Only items in the catalog are looked up: nothing
- * else can be shown, which keeps the reads to a handful.
+ * item's own record decides. Only items a page can show (static or live) are
+ * looked up, which keeps the reads to a handful.
  */
 export async function restoredKeys(
   listed: ReadonlySet<string>,

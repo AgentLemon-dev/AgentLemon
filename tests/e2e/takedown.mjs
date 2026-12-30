@@ -239,6 +239,23 @@ for (const width of [1440, 375]) {
     await page.close()
     await db.doc(`skills/${bad.id}`).delete()
 
+    // Listed, approved again, and not in the static files (a rebuild dropped
+    // it before it was corrected): the live layer and its record show it.
+    await db.doc('pulled_items/current').set({
+      keys: [`skill:${fresh}`],
+      updated_at: new Date().toISOString(),
+    })
+    await db.doc(`skills/${fresh}`).update({
+      'stats.updated_at': new Date().toISOString(),
+    })
+    page = await open(`/skills/${fresh}`)
+    await page.waitForTimeout(3000)
+    await page.getByRole('heading', { name: `Live ${fresh}` }).waitFor()
+    await page.close()
+    page = await open('/skills')
+    await page.getByText(`Live ${fresh}`).first().waitFor()
+    await page.close()
+
     // A removed agent's address says so instead of showing the plain list.
     await db.doc('pulled_items/current').set({
       keys: [`skill:${bad.id}`, `agent:${agent.id}`],
