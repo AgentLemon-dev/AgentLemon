@@ -31,9 +31,10 @@ Merging puts the id on the live site, so check these first at
    measurement" off.** This matters most. With it on, Google collects page
    addresses and link and form details by itself, going around the filter
    above, and private names could be sent.
-2. **Turn off "User-provided data collection"** (Admin, Data collection and
-   modification, Data collection), including automatic detection of email,
-   phone and address. The script Google served on 2026-12-30 had it on.
+2. **Turn off user-provided data, in the tag settings.** Admin, Data streams,
+   the agentlemon.dev stream, "Configure tag settings", then switch off "Allow
+   user-provided data capabilities" (it may be under a Settings tab). The Admin,
+   Data collection page has a setting with a similar name: leave that off too.
 3. Admin, Data collection and modification, Data retention: 14 months or less,
    and turn **"Reset user data on new activity" off**.
 4. Leave Google signals, ads links and data sharing off.
