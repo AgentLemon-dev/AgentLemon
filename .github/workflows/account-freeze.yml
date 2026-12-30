@@ -46,6 +46,20 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
+      # A run that succeeds has locked and unlocked everything on the list, so
+      # the alarm is over. Left open, it would also swallow the next failure.
+      - name: Close the alarm
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Account freeze lock is failing
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "A later run succeeded, so the lock works again. Run: $RUN"
+          fi
       # One open issue at a time, assigned to the owner. Codes only, no account.
       - name: Raise the alarm
         if: failure() || cancelled()
@@ -54,7 +68,7 @@ jobs:
           TITLE: Account freeze lock is failing
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          body="A freeze or unfreeze did not reach the sign-in service, so a frozen account may still be able to sign in, or an unfrozen one may still be locked out. It is tried again every minute. Close this once a run succeeds. Run: $RUN"
+          body="A freeze or unfreeze did not reach the sign-in service, so a frozen account may still be able to sign in, or an unfrozen one may still be locked out. It is tried again every few minutes. This closes by itself once a run succeeds. Run: $RUN"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
           if [ -z "$open" ]; then
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --assignee aarmenia10
