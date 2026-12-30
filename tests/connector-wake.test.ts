@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createConnector } from '../packages/connector/src/connector'
 import {
   ACCOUNT_GAP_MS,
+  ACCOUNT_HOURLY_STARTS,
   createWake,
   FRESH_MS,
   HOURLY_STARTS,
@@ -219,6 +220,25 @@ test('one account saving every second cannot flood GitHub', async () => {
   assert.equal(t.started.length, (seconds * 1000) / ACCOUNT_GAP_MS)
   // The site's last retry falls after the gap, so a second post gets through.
   assert.ok(TRY_AFTER_MS.reduce((a, b) => a + b) > ACCOUNT_GAP_MS)
+})
+
+test('one account cannot use up the starts of everyone else', async () => {
+  const docs: Record<string, object> = {}
+  const t = setup(docs)
+  const save = (uid: string) => {
+    docs[`profile_stacks/${uid}`] = shared(t.clock.now)
+    return t.post({ kind: 'stack' }, jwt(uid))
+  }
+  for (let i = 0; i < 100; i++) {
+    t.clock.now = NOW + i * 30_000
+    await save('alice')
+  }
+  assert.equal(t.started.length, ACCOUNT_HOURLY_STARTS)
+  assert.equal((await save('alice')).status, 429)
+  assert.equal((await save('bob')).woken, true)
+  // An hour after her first starts, Alice has room again.
+  t.clock.now = NOW + 60 * 60 * 1000
+  assert.equal((await save('alice')).woken, true)
 })
 
 test('many accounts together stay under the hourly cap; a freeze still starts', async () => {

@@ -29,6 +29,8 @@ const ID = /^[a-z0-9][a-z0-9-]{0,127}$/
 const REMEMBERED = 500
 /** One account starts the review at most this often. */
 export const ACCOUNT_GAP_MS = 25 * 1000
+/** And at most this often an hour, so it cannot use up everyone's starts. */
+export const ACCOUNT_HOURLY_STARTS = 12
 /**
  * Most review starts an hour, all accounts together, per Worker instance. The
  * same GitHub token starts every timed job, so no visitor may use it up. Above
@@ -64,17 +66,29 @@ export function createWake(options: WakeOptions = {}) {
   const now = options.now ?? Date.now
   // One start per saved change, so repeating the call does not start more runs.
   const started = new Set<string>()
-  const lastByAccount = new Map<string, number>()
+  const byAccount = new Map<string, number[]>()
   let recent: number[] = []
 
   /** False when this account, or everyone together, started too many. */
   function mayStart(uid: string): boolean {
     const at = now()
-    recent = recent.filter((time) => at - time < HOUR_MS)
-    for (const [key, time] of lastByAccount)
-      if (at - time >= ACCOUNT_GAP_MS) lastByAccount.delete(key)
-    if (lastByAccount.has(uid) || recent.length >= HOURLY_STARTS) return false
-    lastByAccount.set(uid, at)
+    const lastHour = (times: number[]) =>
+      times.filter((time) => at - time < HOUR_MS)
+    recent = lastHour(recent)
+    // Never more accounts here than starts in the last hour.
+    for (const [key, times] of byAccount) {
+      const kept = lastHour(times)
+      if (kept.length) byAccount.set(key, kept)
+      else byAccount.delete(key)
+    }
+    const own = byAccount.get(uid) ?? []
+    if (
+      recent.length >= HOURLY_STARTS ||
+      own.length >= ACCOUNT_HOURLY_STARTS ||
+      at - (own.at(-1) ?? -Infinity) < ACCOUNT_GAP_MS
+    )
+      return false
+    byAccount.set(uid, [...own, at])
     recent.push(at)
     return true
   }
@@ -129,7 +143,7 @@ export function createWake(options: WakeOptions = {}) {
         )
         if (!woken) {
           started.delete(change)
-          lastByAccount.delete(uid)
+          byAccount.get(uid)?.pop()
         }
         return answer(woken ? 200 : 502, woken)
       }
