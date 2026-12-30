@@ -9,13 +9,16 @@ import { getFirebaseServices } from '@/lib/firebase'
 import {
   listPublicItems,
   listRuleChanges,
+  offForPerson,
   setMemberRule,
   takeDown,
   watchMemberRules,
+  watchPersonRules,
+  type PersonRules,
   type PublicItem,
   type RuleChange,
 } from '@/services/memberRules'
-import { row, rows, textAction } from './workspaceParts'
+import { input, row, rows, textAction } from './workspaceParts'
 
 const heading = 'text-lg font-semibold tracking-normal'
 const groups = [...new Set(MEMBER_FEATURES.map(({ group }) => group))]
@@ -39,16 +42,37 @@ export default function MemberRules({
   members: { id: string; email: string }[]
 }) {
   const { db } = getFirebaseServices()
-  const [off, setOff] = useState<MemberFeature[]>()
+  const [company, setCompany] = useState<MemberFeature[]>()
+  // Whose rules are shown: a member's id, or '' for everyone.
+  const [person, setPerson] = useState('')
+  const [own, setOwn] = useState<{ id: string; rules: PersonRules }>()
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState<MemberFeature>()
   const [message, setMessage] = useState('')
   const [changes, setChanges] = useState<RuleChange[]>()
 
   useEffect(
-    () => watchMemberRules(db, domain, setOff, () => setFailed(true)),
+    () => watchMemberRules(db, domain, setCompany, () => setFailed(true)),
     [db, domain],
   )
+  useEffect(() => {
+    if (person)
+      return watchPersonRules(
+        db,
+        domain,
+        person,
+        (rules) => setOwn({ id: person, rules }),
+        () => setFailed(true),
+      )
+  }, [db, domain, person])
+  const emailOf = (id: string) =>
+    members.find((member) => member.id === id)?.email
+  const shown = person ? emailOf(person) : undefined
+  const off = !person
+    ? company
+    : company && own?.id === person
+      ? offForPerson(company, own.rules)
+      : undefined
   const loadChanges = useCallback(
     () =>
       listRuleChanges(db, domain).then(setChanges, () =>
@@ -62,8 +86,10 @@ export default function MemberRules({
     setSaving(rule)
     setMessage('')
     try {
-      await setMemberRule(db, domain, { uid, email }, rule, allowed)
-      setMessage(`${nameOf(rule)}: ${allowed ? 'on' : 'off'} for members.`)
+      await setMemberRule(db, domain, { uid, email }, rule, allowed, person)
+      setMessage(
+        `${nameOf(rule)}: ${allowed ? 'on' : 'off'} for ${shown ?? 'members'}.`,
+      )
       await loadChanges()
     } catch {
       setMessage('Could not save that change. Try again.')
@@ -74,7 +100,7 @@ export default function MemberRules({
 
   if (failed)
     return <p role="status">Could not load the rules. Reload to try again.</p>
-  if (!off) return <p role="status">Loading the rules…</p>
+  if (!company) return <p role="status">Loading the rules…</p>
   return (
     <div className="space-y-8">
       <div className="space-y-2 text-base text-fg-muted">
@@ -88,16 +114,43 @@ export default function MemberRules({
           account. They can still see public pages, like any visitor.
         </p>
       </div>
+      <label className="block text-base font-semibold">
+        Rules for
+        <select
+          className={input}
+          value={person}
+          disabled={saving !== undefined}
+          onChange={(event) => {
+            setPerson(event.target.value)
+            setMessage('')
+          }}
+        >
+          <option value="">Everyone</option>
+          {members.map(({ id, email }) => (
+            <option key={id} value={id}>
+              {email}
+            </option>
+          ))}
+        </select>
+        <span className="mt-2 block font-normal text-fg-muted">
+          {shown
+            ? `Only ${shown} is affected. Anything you don’t change here follows the rules for everyone.`
+            : 'Pick a member to give them different rules. Only people who joined the workspace are listed.'}
+        </span>
+      </label>
       <p role="status" className="min-h-6 text-base font-semibold">
         {message}
       </p>
-      {groups.map((group) => (
+      {!off && <p>Loading the rules…</p>}
+      {(off ? groups : []).map((group) => (
         <section key={group} className="space-y-1">
           <h2 className={heading}>{group}</h2>
           <ul className={rows}>
             {MEMBER_FEATURES.filter((entry) => entry.group === group).map(
               ({ id, name, help }) => {
-                const allowed = !off.includes(id)
+                const allowed = !off!.includes(id)
+                const differs =
+                  person !== '' && company.includes(id) === allowed
                 return (
                   <li key={id} className="flex items-center gap-4 py-4">
                     <span className="min-w-0 flex-1">
@@ -110,6 +163,12 @@ export default function MemberRules({
                       <span id={`help-${id}`} className="text-fg-muted">
                         {help}
                       </span>
+                      {differs && (
+                        <span className="mt-1 block text-sm font-semibold">
+                          Different from everyone, who has this{' '}
+                          {allowed ? 'off' : 'on'}.
+                        </span>
+                      )}
                     </span>
                     <button
                       type="button"
@@ -152,10 +211,11 @@ export default function MemberRules({
         <h2 className={heading}>Recent changes</h2>
         {changes?.length === 0 && <p>No rule has been changed yet.</p>}
         <ul className={rows}>
-          {changes?.map(({ id, rule, allowed, email, at }) => (
+          {changes?.map(({ id, rule, allowed, email, person, at }) => (
             <li key={id} className="py-3">
               <span className="block text-base">
                 {nameOf(rule)} turned {allowed ? 'on' : 'off'}
+                {person && ` for ${emailOf(person) ?? 'one person'}`}
               </span>
               <span className="text-sm break-words text-fg-muted">
                 {[email, at?.toLocaleString()].filter(Boolean).join(' · ')}

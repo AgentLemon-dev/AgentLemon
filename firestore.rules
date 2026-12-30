@@ -31,17 +31,31 @@ service cloud.firestore {
       return visibility != 'public' || !accountPrivate(request.auth.uid);
     }
     // Member rules (docs/ENTERPRISE.md): what a company switched off for every
-    // account on its email domain, joined or not. Its administrators are exempt,
-    // and that second lookup happens only when something is off.
+    // account on its email domain, joined or not. A member's own document can hold
+    // exceptions: `on` and `off`. Active administrators are exempt.
     function companyDomain() {
       return request.auth.token.get('email', 'none@none').lower().replace('^.*@', '');
     }
     function companyRulesPath(domain) {
       return /databases/$(database)/documents/enterprise_orgs/$(domain)/settings/member_rules;
     }
+    function memberFeatures() {
+      return ['browse', 'save', 'public', 'friends', 'comment', 'vote', 'follow', 'rooms', 'rooms_open',
+        'profile', 'stacks', 'connector', 'library_add', 'library_download'];
+    }
+    // Kept short: the largest skills and councils use nearly all of the 1,000
+    // steps a request may take. Someone whose access is off keeps only the
+    // exceptions that take something away.
     function companyAllows(features) {
-      let rules = get(companyRulesPath(companyDomain()));
-      return rules == null || !rules.data.off.hasAny(features) || enterpriseAdmin(companyDomain());
+      let domain = companyDomain();
+      let rules = get(companyRulesPath(domain));
+      return rules == null || companyLets(rules.data.off, get(enterpriseMemberPath(domain, request.auth.uid)), features);
+    }
+    function companyLets(off, member, features) {
+      return member == null ? !off.hasAny(features)
+        : (member.data.role == 'admin' && member.data.active) || (!member.data.get('off', []).hasAny(features)
+          && (!off.hasAny(features) || (member.data.active
+            && member.data.on.toSet().hasAll(off.toSet().intersection(features.toSet())))));
     }
     // Making something private again is always allowed.
     function companyAllowsEdit() {
@@ -1786,13 +1800,15 @@ service cloud.firestore {
           return next.keys().hasOnly(['off', 'change', 'updated_at'])
             && next.updated_at == request.time
             && next.off is list && next.off.size() == next.off.toSet().size()
-            && next.off.hasOnly(['browse', 'save', 'public', 'friends', 'comment', 'vote', 'follow',
-              'rooms', 'profile', 'stacks', 'connector', 'library_add', 'library_download', 'rooms_open'])
+            && next.off.hasOnly(memberFeatures())
             && change.at == request.time && change.by == request.auth.uid
-            && next.off.toSet() == (change.allowed
+            // A change for one person leaves everyone's list as it was; the
+            // person's own document checks the rest.
+            && ('person' in change ? next.off == before
+              && getAfter(enterpriseMemberPath(domain, change.person)).data.change == next.change
+              : next.off.size() != before.size() && next.off.toSet() == (change.allowed
               ? before.toSet().difference([change.rule].toSet())
-              : before.toSet().union([change.rule].toSet()))
-            && next.off.size() != before.size();
+              : before.toSet().union([change.rule].toSet())));
         }
         allow get: if name == 'member_rules' && enterpriseEmail(domain);
         allow create, update: if name == 'member_rules' && enterpriseAdmin(domain) && validMemberRules();
@@ -1800,7 +1816,7 @@ service cloud.firestore {
       match /rule_changes/{id} {
         allow list: if enterpriseAdmin(domain) && bounded();
         allow create: if enterpriseAdmin(domain)
-          && request.resource.data.keys().hasOnly(['rule', 'allowed', 'by', 'email', 'at'])
+          && request.resource.data.keys().hasOnly(['rule', 'allowed', 'by', 'email', 'at', 'person'])
           && request.resource.data.rule is string && request.resource.data.allowed is bool
           && request.resource.data.by == request.auth.uid
           && request.resource.data.email == request.auth.token.email
@@ -1808,6 +1824,22 @@ service cloud.firestore {
           && getAfter(companyRulesPath(domain)).data.change == id;
       }
       match /members/{uid} {
+        // One rule for one person, always with its line in the change record.
+        function validPersonRule() {
+          let next = request.resource.data;
+          let rules = getAfter(companyRulesPath(domain)).data;
+          let change = getAfter(/databases/$(database)/documents/enterprise_orgs/$(domain)/rule_changes/$(next.change)).data;
+          let rule = [change.rule].toSet();
+          return next.diff(resource.data).affectedKeys().hasOnly(['on', 'off', 'change'])
+            && rules.change == next.change && change.person == uid
+            && change.at == request.time && change.by == request.auth.uid
+            && next.on is list && next.off is list
+            && next.on.size() == next.on.toSet().size() && next.off.size() == next.off.toSet().size()
+            && rule.hasOnly(memberFeatures())
+            && next.on.toSet().difference(rule) == resource.data.get('on', []).toSet().difference(rule)
+            && next.off.toSet().difference(rule) == resource.data.get('off', []).toSet().difference(rule)
+            && (change.rule in next.off || (change.rule in rules.off && !(change.rule in next.on))) != change.allowed;
+        }
         allow get: if enterpriseEmail(domain) && (request.auth.uid == uid || enterpriseAdmin(domain));
         allow list: if enterpriseAdmin(domain) && bounded();
         allow create: if enterpriseAdmin(domain)
@@ -1819,6 +1851,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'active'])
           && request.resource.data.role in ['member', 'admin']
           && request.resource.data.active is bool;
+        allow update: if enterpriseAdmin(domain) && uid != request.auth.uid && validPersonRule();
       }
       match /requests/{uid} {
         allow get: if enterpriseEmail(domain) && (request.auth.uid == uid || enterpriseAdmin(domain));

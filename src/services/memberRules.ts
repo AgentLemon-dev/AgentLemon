@@ -25,20 +25,63 @@ import { markExportChange } from './firestore'
 const rulesRef = (db: Firestore, domain: string) =>
   doc(db, 'enterprise_orgs', domain, 'settings', 'member_rules')
 
-const offIn = (data: { off?: unknown } | undefined): MemberFeature[] =>
-  Array.isArray(data?.off) ? data.off.filter(isMemberFeature) : []
+const featuresIn = (value: unknown): MemberFeature[] =>
+  Array.isArray(value) ? value.filter(isMemberFeature) : []
+
+/** What one member may do differently from everyone else. */
+export interface PersonRules {
+  on: MemberFeature[]
+  off: MemberFeature[]
+}
+const personIn = (
+  data: { on?: unknown; off?: unknown } | undefined,
+): PersonRules => ({ on: featuresIn(data?.on), off: featuresIn(data?.off) })
+
+/** What is off for someone: the company's list with their exceptions. */
+export const offForPerson = (company: MemberFeature[], person: PersonRules) => [
+  ...new Set([
+    ...company.filter((rule) => !person.on.includes(rule)),
+    ...person.off,
+  ]),
+]
+
+const memberRef = (db: Firestore, domain: string, uid: string) =>
+  doc(db, 'enterprise_orgs', domain, 'members', uid)
+
+// Without this, a document that is already cached never arrives as confirmed.
+const fresh = { includeMetadataChanges: true }
 
 /** Calls back with what is off, now and after each change. */
 export function watchMemberRules(
   db: Firestore,
   domain: string,
-  onChange: (off: MemberFeature[]) => void,
+  onChange: (off: MemberFeature[], set: boolean) => void,
   onError: () => void,
 ) {
   return onSnapshot(
     rulesRef(db, domain),
+    fresh,
     (snap) => {
-      if (!snap.metadata.fromCache) onChange(offIn(snap.data()))
+      if (!snap.metadata.fromCache)
+        onChange(featuresIn(snap.get('off')), snap.exists())
+    },
+    onError,
+  )
+}
+
+/** Calls back with one member's exceptions, now and after each change. */
+export function watchPersonRules(
+  db: Firestore,
+  domain: string,
+  uid: string,
+  onChange: (person: PersonRules) => void,
+  onError: () => void,
+) {
+  return onSnapshot(
+    memberRef(db, domain, uid),
+    fresh,
+    (snap) => {
+      if (!snap.metadata.fromCache) onChange(personIn(snap.data()))
     },
     onError,
   )
@@ -46,7 +89,8 @@ export function watchMemberRules(
 
 /**
  * What is off for one signed-in person. An administrator is exempt, so their
- * list is always empty; that is looked up only while something is off.
+ * list is always empty. The membership is looked up only once the company has
+ * changed a rule.
  */
 export function watchOwnLimits(
   db: Firestore,
@@ -54,30 +98,37 @@ export function watchOwnLimits(
   onChange: (off: MemberFeature[]) => void,
 ) {
   let stopMember: (() => void) | undefined
-  let off: MemberFeature[] = []
-  // Until the membership is known, wait rather than show a limit too early.
-  let exempt = true
+  let company: MemberFeature[] = []
+  // Until the membership is known, say nothing: what the page remembers stands.
+  let limits: ((company: MemberFeature[]) => MemberFeature[]) | undefined
+  const tell = () => limits && onChange(limits(company))
   const stopRules = watchMemberRules(
     db,
     person.domain,
-    (next) => {
-      off = next
-      if (off.length === 0) {
-        stopMember?.()
-        stopMember = undefined
-        onChange([])
-      } else if (stopMember) onChange(exempt ? [] : off)
-      else
+    (off, set) => {
+      company = off
+      if (!set) onChange([])
+      if (set && !stopMember)
         stopMember = onSnapshot(
-          doc(db, 'enterprise_orgs', person.domain, 'members', person.uid),
+          memberRef(db, person.domain, person.uid),
+          fresh,
           (snap) => {
             if (snap.metadata.fromCache) return
             const member = snap.data()
-            exempt = member?.active === true && member.role === 'admin'
-            onChange(exempt ? [] : off)
+            const active = member?.active === true
+            const own = personIn(member)
+            limits =
+              active && member?.role === 'admin'
+                ? () => []
+                : (all) => offForPerson(all, active ? own : { ...own, on: [] })
+            tell()
           },
-          () => onChange(off),
+          () => {
+            limits = (all) => all
+            tell()
+          },
         )
+      tell()
     },
     () => {},
   )
@@ -111,20 +162,27 @@ export async function separateLibraryFiles(db: Firestore, domain: string) {
   } while (last)
 }
 
-/** Flips one switch and writes its line in the change record together. */
+/**
+ * Flips one switch, for everyone or for one member, and writes its line in the
+ * change record together.
+ */
 export async function setMemberRule(
   db: Firestore,
   domain: string,
   by: { uid: string; email: string },
   rule: MemberFeature,
   allowed: boolean,
+  person?: string,
 ) {
   if (rule === 'library_download' && !allowed)
     await separateLibraryFiles(db, domain)
   await runTransaction(db, async (tx) => {
-    const off = offIn((await tx.get(rulesRef(db, domain))).data())
+    const off = featuresIn((await tx.get(rulesRef(db, domain))).get('off'))
+    const own = person
+      ? personIn((await tx.get(memberRef(db, domain, person))).data())
+      : { on: [], off: [] }
     // A colleague already made the same choice.
-    if (off.includes(rule) !== allowed) return
+    if (offForPerson(off, own).includes(rule) !== allowed) return
     const change = doc(
       collection(db, 'enterprise_orgs', domain, 'rule_changes'),
     )
@@ -134,9 +192,24 @@ export async function setMemberRule(
       by: by.uid,
       email: by.email,
       at: serverTimestamp(),
+      ...(person && { person }),
     })
+    if (person) {
+      const others = (list: MemberFeature[]) => list.filter((id) => id !== rule)
+      // Only a difference from everyone is kept.
+      const differs = off.includes(rule) === allowed
+      tx.update(memberRef(db, domain, person), {
+        on: [...others(own.on), ...(differs && allowed ? [rule] : [])],
+        off: [...others(own.off), ...(differs && !allowed ? [rule] : [])],
+        change: change.id,
+      })
+    }
     tx.set(rulesRef(db, domain), {
-      off: allowed ? off.filter((id) => id !== rule) : [...off, rule],
+      off: person
+        ? off
+        : allowed
+          ? off.filter((id) => id !== rule)
+          : [...off, rule],
       change: change.id,
       updated_at: serverTimestamp(),
     })
@@ -148,6 +221,8 @@ export interface RuleChange {
   rule: string
   allowed: boolean
   email: string
+  /** The member it was for. Missing when it was for everyone. */
+  person?: string
   at: Date | null
 }
 
@@ -168,6 +243,7 @@ export async function listRuleChanges(
     rule: snap.get('rule') as string,
     allowed: snap.get('allowed') as boolean,
     email: snap.get('email') as string,
+    person: snap.get('person') as string | undefined,
     at: snap.get('at')?.toDate?.() ?? null,
   }))
 }

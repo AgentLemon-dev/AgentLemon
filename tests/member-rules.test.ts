@@ -13,7 +13,7 @@ import { describeServiceError } from '../src/lib/studioErrors'
 test('the site and the rules know the same features, and the rules enforce each one', async () => {
   const rules = await readFile('firestore.rules', 'utf8')
   const ids = MEMBER_FEATURES.map(({ id }) => id)
-  const listed = /next\.off\.hasOnly\(\[([^\]]+)\]/.exec(rules)![1]
+  const listed = /memberFeatures\(\) \{\s+return \[([^\]]+)\]/.exec(rules)![1]
   assert.deepEqual(
     [...listed.matchAll(/'(\w+)'/g)].map((match) => match[1]).sort(),
     [...ids].sort(),

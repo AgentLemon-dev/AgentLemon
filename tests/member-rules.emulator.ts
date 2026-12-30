@@ -34,6 +34,7 @@ import {
   listRuleChanges,
   setMemberRule,
   takeDown,
+  watchOwnLimits,
 } from '../src/services/memberRules'
 import { createProfileSavesStore } from '../src/services/profileSavesStore'
 import { castVote } from '../src/services/ratings'
@@ -91,17 +92,19 @@ async function setup() {
     env,
     db,
     boss,
+    client,
     mel: client('mel'),
     // Same company email, never asked to join the workspace.
     joiner: client('joiner'),
     outsider: client('outsider', 'other.example'),
-    flip: (rule: MemberFeature, allowed: boolean) =>
+    flip: (rule: MemberFeature, allowed: boolean, person?: string) =>
       setMemberRule(
         boss,
         'acme.example',
         { uid: 'boss', email: 'boss@acme.example' },
         rule,
         allowed,
+        person,
       ),
     async done() {
       await env.cleanup()
@@ -380,6 +383,24 @@ test('the largest items still save while rules exist, for members and administra
       '1.1.0',
     )
 
+    // The same saves through exceptions, which take the most steps to check.
+    for (const rule of ['save', 'public', 'friends'] as const) {
+      await t.flip(rule, false)
+      await t.flip(rule, true, 'mel')
+    }
+    await skills.createSkill(bigSkill('big-three'))
+    await skills.updateSkill({ ...bigSkill('big-three'), tags: ['new'] })
+    await skills.setSkillVisibility('big-three', 'public')
+    await t.db.doc('skills/big-three').update({ review_status: 'approved' })
+    await skills.updateSkill({
+      ...bigSkill('big-three', 'public'),
+      version: '1.1.0',
+    })
+    for (const rule of ['save', 'public', 'friends'] as const) {
+      await t.flip(rule, false, 'mel')
+      await t.flip(rule, true)
+    }
+
     // An administrator is looked up once more, only when the switch is off.
     for (const rule of ['save', 'public', 'friends'] as const)
       await t.flip(rule, false)
@@ -426,6 +447,17 @@ test('the largest items still save while rules exist, for members and administra
       createCouncilStore(t.mel, 'mel').create({ ...council, id: 'other' }),
       { code: 'permission-denied' },
     )
+    // And as a member with exceptions.
+    for (const rule of ['save', 'public', 'friends'] as const)
+      await t.flip(rule, true, 'mel')
+    const theirs = createCouncilStore(t.mel, 'mel')
+    const other = { ...council, id: 'other-council' }
+    await theirs.create(other)
+    await theirs.setVisibility('other-council', 'public')
+    await t.db
+      .doc('councils/other-council')
+      .update({ review_status: 'approved' })
+    await theirs.update({ ...other, version: '1.1.0' })
   } finally {
     await t.done()
   }
@@ -685,6 +717,89 @@ test('turning library downloads off covers older items too', async () => {
     )
     await t.flip('library_download', true)
     await assertSucceeds(file(t.mel, 'older'))
+  } finally {
+    await t.done()
+  }
+})
+
+test('one member can have different rules from everyone else', async () => {
+  const t = await setup()
+  const members = library + 'members/'
+  try {
+    await t.db
+      .doc(members + 'pat')
+      .set({ role: 'member', active: true, email: 'pat@acme.example' })
+    const pat = t.client('pat')
+    await t.db.doc('users/pat').set({
+      handle: 'pat-user',
+      display_name: 'pat',
+      avatar_url: null,
+      created_at: new Date(),
+    })
+    let limits: MemberFeature[] | undefined
+    const stop = watchOwnLimits(
+      t.mel,
+      { uid: 'mel', domain: 'acme.example' },
+      (off) => (limits = off),
+    )
+    const seen = async (off: MemberFeature[]) => {
+      for (let i = 0; i < 50 && String(limits) !== String(off); i += 1)
+        await new Promise((done) => setTimeout(done, 100))
+      assert.deepEqual(limits, off)
+    }
+
+    // Off for one person, before the company has any rule.
+    await t.flip('stacks', false, 'mel')
+    await seen(['stacks'])
+    await assert.rejects(stacks(t.mel, 'mel'))
+    await stacks(pat, 'pat')
+    // On for one person while it is off for everyone.
+    await t.flip('profile', false)
+    await assert.rejects(about(t.mel, 'mel'))
+    await t.flip('profile', true, 'mel')
+    await seen(['stacks'])
+    await about(t.mel, 'mel')
+    await assert.rejects(about(pat, 'pat'))
+    await assert.rejects(about(t.joiner, 'joiner'))
+    // Back to the same as everyone leaves nothing behind.
+    await t.flip('profile', false, 'mel')
+    await t.flip('stacks', true, 'mel')
+    const member = (await t.db.doc(members + 'mel').get()).data()!
+    assert.deepEqual([member.on, member.off], [[], []])
+    await assert.rejects(about(t.mel, 'mel'))
+    await stacks(t.mel, 'mel')
+    const [latest] = await listRuleChanges(t.boss, 'acme.example')
+    assert.deepEqual(
+      [latest.rule, latest.allowed, latest.person, latest.email],
+      ['stacks', true, 'mel', 'boss@acme.example'],
+    )
+
+    // An exception that allows something ends when access is turned off.
+    await t.flip('profile', true, 'mel')
+    await updateDoc(doc(t.boss, members + 'mel'), { active: false })
+    await assert.rejects(about(t.mel, 'mel'))
+    await updateDoc(doc(t.boss, members + 'mel'), { active: true })
+    await about(t.mel, 'mel')
+
+    // Nobody changes their own rules, and nothing changes without its record.
+    await assertFails(updateDoc(doc(t.mel, members + 'mel'), { off: [] }))
+    await assertFails(
+      updateDoc(doc(t.boss, members + 'mel'), { off: ['vote'] }),
+    )
+    await assert.rejects(
+      setMemberRule(
+        t.mel,
+        'acme.example',
+        { uid: 'mel', email: 'mel@acme.example' },
+        'profile',
+        false,
+        'pat',
+      ),
+    )
+    await assert.rejects(t.flip('vote', false, 'boss'))
+    // Members cannot see each other's rules.
+    await assertFails(getDoc(doc(pat, members + 'mel')))
+    stop()
   } finally {
     await t.done()
   }
