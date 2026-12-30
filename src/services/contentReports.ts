@@ -18,6 +18,7 @@ import {
   type ContentReportStatus,
   type ReportReason,
 } from '@/lib/legal'
+import { wakeRemovalRequest } from './wakeJobs'
 
 export interface ContentReportInput {
   reason: ReportReason
@@ -89,6 +90,8 @@ export async function submitContentReport(
       lastReportId: id,
     })
   })
+  // Emails the owners now; never awaited, and the timer covers a failure.
+  if (input.reason === 'intimate-image') wakeRemovalRequest()
   return id
 }
 
