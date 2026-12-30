@@ -66,6 +66,11 @@ export interface ConnectorOptions extends OAuthOptions {
   now?: () => number
   /** The wording people must have accepted; null turns the check off. Tests only. */
   termsVersion?: string | null
+  /** Starts a waiting job early (wake.ts). */
+  wake?: {
+    path: string
+    handle: (request: Request, env: OAuthEnv) => Promise<Response>
+  }
 }
 
 /** Builds the Worker's fetch handler. One catalog cache per isolate. */
@@ -217,6 +222,8 @@ export function createConnector(options: ConnectorOptions = {}) {
     }
     if (request.method === 'OPTIONS')
       return new Response(null, { status: 204, headers: CORS })
+    if (options.wake && url.pathname === options.wake.path)
+      return withCors(await options.wake.handle(request, env))
 
     const accountPath = url.pathname === '/account/mcp'
     if (url.pathname === '/mcp' || accountPath) {

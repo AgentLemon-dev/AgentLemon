@@ -14,8 +14,8 @@ preview_urls = false
 GITHUB_REPO = "AgentLemon-dev/AgentLemon"
 
 [triggers]
-# Hourly export, then the safety review every minute (REVIEW_CRON in worker.ts).
-crons = ["17 * * * *", "* * * * *"]
+# Hourly export, then the timed jobs every 5 minutes (REVIEW_CRON in worker.ts).
+crons = ["17 * * * *", "*/5 * * * *"]
 
 [observability]
 enabled = false
