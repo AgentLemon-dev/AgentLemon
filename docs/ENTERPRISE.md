@@ -23,7 +23,7 @@ Never expose admin credentials to the browser.
 
 ## The workspace
 
-`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library) and `?workspace=access` (Employee access, with requests to join at the top). Members only have the library, so the page takes them straight there. These screens decide what is shown; `firestore.rules` decides what is allowed.
+`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library) and `?workspace=access` (Employee access, with requests to join at the top). Members only have the library, so the page takes them straight there. The landing page has a sign-in line that leads to it for signed-out visitors, which opens the sign-in window. Signed out, the page asks for a work email; someone with no membership can request access or register their company, and a personal email is asked to switch. These screens decide what is shown; `firestore.rules` decides what is allowed.
 
 The library shows items as cards grouped by team. The team is the item's `category` field, which the form labels "Team". Upper and lower case count as the same team, and items without one are listed last under "No team".
 
@@ -43,7 +43,7 @@ Run npm run typecheck, npm run lint, npm test and npm run test:firestore. Verify
 
 ## Enterprise Demo
 
-The Enterprise Demo button opens an independent, owner-scoped workspace after corporate email verification. It does not claim ownership of a domain or provide production Enterprise access. Common consumer email domains are blocked; email-only verification cannot prove company ownership or authorization. Use sample data unless your organization authorizes confidential uploads.
+The Enterprise Demo at `/enterprise?demo` opens an independent, owner-scoped workspace after corporate email verification. No page links to it since 2026-12-29; the address and invitation codes still work. It does not claim ownership of a domain or provide production Enterprise access. Common consumer email domains are blocked; email-only verification cannot prove company ownership or authorization. Use sample data unless your organization authorizes confidential uploads.
 
 The demo owner can invite an exact coworker email on the same domain and share the workspace code. The coworker verifies their email, enters the code, and requests access. The owner must approve before access is granted. Matching domains alone confer no repository access. Demo members can be disabled by the owner.
 
