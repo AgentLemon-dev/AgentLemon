@@ -2,9 +2,9 @@ name: Safety review
 
 # Automatic review of public items waiting for approval (docs/SAFETY_REVIEW.md).
 # Reads docs/review-policy.md, asks a free Groq model, and approves, rejects or
-# hands the item to a person. Admins' own items are skipped. When the free quota
-# runs out, items wait for the next run. Run by hand with probe=true to log the
-# models the key can use and the free limits.
+# hands the item to a person. Administrators' items get the same check. When the
+# free quota runs out, items wait for the next run. Run by hand with probe=true to
+# log the models the key can use and the free limits.
 on:
   schedule:
     - cron: '7,22,37,52 * * * *'

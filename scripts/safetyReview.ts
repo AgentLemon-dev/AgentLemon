@@ -2,8 +2,9 @@
 // a bot admin, so the same security rules and the same review code as the Review
 // page apply. It reads public items waiting for review, first come first
 // served, asks a free model API for a verdict, and approves, rejects or hands
-// the item to a person. It skips admins' own items. If the model has no free
-// quota left, the item simply waits for the next run.
+// the item to a person. Items of administrators and of the official account go
+// through the same check as everyone else's. If the model has no free quota
+// left, the item simply waits for the next run.
 import { appendFileSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import {
@@ -32,8 +33,9 @@ import { isReservedFor, reservedIdMessage } from '../src/lib/reservedIds'
 import {
   backfillQueued,
   fillMissingHashes,
+  finishRecheck,
   finishRequest,
-  isAdminUid,
+  listToRecheck,
   listToVerify,
   recordVerdict,
 } from './reviewQueue'
@@ -51,6 +53,8 @@ export interface Candidate {
   edit: boolean
   record: ReviewRecord & { owner_uid?: string }
   waitingSince: string
+  /** Verified before any model read it; keeps the badge until it has an answer. */
+  recheck?: boolean
 }
 export interface StoredReview {
   reasons?: Reason[]
@@ -64,9 +68,10 @@ export interface Deps {
   isHeld(c: Candidate): Promise<boolean>
   /** Live items with no final verdict yet, plus items whose author asked again. */
   listToVerify(): Promise<Candidate[]>
+  /** Live Verified items no model has read yet. They go after everything else. */
+  listToRecheck?(): Promise<Candidate[]>
   /** Called once an item has its verdict; clears the author's request. */
   finish(c: Candidate): Promise<void>
-  isAdmin(uid: string): Promise<boolean>
   /**
    * The official account's id (official_account/current), or null when none is
    * set. Its items may sit on a sample's address; nobody else's may.
@@ -92,6 +97,8 @@ export interface Summary {
   rejected: number
   unsure: number
   waiting: number
+  /** Passed a recheck. The badge did not change, so nothing needs a rebuild. */
+  rechecked: number
 }
 
 export const reviewKey = (c: Pick<Candidate, 'kind' | 'id'>) =>
@@ -125,6 +132,7 @@ export async function runReview(deps: Deps): Promise<Summary> {
     rejected: 0,
     unsure: 0,
     waiting: 0,
+    rechecked: 0,
   }
   const base = (c: Candidate, hash: string) => ({
     kind: c.kind,
@@ -161,8 +169,6 @@ export async function runReview(deps: Deps): Promise<Summary> {
     const key = reviewKey(c)
     const text = reviewText(c.kind, c.record)
     const hash = contentHash(text)
-    const isAdmin =
-      !!c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))
     const lint = lintFor(c.kind, c.record)
     if (isReservedFor(c.kind, c.id, c.record.owner_uid, deps.officialUid)) {
       // A sample's address: the catalog would keep the sample and drop this
@@ -176,7 +182,7 @@ export async function runReview(deps: Deps): Promise<Summary> {
       deps.log(`${key}: held back, the id belongs to an AgentLemon sample`)
       continue
     }
-    if (!isAdmin && lint.findings.some((f) => f.severity === 'block')) {
+    if (lint.findings.some((f) => f.severity === 'block')) {
       // A real key in the text: never published.
       const { reasons } = decide(lint, null)
       await save(c, hash, 'rejected', reasons, null)
@@ -188,8 +194,7 @@ export async function runReview(deps: Deps): Promise<Summary> {
     // Queue the check BEFORE the edit goes live. This drops the item from the
     // Verified list and records the fingerprint of the new text, so if the job
     // stops right after publishing, the item is already waiting for a check and
-    // never shows a Verified badge for text nobody read. An admin's own item
-    // is marked Verified after it is live.
+    // never shows a Verified badge for text nobody read.
     // An item a person already has to look at, with unchanged text, keeps that
     // record, so a refusal below does not count twice.
     const before = await deps.getReview(key)
@@ -241,35 +246,26 @@ export async function runReview(deps: Deps): Promise<Summary> {
       summary.unsure += 1
       continue
     }
-    // Live. An admin's own item skips the model, so it is Verified now; every
-    // other item was queued above and waits for the check below.
-    if (isAdmin) await save(c, hash, 'approved', [], null)
-    else if (waitsForPerson) await save(c, hash, 'queued', [], null)
+    // Live. It was queued above and waits for the check below.
+    if (waitsForPerson) await save(c, hash, 'queued', [], null)
     summary.published += 1
-    deps.log(`${key}: published${isAdmin ? ' (owner is an admin)' : ''}`)
+    deps.log(`${key}: published`)
   }
 
   // Step 2: verify what is already live, first come first served.
+  // Rechecks go last, so they never hold up a new item.
   const live = (await deps.listToVerify()).sort((a, b) =>
     a.waitingSince.localeCompare(b.waitingSince),
   )
+  const queued = new Set(live.map(reviewKey))
+  for (const c of (await deps.listToRecheck?.()) ?? [])
+    if (!queued.has(reviewKey(c))) live.push(c)
   let handled = 0
   for (const c of live) {
     const key = reviewKey(c)
     const text = reviewText(c.kind, c.record)
     const hash = contentHash(text)
     const seen = await deps.getReview(key)
-    if (c.record.owner_uid && (await deps.isAdmin(c.record.owner_uid))) {
-      // Admins skip the model. Their item can still be queued, when its text
-      // changed after the verdict, so record the new text as Verified.
-      if (seen?.state !== 'approved' || seen.content_hash !== hash) {
-        await save(c, hash, 'approved', [], null)
-        summary.approved += 1
-        deps.log(`${key}: approve (owner is an admin)`)
-      }
-      await deps.finish(c)
-      continue
-    }
     if (handled >= MAX_PER_RUN) {
       summary.waiting += 1
       continue
@@ -302,7 +298,7 @@ export async function runReview(deps: Deps): Promise<Summary> {
         )
         if (!answer.ok) {
           deps.log(`${key} waits: ${answer.detail}`)
-          if (seen?.content_hash !== hash)
+          if (!c.recheck && seen?.content_hash !== hash)
             await save(c, hash, 'queued', [], null)
           summary.waiting += 1
           // Out of free quota or the service is down: the rest wait too.
@@ -322,7 +318,8 @@ export async function runReview(deps: Deps): Promise<Summary> {
     handled += 1
     if (outcome === 'approve') {
       await save(c, hash, 'approved', [], model)
-      summary.approved += 1
+      if (c.recheck) summary.rechecked += 1
+      else summary.approved += 1
     } else if (outcome === 'reject') {
       await save(c, hash, 'rejected', reasons, model)
       // Unverified items stay live. Only a harmful one comes down.
@@ -506,7 +503,6 @@ async function main() {
     councils: createCouncilStore(db, BOT_UID),
   }
 
-  const adminCache = new Map<string, boolean>()
   const backfilled = await backfillQueued(adminDb)
   if (backfilled)
     console.log(`Queued ${backfilled} live items for verification`)
@@ -518,16 +514,15 @@ async function main() {
   const summary = await runReview({
     officialUid: typeof official === 'string' && official ? official : null,
     list: () => listCandidates(stores),
-    async isAdmin(uid) {
-      if (!adminCache.has(uid))
-        adminCache.set(uid, await isAdminUid(adminDb, uid))
-      return adminCache.get(uid)!
-    },
     isHeld: async (c) =>
       (await adminDb.doc(`moderation_holds/${holdId(c.kind, c.id)}`).get())
         .exists,
     listToVerify: () => listToVerify(adminDb),
-    finish: (c) => finishRequest(adminDb, c),
+    listToRecheck: () => listToRecheck(adminDb),
+    async finish(c) {
+      await finishRequest(adminDb, c)
+      if (c.recheck) await finishRecheck(adminDb, c)
+    },
     async getReview(key) {
       const snap = await getDoc(doc(db, 'safety_reviews', key))
       return snap.exists() ? (snap.data() as StoredReview) : null
