@@ -79,7 +79,8 @@ for (const width of [1440, 375]) {
 
     const boss = await person('boss', 'admin')
     const mel = await person('mel', 'member')
-    const off = 'Your company has turned this off. Ask your administrator.'
+    const off =
+      'Your company has this turned off. Please contact your administrator.'
 
     await db.doc(`councils/live-${mel.uid.toLowerCase()}`).set({
       name: 'Launch plan council',

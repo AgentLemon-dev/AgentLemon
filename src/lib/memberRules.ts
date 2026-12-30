@@ -85,4 +85,4 @@ export const isMemberFeature = (value: unknown): value is MemberFeature =>
   MEMBER_FEATURES.some(({ id }) => id === value)
 
 export const COMPANY_OFF_TEXT =
-  'Your company has turned this off. Ask your administrator.'
+  'Your company has this turned off. Please contact your administrator.'

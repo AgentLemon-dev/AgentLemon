@@ -883,6 +883,6 @@ test('a company that turned AI app connections off gets a clear answer, not a cr
   assert.equal(answer.status, 403)
   assert.match(
     ((await answer.json()) as { error: string }).error,
-    /your company may have turned this off/,
+    /your company may have this turned off/,
   )
 })

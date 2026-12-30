@@ -405,7 +405,7 @@ export default function CouncilPage() {
                     disabled={companyOff.includes('friends')}
                   >
                     {companyOff.includes('friends')
-                      ? 'Friends (turned off by your company)'
+                      ? 'Friends (your company has this turned off)'
                       : 'Friends'}
                   </option>
                   <option
@@ -413,7 +413,7 @@ export default function CouncilPage() {
                     disabled={isPrivate || companyOff.includes('public')}
                   >
                     {companyOff.includes('public')
-                      ? 'Public (turned off by your company)'
+                      ? 'Public (your company has this turned off)'
                       : isPrivate
                         ? 'Public (off, private account)'
                         : 'Public'}

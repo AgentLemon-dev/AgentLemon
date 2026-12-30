@@ -538,7 +538,7 @@ export function createOAuth(options: OAuthOptions = {}) {
         return answer(
           {
             error:
-              'This account can’t connect AI apps. If you use a company account, your company may have turned this off. Ask your administrator.',
+              'This account can’t connect AI apps. If you use a company account, your company may have this turned off. Please contact your administrator.',
           },
           403,
         )
