@@ -4,7 +4,11 @@
  * not a handler.
  */
 import { createConnector } from './connector'
-import { triggerExport, triggerReviews } from './exportTrigger'
+import {
+  triggerExport,
+  triggerRemovalTimer,
+  triggerReviews,
+} from './exportTrigger'
 import type { ExportTriggerEnv } from './exportTrigger'
 import type { OAuthEnv } from './oauth'
 import { createWake, WAKE_PATH } from './wake'
@@ -26,11 +30,19 @@ export default {
     // Two crons in wrangler.toml: hourly export, and the reviews every fifth
     // minute. The read alert and the account freeze only need every tenth,
     // account deletions every thirtieth.
-    const minute = new Date(controller.scheduledTime).getUTCMinutes()
+    const time = new Date(controller.scheduledTime)
+    const minute = time.getUTCMinutes()
     ctx.waitUntil(
       controller.cron === REVIEW_CRON
         ? triggerReviews(env, fetch, minute % 30 === 0, minute % 10 === 0)
         : triggerExport(env),
     )
+    // Every 3 hours: is an intimate image removal request waiting?
+    if (
+      controller.cron === REVIEW_CRON &&
+      minute === 0 &&
+      time.getUTCHours() % 3 === 0
+    )
+      ctx.waitUntil(triggerRemovalTimer(env))
   },
 }
