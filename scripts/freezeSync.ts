@@ -1,6 +1,6 @@
 // Keeps the sign-in side of a freeze in step with `frozen_accounts`
 // (docs/ACCOUNT_FREEZE.md). The security rules already block some writes at
-// once. This job covers the rest, run every minute with the service account:
+// once. This job covers the rest, run after each freeze or unfreeze and every 10 minutes:
 //   - marks every frozen account with the custom claim `frozen`, disables its
 //     sign-in and revokes its tokens;
 //   - re-enables an account that carries the claim but is no longer frozen.

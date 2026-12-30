@@ -335,6 +335,38 @@ export async function runReview(deps: Deps): Promise<Summary> {
   return summary
 }
 
+/** The free model quota refills every minute. */
+const QUOTA_WAIT_MS = 60_000
+/** Stop before the next timed run is due. */
+const BACKLOG_MS = 4 * 60_000
+
+/**
+ * Repeats the review once a minute while items still wait for the model, so a
+ * busy hour clears as fast as when the job itself started every minute. Every
+ * pass publishes new items first. It stops as soon as one was published, because
+ * the catalog rebuild that shows it to everyone starts after this job.
+ */
+export async function runUntilClear(
+  pass: () => Promise<Summary>,
+  sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  now: () => number = Date.now,
+): Promise<Summary> {
+  const end = now() + BACKLOG_MS
+  const total = await pass()
+  while (
+    total.waiting > 0 &&
+    total.published === 0 &&
+    now() + QUOTA_WAIT_MS < end
+  ) {
+    await sleep(QUOTA_WAIT_MS)
+    const { waiting, ...counts } = await pass()
+    for (const key of Object.keys(counts) as (keyof typeof counts)[])
+      total[key] += counts[key]
+    total.waiting = waiting
+  }
+  return total
+}
+
 // ---------------------------------------------------------------------------
 // The review code of the Review page, reused as the bot admin.
 
@@ -511,7 +543,7 @@ async function main() {
   )
   const filled = await fillMissingHashes(adminDb)
   if (filled) console.log(`Stored ${filled} review fingerprints`)
-  const summary = await runReview({
+  const deps: Deps = {
     officialUid: typeof official === 'string' && official ? official : null,
     list: () => listCandidates(stores),
     isHeld: async (c) =>
@@ -559,7 +591,8 @@ async function main() {
     reject: (c) => decideOnItem(stores, c, 'rejected'),
     ask: (messages) => callGroq(apiKey, messages),
     log: (line) => console.log(line),
-  })
+  }
+  const summary = await runUntilClear(() => runReview(deps))
   console.log(`Safety review finished: ${JSON.stringify(summary)}`)
   // Search names for verified public items (README section 4, 2026-12-22). A
   // failure here never fails the review run: the review above is already done.
@@ -567,11 +600,12 @@ async function main() {
   try {
     const seo = await nameMissing({
       store: firestoreSeoStore(adminDb),
-      candidates: () =>
+      candidates: (needed) =>
         fetchCandidates(
           process.env.SEO_SOURCE_ORIGIN || SITE_ORIGIN.replace(/\/$/, ''),
           fetch,
           (line) => console.log(line),
+          needed,
         ),
       ask: (messages) => callGroq(apiKey, messages),
       log: (line) => console.log(line),

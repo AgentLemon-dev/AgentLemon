@@ -97,11 +97,7 @@ test('review trigger dispatches both safety workflows on main with no inputs', a
   assert.deepEqual(lines, [])
   assert.deepEqual(
     calls.map((c) => c.url.split('/workflows/')[1]),
-    [
-      'safety-review.yml/dispatches',
-      'account-freeze.yml/dispatches',
-      'safety-watch.yml/dispatches',
-    ],
+    ['safety-review.yml/dispatches', 'safety-watch.yml/dispatches'],
   )
   for (const { init } of calls)
     assert.deepEqual(JSON.parse(String(init.body)), { ref: 'main' })
@@ -172,49 +168,16 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url, URL_OF_CI)
 
-    // The every-minute cron starts the review, not CI. On a fifth minute
-    // it also starts the reports watch.
-    calls.length = 0
-    worker.scheduled(
-      {
-        cron: '* * * * *',
-        scheduledTime: Date.UTC(2026, 11, 17, 16, 35),
-      } as ScheduledController,
-      env,
-      ctx,
-    )
-    await Promise.all(pending)
-    assert.deepEqual(
-      calls.map((c) => c.url.split('/workflows/')[1]),
-      [
-        'safety-review.yml/dispatches',
-        'account-freeze.yml/dispatches',
-        'safety-watch.yml/dispatches',
-      ],
-    )
-
-    calls.length = 0
-    worker.scheduled(
-      {
-        cron: '* * * * *',
-        scheduledTime: Date.UTC(2026, 11, 17, 16, 36),
-      } as ScheduledController,
-      env,
-      ctx,
-    )
-    await Promise.all(pending)
-    assert.deepEqual(
-      calls.map((c) => c.url.split('/workflows/')[1]),
-      ['safety-review.yml/dispatches', 'account-freeze.yml/dispatches'],
-    )
-
-    // On the hour and half hour it also starts account deletions, for real
-    // (the workflow defaults to a dry run) and never with the sweep.
-    for (const minute of [0, 30]) {
+    // The five-minute cron starts the review and the reports watch, not CI.
+    // Every tenth minute it also starts the freeze job and the read alert.
+    for (const [minute, extra] of [
+      [35, []],
+      [40, ['account-freeze.yml/dispatches', 'abuse-watch.yml/dispatches']],
+    ] as const) {
       calls.length = 0
       worker.scheduled(
         {
-          cron: '* * * * *',
+          cron: '*/5 * * * *',
           scheduledTime: Date.UTC(2026, 11, 17, 16, minute),
         } as ScheduledController,
         env,
@@ -225,14 +188,37 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
         calls.map((c) => c.url.split('/workflows/')[1]),
         [
           'safety-review.yml/dispatches',
-          'account-freeze.yml/dispatches',
+          'safety-watch.yml/dispatches',
+          ...extra,
+        ],
+      )
+    }
+
+    // On the hour and half hour it also starts account deletions, for real
+    // (the workflow defaults to a dry run) and never with the sweep.
+    for (const minute of [0, 30]) {
+      calls.length = 0
+      worker.scheduled(
+        {
+          cron: '*/5 * * * *',
+          scheduledTime: Date.UTC(2026, 11, 17, 16, minute),
+        } as ScheduledController,
+        env,
+        ctx,
+      )
+      await Promise.all(pending)
+      assert.deepEqual(
+        calls.map((c) => c.url.split('/workflows/')[1]),
+        [
+          'safety-review.yml/dispatches',
           'safety-watch.yml/dispatches',
           'account-deletion.yml/dispatches',
           'enterprise-verification.yml/dispatches',
+          'account-freeze.yml/dispatches',
           'abuse-watch.yml/dispatches',
         ],
       )
-      assert.deepEqual(JSON.parse(String(calls[3].init.body)), {
+      assert.deepEqual(JSON.parse(String(calls[2].init.body)), {
         ref: 'main',
         inputs: { dry_run: 'false', sweep: 'false' },
       })
@@ -250,7 +236,7 @@ test('wrangler.toml has the two crons and no bindings', async () => {
     .join('\n')
 
   assert.deepEqual(settings.match(/crons\s*=.*/g), [
-    'crons = ["17 * * * *", "* * * * *"]',
+    'crons = ["17 * * * *", "*/5 * * * *"]',
   ])
   assert.match(settings, /^\[triggers\]$/m)
   assert.match(settings, /^GITHUB_REPO = "AgentLemon-dev\/AgentLemon"$/m)
