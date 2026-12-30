@@ -605,7 +605,7 @@ export function savedMessage(
   live: SkillRecord | null,
 ): string {
   if (staged)
-    return `Your edit is waiting for review. Version ${live?.version ?? ''} stays live until a reviewer approves the new one, which then appears within about an hour.`
+    return `Your edit is waiting for review. Version ${live?.version ?? ''} stays live until the new one is published. The new one can show as Pending verification before Agent Lemon's check finishes.`
   const wasLive =
     live?.visibility === 'public' && live.review_status === 'approved'
   if (visibility === 'private')
@@ -616,7 +616,7 @@ export function savedMessage(
     return wasLive
       ? 'Saved for friends. It leaves the public skills list on the next refresh, within about an hour.'
       : 'Saved. Your friends can see it now.'
-  return 'Submitted for review. Agent Lemon reviews it first; once approved, it appears on the skills page within about an hour.'
+  return "Submitted for review. It can be public, marked Pending verification, before Agent Lemon's check finishes."
 }
 
 /* ---------- Comparing a waiting edit with the live version ---------- */
