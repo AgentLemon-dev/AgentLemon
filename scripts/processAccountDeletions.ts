@@ -8,6 +8,8 @@
 //      `erased_at`. The request stays.
 //   2. At least 65 minutes later, erase again (catching anything written in
 //      that hour), delete the sign-in, remove the request.
+// An erased account's id is kept in `deleted_accounts/<uid>`, an empty
+// document, so a restored backup can have it erased again.
 // A request that fails is marked `failed_at` and tried again after an hour,
 // so a stuck one never blocks the others.
 import { appendFileSync } from 'node:fs'
@@ -62,7 +64,13 @@ export async function processDeletions(
     if (failedAt !== null && now - failedAt < RETRY_AFTER_MS) continue
     // A frozen account cannot erase itself (docs/ACCOUNT_FREEZE.md): the
     // request waits, untouched, until an admin unfreezes the account.
-    if ((await db.doc(`frozen_accounts/${request.id}`).get()).exists) {
+    // An account already on the deleted list was erased once: a restored backup
+    // can bring back an old freeze, which must not hold up erasing it again.
+    const listed = db.doc(`deleted_accounts/${request.id}`)
+    if (
+      (await db.doc(`frozen_accounts/${request.id}`).get()).exists &&
+      !(await listed.get()).exists
+    ) {
       log('A request is waiting because the account is frozen.')
       continue
     }
@@ -88,6 +96,9 @@ export async function processDeletions(
         continue
       }
       if (options.dryRun) continue
+      // The id and nothing else (owner decision, README section 4). Written
+      // before the request moves on, so a failed write is retried.
+      await listed.set({})
       if (erasedAt === null) {
         erased += 1
         await request.ref.update({
