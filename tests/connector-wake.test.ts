@@ -7,6 +7,8 @@ import {
   createWake,
   FRESH_MS,
   HOURLY_STARTS,
+  REMOVAL_HOURLY_TRIES,
+  REMOVAL_TRIES,
   WAKE_PATH,
 } from '../packages/connector/src/wake'
 import { REMOVAL_STARTS_A_DAY } from '../packages/connector/src/exportTrigger'
@@ -396,15 +398,23 @@ test('a flood of requests stops at the daily cap; timer runs do not count', asyn
   assert.deepEqual(await room.post(), [200, true])
 })
 
-test('a removal start GitHub refused can be asked for again', async () => {
+test('removal starts GitHub refuses are tried again, but never without limit', async () => {
   const t = removals({ github: 403 })
   const original = console.error
   console.error = () => {}
   try {
-    assert.deepEqual(await t.post(), [502, false])
-    await t.post()
+    for (let i = 0; i < 20; i++)
+      assert.deepEqual(
+        await t.post(),
+        i < REMOVAL_TRIES ? [502, false] : [200, false],
+      )
+    assert.equal(t.starts().length, REMOVAL_TRIES)
+    for (let i = 0; i < 100; i++) {
+      t.docs[POOL] = { updateTime: new Date(NOW - 2000 - i).toISOString() }
+      for (let call = 0; call < 5; call++) await t.post()
+    }
   } finally {
     console.error = original
   }
-  assert.equal(t.starts().length, 2)
+  assert.equal(t.starts().length, REMOVAL_HOURLY_TRIES)
 })

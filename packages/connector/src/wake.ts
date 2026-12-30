@@ -38,6 +38,13 @@ export const ACCOUNT_HOURLY_STARTS = 12
  * this the timer does the work. The admins' freeze start is not counted.
  */
 export const HOURLY_STARTS = 60
+/** Tries for one removal request, as many as the site makes. */
+export const REMOVAL_TRIES = 3
+/**
+ * And for all of them together, an hour per Worker instance. A refused start
+ * costs GitHub calls too, and the same token starts every timed job.
+ */
+export const REMOVAL_HOURLY_TRIES = 30
 const HOUR_MS = 60 * 60 * 1000
 
 export interface WakeOptions {
@@ -94,6 +101,20 @@ export function createWake(options: WakeOptions = {}) {
     return true
   }
 
+  const removalTries = new Map<string, number>()
+  let removalTimes: number[] = []
+  function mayTryRemoval(change: string): boolean {
+    const at = now()
+    removalTimes = removalTimes.filter((time) => at - time < HOUR_MS)
+    const tries = removalTries.get(change) ?? 0
+    if (tries >= REMOVAL_TRIES || removalTimes.length >= REMOVAL_HOURLY_TRIES)
+      return false
+    if (removalTries.size >= REMEMBERED) removalTries.clear()
+    removalTries.set(change, tries + 1)
+    removalTimes.push(at)
+    return true
+  }
+
   /**
    * An intimate image removal request was sent, maybe by someone signed out. The
    * security rules update the sender's hourly count only together with a real
@@ -112,7 +133,7 @@ export function createWake(options: WakeOptions = {}) {
     )
     if (!found || now() - Date.parse(found.updateTime) >= FRESH_MS) return false
     const change = `${path}@${found.updateTime}`
-    if (started.has(change)) return false
+    if (started.has(change) || !mayTryRemoval(change)) return false
     if (started.size >= REMEMBERED) started.clear()
     started.add(change)
     try {
