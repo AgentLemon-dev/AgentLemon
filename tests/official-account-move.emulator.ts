@@ -16,6 +16,7 @@ import {
 } from '../scripts/officialAccountMove'
 import { planUndo, undo } from '../scripts/officialAccountUndo'
 import { readOfficial } from '../scripts/officialAccount'
+import { reportForeign } from '../scripts/officialAccountForeign'
 
 const projectId = 'demo-agentlemon-official-move'
 const OFFICIAL = 'official-uid'
@@ -418,5 +419,35 @@ test('the two commands run as commands, checking the real sign-in', async () => 
     (await run('officialAccountUndo', '--apply', '--check-export')).stdout,
     /still runs/,
   )
+  assert.equal(await readOfficial(db), null)
+})
+
+test('the counts say whose old versions block the move, and what points at them', async () => {
+  const { db, seeds } = await fresh()
+  const seed = seeds.skills[0]
+  const old = `${seed.id}@${seed.version}`
+  await db.doc('admins/maker').set({})
+  await db.doc('users/maker').set({ handle: 'maker-handle' })
+  await db.doc(`skill_versions/${old}`).set({
+    ...seed,
+    owner_uid: 'maker',
+    description: 'an earlier save',
+  })
+  await db.doc('councils/mine').set({
+    owner_uid: 'maker',
+    members: [
+      { ref: { kind: 'skill', id: seed.id, version: seed.version }, role: 'a' },
+    ],
+  })
+  await db
+    .doc('liked/reader')
+    .set({ items: [`skill:${seed.id}`], visibility: 'private' })
+  const plan = await planMove(db, seeds, OFFICIAL)
+  const lines = await reportForeign(db, seeds, plan.foreign)
+  assert.deepEqual(lines, [
+    'account A: an admin, username maker-handle',
+    `skill ${old}: account A, different text from the starter. Points at this version: councils 1 (1 of that account). Names the address (any version): Liked lists 1, councils 1.`,
+  ])
+  await assert.rejects(moveAll(db, seeds, OFFICIAL, ok), /Refused/)
   assert.equal(await readOfficial(db), null)
 })

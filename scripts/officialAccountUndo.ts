@@ -66,6 +66,7 @@ export async function planUndo(
     edited: [],
     hashes: {},
     notes: [],
+    foreign: [],
   }
   const bump = (name: string) =>
     (plan.counts[name] = (plan.counts[name] ?? 0) + 1)

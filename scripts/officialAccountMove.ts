@@ -40,6 +40,7 @@ import { SEED_AGENTS } from '../src/data/seedAgents'
 import { validateAgentRecord } from '../src/lib/validateManifest'
 import { seedRecord } from './export-catalog'
 import { itemHash } from './verificationGate'
+import { reportForeign, type Foreign } from './officialAccountForeign'
 import { loadSeedCouncils, loadSeedSkills } from './seedItems'
 import {
   INTERIM_HANDLE,
@@ -102,6 +103,8 @@ export interface Plan {
   hashes: Record<string, string>
   /** Things worth knowing that stop nothing. */
   notes: string[]
+  /** Move only: versions on starter addresses that another account published. */
+  foreign: Foreign[]
 }
 
 const emptyPlan = (): Plan => ({
@@ -113,6 +116,7 @@ const emptyPlan = (): Plan => ({
   edited: [],
   hashes: {},
   notes: [],
+  foreign: [],
 })
 export const planSize = (plan: Plan) =>
   plan.prepare.length +
@@ -332,10 +336,18 @@ export async function planMove(
         )
         bump(plan, `${kind} versions to hand over`)
       } else if (owner === uid) bump(plan, `${kind} versions already moved`)
-      else
+      else {
         plan.problems.push(
           `${label}: version ${doc.id} belongs to someone else.`,
         )
+        plan.foreign.push({
+          kind,
+          id,
+          version: doc.id.slice(id.length + 1),
+          owner: String(owner),
+          data: doc.data(),
+        })
+      }
     }
     // A record already moved keeps the versions the account has published.
     if (!hasCurrent && (moving || !filled)) {
@@ -608,6 +620,8 @@ async function main() {
     plan.problems.push(...(await accountProblems(auth, uid, email)))
   else plan.notes.push('--apply also needs OFFICIAL_ACCOUNT_EMAIL to be set.')
   console.log(describe(plan))
+  for (const line of await reportForeign(db, seeds, plan.foreign))
+    console.log(`OLD: ${line}`)
   if (!flag('apply')) {
     console.log(
       'Counts only. Nothing was written. Add --apply to move the records.',
