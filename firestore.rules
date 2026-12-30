@@ -1780,7 +1780,7 @@ service cloud.firestore {
             && next.updated_at == request.time
             && next.off is list && next.off.size() == next.off.toSet().size()
             && next.off.hasOnly(['browse', 'save', 'public', 'friends', 'comment', 'vote', 'follow',
-              'rooms', 'profile', 'stacks', 'connector', 'library_add'])
+              'rooms', 'profile', 'stacks', 'connector', 'library_add', 'library_download'])
             && change.at == request.time && change.by == request.auth.uid
             && next.off.toSet() == (change.allowed
               ? before.toSet().difference([change.rule].toSet())
@@ -1823,6 +1823,14 @@ service cloud.firestore {
           && request.resource.data.email == request.auth.token.email;
         allow delete: if enterpriseAdmin(domain);
       }
+      // Older items hold their file; new ones keep it in files/{id}, so the list
+      // can be read while downloads are off. An item has its file in one place.
+      function libraryFile(id) {
+        return /databases/$(database)/documents/enterprise_orgs/$(domain)/files/$(id);
+      }
+      function libraryItem(id) {
+        return /databases/$(database)/documents/enterprise_orgs/$(domain)/items/$(id);
+      }
       match /items/{id} {
         function validEnterpriseItem() {
           let d = request.resource.data;
@@ -1832,7 +1840,8 @@ service cloud.firestore {
             && d.category is string && d.category.size() <= 80
             && d.kind in ['agent', 'skill']
             && d.filename is string && d.filename.size() > 0 && d.filename.size() <= 200
-            && d.file is bytes && d.file.size() > 0 && d.file.size() <= 262144;
+            && ('file' in d ? (resource != null && d.file == resource.data.get('file', null)
+              && !existsAfter(libraryFile(id))) : existsAfter(libraryFile(id)));
         }
         allow get: if enterpriseActive(domain);
         allow list: if enterpriseActive(domain) && bounded();
@@ -1844,8 +1853,22 @@ service cloud.firestore {
         allow update: if enterpriseActive(domain) && validEnterpriseItem()
           && (resource.data.owner == request.auth.uid || enterpriseAdmin(domain))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'category', 'kind', 'filename', 'file']);
-        allow delete: if enterpriseActive(domain)
+        allow delete: if enterpriseActive(domain) && !existsAfter(libraryFile(id))
           && (resource.data.owner == request.auth.uid || enterpriseAdmin(domain));
+      }
+      match /files/{id} {
+        function managesFile(item) {
+          return item.data.owner == request.auth.uid || enterpriseAdmin(domain);
+        }
+        allow get: if enterpriseActive(domain) && companyAllows(['library_download']);
+        allow create, update: if enterpriseActive(domain)
+          && request.resource.data.keys().hasOnly(['file'])
+          && request.resource.data.file is bytes && request.resource.data.file.size() > 0
+          && request.resource.data.file.size() <= 262144
+          && !('file' in getAfter(libraryItem(id)).data)
+          && managesFile(getAfter(libraryItem(id)));
+        allow delete: if enterpriseActive(domain) && !existsAfter(libraryItem(id))
+          && managesFile(get(libraryItem(id)));
       }
     }
 

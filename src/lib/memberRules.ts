@@ -77,6 +77,12 @@ export const MEMBER_FEATURES = [
     name: 'Add to the company library',
     help: 'Upload agents and skills for the team. Members can only ever edit or delete what they uploaded.',
   },
+  {
+    id: 'library_download',
+    group: 'Company library',
+    name: 'Download from the company library',
+    help: 'Download the team’s agents and skills. While this is off, members still see what is in the library.',
+  },
 ] as const
 
 export type MemberFeature = (typeof MEMBER_FEATURES)[number]['id']
