@@ -3,6 +3,7 @@ import RequireAccount from '@/components/RequireAccount'
 import { PageHold, PageShell } from '@/components/PageShell'
 import { cn } from '@/components/ui'
 import {
+  removalTimeLeft,
   REPORT_REASONS,
   showReportNumber,
   type ContentReportStatus,
@@ -81,6 +82,12 @@ function Inbox() {
   const [filter, setFilter] = useState<ContentReportStatus | 'all'>('all')
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState('')
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(
     () =>
@@ -99,7 +106,12 @@ function Inbox() {
         (filter === 'all' || report.status === filter) &&
         (!needle || report.id.includes(needle)),
     )
-    .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)))
+    .sort(
+      (a, b) =>
+        Number(isUrgent(b)) - Number(isUrgent(a)) ||
+        // Least time left first.
+        (isUrgent(a) ? a.createdAt.localeCompare(b.createdAt) : 0),
+    )
 
   async function change(report: ContentReport, status: ContentReportStatus) {
     setBusy(report.path)
@@ -170,7 +182,8 @@ function Inbox() {
           >
             {isUrgent(report) && (
               <p className="mb-2 font-semibold text-danger-text">
-                Urgent: intimate image shared without consent
+                Urgent: intimate image without consent ·{' '}
+                {removalTimeLeft(report.createdAt, now)}
               </p>
             )}
             <h2 className="font-mono text-base font-semibold">
@@ -190,6 +203,12 @@ function Inbox() {
               <Row name="Reporter email">
                 {report.contactEmail || 'Not supplied'}
               </Row>
+              {report.signature && (
+                <Row name="Signature">{report.signature}</Row>
+              )}
+              {report.goodFaith && (
+                <Row name="Good faith">Statement ticked</Row>
+              )}
               <Row name="Reporter account">{report.uid ?? 'Signed out'}</Row>
               <Row name="Sent from page">{report.pagePath}</Row>
             </dl>

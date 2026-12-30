@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -12,6 +13,8 @@ import {
 import { getFirebaseServices } from '@/lib/firebase'
 import {
   newReportNumber,
+  reportRateKey,
+  reportRateLimit,
   type ContentReportStatus,
   type ReportReason,
 } from '@/lib/legal'
@@ -24,6 +27,10 @@ export interface ContentReportInput {
   contactEmail: string
   pagePath: string
   uid?: string
+  /** Intimate image reports only: the sender's typed name. */
+  signature?: string
+  /** Intimate image reports only: the good faith statement was ticked. */
+  goodFaith?: true
 }
 
 export interface ContentReport extends ContentReportInput {
@@ -36,9 +43,6 @@ export interface ContentReport extends ContentReportInput {
 }
 
 const RATE_WINDOW_MS = 60 * 60 * 1000
-// Signed-out visitors share one pool (rules have no address to key by), so the
-// limit is higher than for bug reports: one person must not shut out a victim.
-export const CONTENT_REPORT_RATE_LIMIT = 10
 
 export class ContentReportRateLimitError extends Error {
   constructor(signedIn: boolean) {
@@ -55,7 +59,7 @@ export async function submitContentReport(
   input: ContentReportInput,
 ): Promise<string> {
   const { db } = getFirebaseServices()
-  const userKey = input.uid ?? 'anonymous'
+  const userKey = reportRateKey(input.uid, input.reason)
   const rateRef = doc(db, 'content_report_rate_limits', userKey)
   // The number is the document id. About 6.5 x 10^11 values, so a repeat is
   // not expected; if one happens the database refuses the write and the
@@ -70,7 +74,7 @@ export async function submitContentReport(
       typeof windowStartedAt?.toMillis === 'function' &&
       windowStartedAt.toMillis() <= Date.now() - RATE_WINDOW_MS
     const count = !previous || expired ? 1 : Number(previous.count) + 1
-    if (count > CONTENT_REPORT_RATE_LIMIT)
+    if (count > reportRateLimit(input.reason))
       throw new ContentReportRateLimitError(!!input.uid)
     transaction.set(ref, {
       ...input,
@@ -108,6 +112,10 @@ export function watchContentReports(
             contactEmail: data.contactEmail,
             pagePath: data.pagePath,
             ...(typeof data.uid === 'string' ? { uid: data.uid } : {}),
+            ...(typeof data.signature === 'string'
+              ? { signature: data.signature }
+              : {}),
+            ...(data.goodFaith === true ? { goodFaith: true as const } : {}),
             status: data.status,
             createdAt: dateString(data.createdAt),
             ...(data.updatedAt
@@ -118,6 +126,24 @@ export function watchContentReports(
       ),
     fail,
   )
+}
+
+/** Intimate image reports nobody has closed yet, oldest first. Admins only. */
+export async function listOpenRemovalRequests() {
+  const { db } = getFirebaseServices()
+  const snapshot = await getDocs(
+    query(
+      collection(db, 'content_reports'),
+      where('reason', '==', 'intimate-image'),
+    ),
+  )
+  return snapshot.docs
+    .filter((entry) => ['new', 'reviewing'].includes(entry.data().status))
+    .map((entry) => ({
+      id: entry.id,
+      createdAt: dateString(entry.data().createdAt),
+    }))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
 export function watchNewContentReportCount(

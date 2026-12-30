@@ -305,14 +305,27 @@ for (const width of [1440, 375]) {
     await guest.getByLabel(/What is the problem/).selectOption('intimate-image')
     assert.equal(await guest.getByLabel(/Details/).count(), 0)
     await guest.getByLabel(/Where is it/).fill(`${preview}/skills/other-skill`)
+    // Each of the three required things stops it until it is there.
+    const send = guest.getByRole('button', { name: 'Send report' })
+    await send.click()
+    await guest.getByRole('alert').filter({ hasText: 'email' }).waitFor()
+    await guest.getByLabel(/Your email/).fill('person@example.com')
+    await send.click()
+    await guest.getByRole('alert').filter({ hasText: 'full name' }).waitFor()
+    await guest.getByLabel(/Your signature/).fill('A Person')
+    await send.click()
+    await guest.getByRole('alert').filter({ hasText: 'statement' }).waitFor()
+    await guest.getByRole('checkbox', { name: /good faith/ }).check()
     await shot(guest, `${width}-16-intimate-report`)
-    await guest.getByRole('button', { name: 'Send report' }).click()
+    await send.click()
     const urgent = (await guest.getByTestId('report-number').innerText()).slice(
       2,
     )
     const report = await db.doc(`content_reports/${urgent}`).get()
     assert.equal(report.get('reason'), 'intimate-image')
     assert.equal(report.get('details'), '')
+    assert.equal(report.get('signature'), 'A Person')
+    assert.equal(report.get('goodFaith'), true)
 
     // 8. The admin inbox lists it first and marks it, above a newer report.
     await db
@@ -354,8 +367,16 @@ for (const width of [1440, 375]) {
     await desk.goto(`${preview}/admin/content-reports`, { waitUntil: 'load' })
     const first = desk.getByRole('article').first()
     await first
-      .getByText('Urgent: intimate image shared without consent')
+      .getByText(/Urgent: intimate image without consent · 4[78]h \d+m left/)
       .waitFor()
     await shot(desk, `${width}-17-admin-urgent`)
+    // The bell tells an admin, whatever page they are on.
+    await desk.goto(`${preview}/about`, { waitUntil: 'load' })
+    await desk.getByRole('button', { name: /^Updates, \d+ new/ }).click()
+    await desk
+      .getByText(/Urgent removal request · 4[78]h \d+m left/)
+      .first()
+      .waitFor()
+    await shot(desk, `${width}-18-admin-bell`)
   })
 }

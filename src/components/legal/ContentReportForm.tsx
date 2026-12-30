@@ -2,6 +2,8 @@ import { useId, useState, type FormEvent } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { primaryButtonClass } from '@/components/ui'
 import {
+  GOOD_FAITH_TEXT,
+  REMOVAL_PROMISE,
   REPORT_REASONS,
   showReportNumber,
   type ReportReason,
@@ -26,6 +28,8 @@ export function ContentReportForm({
   const [location, setLocation] = useState(initialLocation)
   const [details, setDetails] = useState('')
   const [contactEmail, setContactEmail] = useState('')
+  const [signature, setSignature] = useState('')
+  const [goodFaith, setGoodFaith] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [number, setNumber] = useState<string | null>(null)
@@ -44,6 +48,20 @@ export function ContentReportForm({
       setError('Tell us a little more: at least 10 characters.')
       return
     }
+    if (intimate) {
+      if (!contactEmail.trim()) {
+        setError('Add your email so we can reach you about this request.')
+        return
+      }
+      if (signature.trim().length < 2) {
+        setError('Sign by typing your full name.')
+        return
+      }
+      if (!goodFaith) {
+        setError('Tick the statement to send this request.')
+        return
+      }
+    }
     setSubmitting(true)
     setError('')
     try {
@@ -54,6 +72,9 @@ export function ContentReportForm({
         contactEmail: contactEmail.trim(),
         pagePath: window.location.pathname.slice(0, 2048),
         ...(user ? { uid: user.uid } : {}),
+        ...(intimate
+          ? { signature: signature.trim(), goodFaith: true as const }
+          : {}),
       })
       setNumber(sent)
     } catch (failure) {
@@ -116,7 +137,7 @@ export function ContentReportForm({
       {intimate ? (
         <p className="rounded-xl border border-line bg-surface-2 p-3 text-sm">
           Tell us only where it is. Please do not upload, copy or describe the
-          image.
+          image. {REMOVAL_PROMISE}
         </p>
       ) : (
         <label htmlFor={`${id}-details`} className="block space-y-1.5">
@@ -138,7 +159,9 @@ export function ContentReportForm({
       )}
 
       <label htmlFor={`${id}-email`} className="block space-y-1.5">
-        <span className="font-medium">Your email (optional)</span>
+        <span className="font-medium">
+          Your email {intimate ? '(required)' : '(optional)'}
+        </span>
         <input
           id={`${id}-email`}
           className={fieldClass}
@@ -149,9 +172,37 @@ export function ContentReportForm({
           autoComplete="email"
         />
         <span className="block text-xs text-fg-muted">
-          Only if you want us to be able to write back.
+          {intimate
+            ? 'So we can reach you about this request.'
+            : 'Only if you want us to be able to write back.'}
         </span>
       </label>
+
+      {intimate && (
+        <>
+          <label htmlFor={`${id}-signature`} className="block space-y-1.5">
+            <span className="font-medium">Your signature (required)</span>
+            <input
+              id={`${id}-signature`}
+              className={fieldClass}
+              value={signature}
+              onChange={(event) => setSignature(event.target.value)}
+              maxLength={200}
+              autoComplete="name"
+              placeholder="Type your full name"
+            />
+          </label>
+          <label className="flex min-h-11 gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={goodFaith}
+              onChange={(event) => setGoodFaith(event.target.checked)}
+              className="mt-0.5 size-5 shrink-0"
+            />
+            <span>{GOOD_FAITH_TEXT}</span>
+          </label>
+        </>
+      )}
 
       {error && (
         <p role="alert" className="text-danger-text">

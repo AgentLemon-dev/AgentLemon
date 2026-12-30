@@ -1580,8 +1580,15 @@ service cloud.firestore {
           'reason', 'location', 'details', 'contactEmail', 'pagePath', 'createdAt', 'status'
         ])
         && d.keys().hasOnly([
-          'reason', 'location', 'details', 'contactEmail', 'pagePath', 'createdAt', 'status', 'uid'
+          'reason', 'location', 'details', 'contactEmail', 'pagePath', 'createdAt', 'status', 'uid',
+          'signature', 'goodFaith'
         ])
+        && (d.reason == 'intimate-image'
+          ? d.keys().hasAll(['signature', 'goodFaith'])
+            && d.signature is string && d.signature.size() >= 2 && d.signature.size() <= 200
+            && d.signature.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+            && d.goodFaith == true && d.contactEmail != ''
+          : !d.keys().hasAny(['signature', 'goodFaith']))
         && d.reason is string
         && d.reason in ['intimate-image', 'illegal', 'harmful', 'harassment', 'copyright', 'private-info', 'spam', 'other']
         && d.location is string && d.location.size() >= 3 && d.location.size() <= 2048
@@ -1595,11 +1602,20 @@ service cloud.firestore {
         && d.status is string && d.status == 'new'
         && d.createdAt is timestamp && d.createdAt == request.time;
     }
+    // Intimate image reports have their own pool (key ends _intimate), so other
+    // reports cannot use up their allowance.
+    function contentReportKey(reason) {
+      return (signedIn() ? request.auth.uid : 'anonymous')
+        + (reason == 'intimate-image' ? '_intimate' : '');
+    }
     function contentReportHasPrincipal(report, key) {
       return signedIn()
         ? report.keys().hasAny(['uid']) && report.uid is string
-          && report.uid == request.auth.uid && key == request.auth.uid
-        : !report.keys().hasAny(['uid']) && key == 'anonymous';
+          && report.uid == request.auth.uid && key == contentReportKey(report.reason)
+        : !report.keys().hasAny(['uid']) && key == contentReportKey(report.reason);
+    }
+    function contentReportLimit(key) {
+      return key.matches('.*_intimate') ? 20 : 10;
     }
     function validContentReportRate(id, key) {
       let path = contentReportRateLimitPath(key);
@@ -1608,7 +1624,7 @@ service cloud.firestore {
         && d.keys().hasOnly(['userKey', 'windowStartedAt', 'count', 'lastReportId'])
         && d.userKey is string && d.userKey == key
         && d.windowStartedAt is timestamp
-        && d.count is int && d.count > 0 && d.count <= 10
+        && d.count is int && d.count > 0 && d.count <= contentReportLimit(key)
         && d.lastReportId is string && d.lastReportId == id
         && (exists(path)
           ? (get(path).data.windowStartedAt > request.time - duration.value(1, 'h')
@@ -1619,7 +1635,7 @@ service cloud.firestore {
     }
     function validContentReportCreate(id) {
       let d = request.resource.data;
-      let key = signedIn() ? request.auth.uid : 'anonymous';
+      let key = contentReportKey(d.reason);
       return id.matches('^[2-9A-HJKMNP-TV-Z]{8}$')
         && validContentReportFields(d)
         && contentReportHasPrincipal(d, key)
@@ -1639,16 +1655,14 @@ service cloud.firestore {
         && contentReportHasPrincipal(getAfter(reportPath).data, key);
     }
     function validContentRateCreate(id) {
-      let key = signedIn() ? request.auth.uid : 'anonymous';
       let d = request.resource.data;
-      return validContentRateCommon(id, key)
+      return validContentRateCommon(id, id)
         && d.windowStartedAt == request.time && d.count == 1;
     }
     function validContentRateUpdate(id) {
-      let key = signedIn() ? request.auth.uid : 'anonymous';
       let d = request.resource.data;
-      return validContentRateCommon(id, key)
-        && d.count is int && d.count > 0 && d.count <= 10
+      return validContentRateCommon(id, id)
+        && d.count is int && d.count > 0 && d.count <= contentReportLimit(id)
         && (resource.data.windowStartedAt > request.time - duration.value(1, 'h')
           ? d.windowStartedAt == resource.data.windowStartedAt
             && d.count == resource.data.count + 1
@@ -1667,8 +1681,9 @@ service cloud.firestore {
       allow update: if isAdmin() && validContentReportUpdate();
     }
     match /content_report_rate_limits/{id} {
-      allow get: if (signedIn() && request.auth.uid == id)
-        || (!signedIn() && id == 'anonymous');
+      allow get: if (signedIn()
+          && (request.auth.uid == id || id == request.auth.uid + '_intimate'))
+        || (!signedIn() && (id == 'anonymous' || id == 'anonymous_intimate'));
       allow list, delete: if false;
       allow create: if validContentRateCreate(id);
       allow update: if validContentRateUpdate(id);

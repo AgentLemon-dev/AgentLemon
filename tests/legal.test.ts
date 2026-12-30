@@ -15,6 +15,8 @@ import {
   legalNotReadyForDeploy,
   LEGAL_VERSION,
   REPORT_REASONS,
+  removalTimeLeft,
+  reportRateKey,
   newReportNumber,
   parseReportNumber,
   readTermsAgreement,
@@ -190,4 +192,14 @@ test('the database rules accept every reason the report form offers', () => {
   const rules = readFileSync('firestore.rules', 'utf8')
   const list = REPORT_REASONS.map((r) => `'${r.value}'`).join(', ')
   assert.ok(rules.includes(`d.reason in [${list}]`))
+})
+
+test('removal requests: their own pool, and the time left of 48 hours', () => {
+  assert.equal(reportRateKey(undefined, 'spam'), 'anonymous')
+  assert.equal(reportRateKey('u1', 'intimate-image'), 'u1_intimate')
+  const sent = '2027-01-01T00:00:00.000Z'
+  const at = (hours: number) => Date.parse(sent) + hours * 3_600_000
+  assert.equal(removalTimeLeft(sent, at(1.5)), '46h 30m left')
+  assert.equal(removalTimeLeft(sent, at(50)), 'Overdue by 2h 0m')
+  assert.equal(removalTimeLeft('', at(0)), null)
 })

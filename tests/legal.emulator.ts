@@ -96,7 +96,9 @@ async function writeReport(
       pagePath: '/report-content',
       createdAt: serverTimestamp(),
       status: 'new',
-      ...(key === 'anonymous' ? {} : { uid: key }),
+      ...(key.startsWith('anonymous')
+        ? {}
+        : { uid: key.replace('_intimate', '') }),
       ...override,
     })
     transaction.set(rateRef, {
@@ -199,6 +201,53 @@ test('content reports: one hour allows 10 from the signed-out pool, then waits',
     // A signed-in person has their own allowance, so the pool cannot shut them out.
     const member = env.authenticatedContext('member').firestore()
     await assertSucceeds(writeReport(member, '3333AAAA', {}, 'member'))
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('content reports: an intimate image report needs a signature, the statement and an email, and has its own pool', async () => {
+  const env = await environment()
+  try {
+    await env.clearFirestore()
+    const anon = env.unauthenticatedContext().firestore()
+    const full = {
+      reason: 'intimate-image',
+      signature: 'A Person',
+      goodFaith: true,
+      contactEmail: 'a@example.com',
+    }
+    const pool = 'anonymous_intimate'
+    for (const [id, override] of [
+      ['4444AAAA', { signature: '  ' }],
+      ['4444AAAB', { goodFaith: false }],
+      ['4444AAAC', { contactEmail: '' }],
+    ] as const)
+      await assertFails(
+        writeReport(anon, id, { ...full, ...override }, pool),
+        id,
+      )
+    // Missing altogether, and on a report that is not a removal request.
+    await assertFails(
+      writeReport(anon, '4444AAAD', { reason: 'intimate-image' }, pool),
+    )
+    await assertFails(writeReport(anon, '4444AAAE', { signature: 'A Person' }))
+    // Neither pool accepts the other's reports.
+    await assertFails(writeReport(anon, '4444AAAF', full))
+    await assertFails(writeReport(anon, '4444AAAG', {}, pool))
+
+    // The ordinary pool being full does not stop a removal request.
+    for (const letter of 'ABCDEFGHJK')
+      await assertSucceeds(writeReport(anon, `5555555${letter}`))
+    await assertFails(writeReport(anon, '55555ZZZ'))
+    for (const letter of 'ABCDEFGHJKMNPQRSTVWX')
+      await assertSucceeds(writeReport(anon, `6666666${letter}`, full, pool))
+    await assertFails(writeReport(anon, '66666ZZZ', full, pool))
+
+    const member = env.authenticatedContext('member').firestore()
+    await assertSucceeds(
+      writeReport(member, '7777AAAA', full, 'member_intimate'),
+    )
   } finally {
     await env.cleanup()
   }

@@ -101,6 +101,38 @@ export const REPORT_REASONS = [
 ] as const
 export type ReportReason = (typeof REPORT_REASONS)[number]['value']
 
+/**
+ * A report of an intimate image is a removal request (US TAKE IT DOWN Act): it
+ * carries a typed signature, this statement and a way to reach the sender.
+ */
+export const GOOD_FAITH_TEXT =
+  'I believe in good faith that this image was shared without the consent of the person shown, and that what I have written here is true. I am that person, or I am allowed to act for them.'
+export const REMOVAL_HOURS = 48
+export const REMOVAL_PROMISE = `We handle valid requests within ${REMOVAL_HOURS} hours.`
+
+/** These have their own hourly pool, so other reports cannot use it up. */
+export function reportRateKey(
+  uid: string | undefined,
+  reason: ReportReason,
+): string {
+  const base = uid ?? 'anonymous'
+  return reason === 'intimate-image' ? `${base}_intimate` : base
+}
+
+export function reportRateLimit(reason: ReportReason): number {
+  return reason === 'intimate-image' ? 20 : 10
+}
+
+/** How long is left of the 48 hours, for the admin inbox. */
+export function removalTimeLeft(createdAt: string, now: number): string | null {
+  const sent = Date.parse(createdAt)
+  if (Number.isNaN(sent)) return null
+  const left = sent + REMOVAL_HOURS * 3_600_000 - now
+  const minutes = Math.floor(Math.abs(left) / 60_000)
+  const span = `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  return left < 0 ? `Overdue by ${span}` : `${span} left`
+}
+
 export type ContentReportStatus = 'new' | 'reviewing' | 'actioned' | 'dismissed'
 
 /** Letters and digits with no 0, 1, I, L, O or U, so a number is easy to read out. */
