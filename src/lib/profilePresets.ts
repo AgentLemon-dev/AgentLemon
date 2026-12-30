@@ -1,6 +1,6 @@
 /**
- * Banner and avatar presets for profiles. Nothing is uploaded: a profile
- * stores only a preset id, and the look comes from this file. Ids are
+ * Banner and avatar presets for profiles. These remain the fallback
+ * when a separate picture upload is absent or unavailable. Ids are
  * permanent. Add new presets, never rename or reuse an id.
  */
 

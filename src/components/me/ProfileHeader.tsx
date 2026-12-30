@@ -78,6 +78,8 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
   return (
     <>
       <ProfileHero
+        owner={user.uid}
+        viewer={user.uid}
         name={name}
         handle={ready?.handle ?? null}
         isPrivate={ready?.isPrivate}
@@ -136,6 +138,7 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
       />
       {editing && ready && (
         <EditProfileDialog
+          uid={user.uid}
           initial={ready.details}
           name={name}
           googleUrl={avatar}

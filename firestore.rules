@@ -573,6 +573,58 @@ service cloud.firestore {
       let config = /databases/$(database)/documents/config/review;
       return !exists(config) || get(config).data.allow_self_approval == true || request.auth.uid != owner;
     }
+    match /config/pictures {
+      allow get: if signedIn();
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['enabled'])
+        && request.resource.data.enabled is bool;
+    }
+    match /picture_jobs/{uid} {
+      function ticket() {
+        let d = request.resource.data;
+        let spending = get(/databases/$(database)/documents/config/spending);
+        return d.keys().hasOnly(['id','kind','at','state','count'])
+          && d.id.matches('^[a-f0-9]{32}$') && d.kind in ['photo','banner']
+          && d.at == request.time && d.state == 'pending'
+          && d.count is int && d.count <= 10
+          && (resource == null || !(resource.data.state in ['pending','cancel']))
+          && d.count == (resource == null || resource.data.at.date() != request.time.date()
+            ? 1 : resource.data.count + 1)
+          && get(/databases/$(database)/documents/config/pictures).data.enabled
+          && (spending == null || spending.data.paused == false)
+          && !exists(/databases/$(database)/documents/picture_locks/$(uid))
+          && !exists(/databases/$(database)/documents/picture_wipes/$(uid))
+          && exists(userPath(uid)) && companyAllows(['profile']);
+      }
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if activeVerified() && request.auth.uid == uid && ticket();
+      allow update: if signedIn() && request.auth.uid == uid && resource.data.state == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])
+        && request.resource.data.state == 'cancel';
+    }
+    match /picture_images/{key} {
+      allow get: if signedIn();
+      allow update: if signedIn() && request.auth.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['removed'])
+        && request.resource.data.removed == true;
+    }
+    match /picture_bans/{hash} {
+      allow get: if signedIn();
+      allow create: if isAdmin() && hash.matches('^[a-f0-9]{32}$')
+        && request.resource.data.keys().hasOnly(['locked','pending']) && request.resource.data.pending == true
+        && request.resource.data.locked is bool;
+      allow update: if isAdmin() && request.resource.data == {'locked': true, 'pending': true};
+    }
+    match /picture_locks/{uid} {
+      allow write: if isAdmin() && request.resource.data == {'locked': true};
+    }
+    match /picture_notices/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+    match /picture_wipes/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && isTestAccount()
+        && request.resource.data == {'at': request.time};
+    }
     match /config/{configId} { allow read, write: if false; }
     // The one setting: {uid}. Signed-in people may read it (the editors need to
     // know whose items keep their sample addresses). Nobody can write it from

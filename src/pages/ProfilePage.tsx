@@ -271,6 +271,8 @@ export default function ProfilePage() {
     <>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pt-10">
         <ProfileHero
+          owner={extras?.uid ?? undefined}
+          viewer={me ?? undefined}
           name={name}
           handle={cleanHandle}
           isPrivate={extras?.isPrivate}
