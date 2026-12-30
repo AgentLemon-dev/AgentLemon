@@ -203,3 +203,18 @@ test('removal requests: their own pool, and the time left of 48 hours', () => {
   assert.equal(removalTimeLeft(sent, at(50)), 'Overdue by 2h 0m')
   assert.equal(removalTimeLeft('', at(0)), null)
 })
+
+// The private repo's removal request alert (PR 277, AgentLemon-backups) looks
+// for these names. Renaming one would silence the email, so tell it first.
+test('the names the removal request email looks for stay put', () => {
+  assert.ok(REPORT_REASONS.some((r) => r.value === 'intimate-image'))
+  assert.equal(reportRateKey(undefined, 'intimate-image'), 'anonymous_intimate')
+  const rules = readFileSync('firestore.rules', 'utf8')
+  assert.ok(rules.includes('match /content_reports/{id}'))
+  assert.ok(rules.includes("'createdAt'"))
+  assert.ok(
+    rules.includes("d.status in ['new', 'reviewing', 'actioned', 'dismissed']"),
+  )
+  const routes = readFileSync('src/router/routes.ts', 'utf8')
+  assert.ok(routes.includes('/admin/content-reports'))
+})
