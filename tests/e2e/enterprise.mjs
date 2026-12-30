@@ -47,7 +47,7 @@ for (const width of [1440, 375]) {
     const link = (name) => main.getByRole('link', { name, exact: true })
     const hero = main.getByRole('heading', {
       level: 1,
-      name: 'A private library for your team’s AI agents and skills',
+      name: 'A private secure library for your team’s AI agents and skills',
     })
     const sample = main.getByRole('region', { name: 'Sample company library' })
     const demo = link('Try a demo workspace')

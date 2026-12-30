@@ -108,7 +108,7 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
               tabIndex={-1}
               className="text-[clamp(2.25rem,5vw,4rem)] leading-[1.06] font-semibold tracking-[-0.03em] text-balance outline-none"
             >
-              A private library for your team’s AI agents and skills
+              A private secure library for your team’s AI agents and skills
             </h1>
             <p className="max-w-[30em] text-lg leading-relaxed text-pretty text-fg-muted">
               Give colleagues one place to find, download, and reuse the tools
