@@ -84,7 +84,7 @@ export function ItemSaveActions({
   /** The primary Install button, placed first in the row. */
   install?: ReactNode
 }) {
-  const { user, openSignIn } = useAuth()
+  const { user, openSignIn, emailConfirmed } = useAuth()
   const saveOff = useCompanyOff('save')
   const stacksOff = useCompanyOff('stacks')
   const [copy, setCopy] = useState<string | null>(null)
@@ -126,7 +126,7 @@ export function ItemSaveActions({
     }
   }, [open])
 
-  function allowed() {
+  async function allowed() {
     if (!user) {
       openSignIn({
         reason: `Sign in to save this ${noun}.`,
@@ -137,7 +137,7 @@ export function ItemSaveActions({
       setError(COMPANY_OFF_TEXT)
       return false
     }
-    if (!user.emailVerified) {
+    if (!(await emailConfirmed())) {
       setError(
         `Confirm your email address before saving a ${noun}. Settings can send the link again.`,
       )
@@ -156,7 +156,7 @@ export function ItemSaveActions({
       setOpen(false)
       return
     }
-    if (!allowed()) return
+    if (!(await allowed())) return
     setError('')
     setOpen(true)
     if (stacks && categories) return

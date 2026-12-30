@@ -43,6 +43,9 @@ function fakeRuntime() {
     async refreshUser() {
       return { ...user, emailVerified: true }
     },
+    async emailConfirmed() {
+      return false
+    },
   }
   return {
     runtime,
