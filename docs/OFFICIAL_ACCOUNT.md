@@ -12,7 +12,7 @@ Approved 2026-12-28 (README section 4). Running the move needs a separate yes. O
 - The editors (Studio, SkillUpload, CouncilPage) treat those addresses as the owner's own, so a public edit stays on the same page. Before this, saving moved the item to a new address and deleted the old copy.
 - The export reads the starter items from Firestore, ignores anyone else's item on a sample address, and takes Verified from `moderation_state/verification`.
 - The account is never deleted (rules, deletion job, Settings) and never a test account (rules, wipe code).
-- The safety review treats its items like an admin's.
+- The safety review checks its items like everyone else's: Pending verification until the check has read them, and taken down if found harmful.
 - The account cannot be frozen (rules, freeze job).
 
 ## Running the move (only with Aidan's yes)

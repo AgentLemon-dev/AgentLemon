@@ -6,7 +6,7 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { contentHash, reviewText } from './aiReview'
 import type { ReviewKind, ReviewRecord } from './aiReview'
 import type { Candidate } from './safetyReview'
-import { SEED_OWNER, readOfficial } from './officialAccount'
+import { SEED_OWNER } from './officialAccount'
 
 const COLLECTIONS: Record<ReviewKind, string> = {
   agent: 'agents',
@@ -14,18 +14,6 @@ const COLLECTIONS: Record<ReviewKind, string> = {
   council: 'councils',
 }
 const KINDS = Object.keys(COLLECTIONS) as ReviewKind[]
-/** The maintainers' own seed items are never screened. */
-export { SEED_OWNER }
-
-/** Admins, the seed owner and the official account skip the model. */
-export async function isAdminUid(db: Firestore, uid: string) {
-  return (
-    uid === SEED_OWNER ||
-    (await db.doc(`admins/${uid}`).get()).exists ||
-    (await readOfficial(db))?.uid === uid
-  )
-}
-
 export const requestKey = (kind: string, id: string) => `${kind}_${id}`
 
 /** Live items with a queued verdict, plus items whose author asked again. */
@@ -72,6 +60,78 @@ export async function listToVerify(db: Firestore): Promise<Candidate[]> {
 }
 
 const VERIFICATION = 'moderation_state/verification'
+const RECHECK = 'moderation_state/unread_recheck'
+
+/** Splits `skill_pdf-forms`. Null for anything that is not an item key. */
+function parseKey(key: string): { kind: ReviewKind; id: string } | null {
+  const at = key.indexOf('_')
+  const kind = key.slice(0, at) as ReviewKind
+  return KINDS.includes(kind) ? { kind, id: key.slice(at + 1) } : null
+}
+
+/**
+ * Items that were called Verified without a model reading them: the starter
+ * items and administrators' items, from before everyone got the same check.
+ * They are collected once, then handed out one per run, so the free quota
+ * stays open for new items. The badge stays until there is an answer.
+ */
+export async function listToRecheck(db: Firestore): Promise<Candidate[]> {
+  const ref = db.doc(RECHECK)
+  const list = await ref.get()
+  let keys: string[]
+  if (list.exists) keys = (list.get('keys') as string[] | undefined) ?? []
+  else {
+    keys = []
+    for (const key of (await readVerification(db)).verified) {
+      const review = await db.doc(`safety_reviews/${key}`).get()
+      if (!review.get('model')) keys.push(key)
+    }
+    await ref.set({ keys, started_at: new Date().toISOString() })
+  }
+  for (const key of keys) {
+    const at = parseKey(key)
+    const data = at
+      ? (await db.doc(`${COLLECTIONS[at.kind]}/${at.id}`).get()).data()
+      : undefined
+    if (
+      at &&
+      data?.visibility === 'public' &&
+      data.review_status === 'approved' &&
+      data.owner_uid !== SEED_OWNER
+    )
+      return [
+        {
+          ...at,
+          edit: false,
+          record: data as ReviewRecord & { owner_uid?: string },
+          waitingSince: '',
+          recheck: true,
+        },
+      ]
+    // Hidden or private: take the badge off and queue it, so it cannot come
+    // back Verified without being read. Deleted, or still kept in the source:
+    // nothing to read.
+    if (at && data && data.owner_uid !== SEED_OWNER)
+      await requeueStale(
+        db,
+        key,
+        at.kind,
+        at.id,
+        contentHash(reviewText(at.kind, data as ReviewRecord)),
+      )
+    await ref.update({ keys: FieldValue.arrayRemove(key) })
+  }
+  return []
+}
+
+export async function finishRecheck(
+  db: Firestore,
+  c: Pick<Candidate, 'kind' | 'id'>,
+) {
+  await db
+    .doc(RECHECK)
+    .update({ keys: FieldValue.arrayRemove(requestKey(c.kind, c.id)) })
+}
 
 /**
  * Keeps one small list of Verified and Unverified items, so the catalog build
@@ -172,6 +232,18 @@ export async function requeueStale(
   await recordVerdict(db, key, 'queued')
 }
 
+/** Queues live items that have no verdict document yet (key and text hash). */
+export async function queueUnreviewed(
+  db: Firestore,
+  items: readonly (readonly [string, string])[],
+) {
+  for (const [key, hash] of items) {
+    const at = parseKey(key)
+    if (!at || (await db.doc(`safety_reviews/${key}`).get()).exists) continue
+    await requeueStale(db, key, at.kind, at.id, hash)
+  }
+}
+
 export async function finishRequest(db: Firestore, c: Candidate) {
   await db.doc(`review_requests/${requestKey(c.kind, c.id)}`).delete()
 }
@@ -192,7 +264,8 @@ export async function backfillQueued(db: Firestore): Promise<number> {
       .get()
     for (const doc of live.docs) {
       const data = doc.data() as ReviewRecord & { owner_uid?: string }
-      if (!data.owner_uid || (await isAdminUid(db, data.owner_uid))) continue
+      // Samples still kept in the source are reviewed as code.
+      if (!data.owner_uid || data.owner_uid === SEED_OWNER) continue
       const key = requestKey(kind, doc.id)
       if ((await db.doc(`safety_reviews/${key}`).get()).exists) continue
       await db.doc(`safety_reviews/${key}`).set({
@@ -210,8 +283,7 @@ export async function backfillQueued(db: Firestore): Promise<number> {
       queued += 1
     }
   }
-  // Fill the Verified and Unverified list from verdicts that already exist, and
-  // count admins' own live items as Verified (they skip the model).
+  // Fill the Verified and Unverified list from verdicts that already exist.
   const verified = new Set<string>()
   const unverified = new Set<string>()
   const verdicts = await db.collection('safety_reviews').get()
@@ -221,18 +293,6 @@ export async function backfillQueued(db: Firestore): Promise<number> {
     if (state === 'approved') verified.add(doc.id)
     else if (state === 'rejected' || state === 'unsure') unverified.add(doc.id)
   })
-  for (const kind of KINDS) {
-    const live = await db
-      .collection(COLLECTIONS[kind])
-      .where('visibility', '==', 'public')
-      .where('review_status', '==', 'approved')
-      .get()
-    for (const doc of live.docs) {
-      const owner = doc.get('owner_uid')
-      if (owner && (await isAdminUid(db, owner)))
-        verified.add(requestKey(kind, doc.id))
-    }
-  }
   await db.doc(VERIFICATION).set({
     verified: [...verified],
     unverified: [...unverified],
