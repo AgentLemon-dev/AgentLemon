@@ -616,7 +616,7 @@ export function savedMessage(
     return wasLive
       ? 'Saved for friends. It leaves the public skills list on the next refresh, within about an hour.'
       : 'Saved. Your friends can see it now.'
-  return 'Submitted for review. AgentLemon reviews it first; once approved, it appears on the skills page within about an hour.'
+  return 'Submitted for review. Agent Lemon reviews it first; once approved, it appears on the skills page within about an hour.'
 }
 
 /* ---------- Comparing a waiting edit with the live version ---------- */

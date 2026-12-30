@@ -53,7 +53,7 @@ export function SkillVisibilityChanger({
       consequences.push('It leaves the review queue.')
     if (choice === 'public')
       consequences.push(
-        'It goes to the review queue. AgentLemon reviews it first, then it appears within about an hour.',
+        'It goes to the review queue. Agent Lemon reviews it first, then it appears within about an hour.',
       )
     if (choice === 'friends')
       consequences.push('Your accepted friends can see it right away.')

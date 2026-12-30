@@ -1001,7 +1001,7 @@ function savedMessage(
     return wasLive
       ? 'Saved for friends. It leaves the public catalog on the next refresh, within about an hour.'
       : 'Saved. Your friends can see it now.'
-  return 'Submitted for review. AgentLemon reviews it first; once approved, it appears in the catalog within about an hour.'
+  return 'Submitted for review. Agent Lemon reviews it first; once approved, it appears in the catalog within about an hour.'
 }
 
 function EditBanner({

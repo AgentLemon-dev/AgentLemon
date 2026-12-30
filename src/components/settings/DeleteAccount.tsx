@@ -90,9 +90,10 @@ export function DeleteAccount() {
         It finishes within a day. Copies in our weekly backups are removed
         within 30 days. We keep your account ID on a list, with nothing else
         attached, so restoring a backup cannot bring your account back. Copies
-        other people saved of your items stay with them. Files you added to a
-        company workspace stay with the company. An active chat ban is kept as a
-        scrambled copy of your email.
+        other people saved of your items stay with them. Reports you sent
+        through Report content stay, without your account or contact details.
+        Files you added to a company workspace stay with the company. An active
+        chat ban is kept as a scrambled copy of your email.
       </p>
 
       {phase === 'idle' && (

@@ -30,7 +30,7 @@ export function PrivacyNote({ className }: { className?: string }) {
 export function ConnectTermsNote({ className }: { className?: string }) {
   return (
     <p className={className ?? 'text-xs text-fg-muted'}>
-      By connecting, you agree to the{' '}
+      Connecting is covered by the{' '}
       <a href="/terms" target="_blank" rel="noreferrer" className={linkClass}>
         Terms
       </a>{' '}
