@@ -77,6 +77,8 @@ interface AuthContextValue {
   sendVerificationEmail: () => Promise<void>
   /** Reloads the user after they follow the verification link. */
   refreshUser: () => Promise<AuthUser | null>
+  /** Ask before a write that needs a confirmed email. Rechecks if it was not. */
+  emailConfirmed: () => Promise<boolean>
   signOut: () => Promise<void>
 }
 
@@ -184,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sendVerificationEmail: async () =>
         (await loadAuthService()).service.sendVerificationEmail(),
       refreshUser: async () => (await loadAuthService()).refreshUser(),
+      emailConfirmed: async () => (await loadAuthService()).emailConfirmed(),
       signOut: async () => {
         await (await loadAuthService()).service.signOut()
         setSessionHint(false)

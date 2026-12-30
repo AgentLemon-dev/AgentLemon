@@ -201,7 +201,6 @@ function deps(pending: Candidate[], answers: string[], live: Candidate[] = []) {
       ),
     finish: async (c) =>
       void (requests.delete(reviewKey(c)), calls.finished.push(c.id)),
-    isAdmin: async (uid) => uid === 'boss',
     getReview: async (k) => (store.get(k) as never) ?? null,
     setReview: async (k, v) => void store.set(k, v),
     approve: async (c) => {
@@ -234,22 +233,80 @@ const reject = (harmful: boolean, quote = 'Check the date') =>
     reasons: [{ quote, why: 'Not allowed.', fix: 'Remove it.' }],
   })
 
-test('items go live first, then the model checks them first come first served; admin items skip the model', async () => {
+test('items go live first, then the model checks them first come first served; an administrator gets no shortcut', async () => {
   const items = [
     agent('b'),
     agent('a'),
     agent('boss-item', { owner_uid: 'boss' }),
   ]
-  const { d, calls, store } = deps(items, [PASS, PASS])
+  const { d, calls, store } = deps(items, [PASS, PASS, UNSURE])
   const summary = await runReview(d)
   // All three went live, with no model call needed to publish.
   assert.deepEqual(calls.approved.sort(), ['a', 'b', 'boss-item'])
   assert.equal(summary.published, 3)
-  // Only the two non-admin items were read by the model, and both passed.
-  assert.equal(calls.ask, 2)
+  // The model read all three, and its answer decides the administrator's too.
+  assert.equal(calls.ask, 3)
   assert.equal(summary.approved, 2)
   assert.equal(store.get('agent_a')?.state, 'approved')
-  assert.equal(store.get('agent_boss-item')?.state, 'approved')
+  assert.equal(store.get('agent_boss-item')?.state, 'unsure')
+})
+
+test("an administrator's item stays Pending while the check is down, and is taken down when harmful", async () => {
+  const down = deps([agent('boss-item', { owner_uid: 'boss' })], [])
+  await runReview(down.d)
+  assert.deepEqual(down.calls.approved, ['boss-item'])
+  assert.equal(down.store.get('agent_boss-item')?.state, 'queued')
+
+  const bad = deps(
+    [agent('boss-item', { owner_uid: 'boss', ...DATE })],
+    [reject(true)],
+  )
+  await runReview(bad.d)
+  assert.deepEqual(bad.calls.rejected, ['boss-item'])
+  assert.equal(bad.store.get('agent_boss-item')?.state, 'rejected')
+})
+
+test("a real key in an administrator's item is never published", async () => {
+  const { d, calls } = deps(
+    [
+      agent('boss-item', {
+        owner_uid: 'boss',
+        description: '-----BEGIN PRIVATE KEY----- Check the date.',
+      }),
+    ],
+    [PASS],
+  )
+  await runReview(d)
+  assert.deepEqual(calls.approved, [])
+  assert.deepEqual(calls.rejected, ['boss-item'])
+})
+
+test('a recheck waits behind new items, keeps the badge until there is an answer, and counts apart', async () => {
+  const old = { ...agent('old'), recheck: true }
+  const seed = (w: ReturnType<typeof deps>) => {
+    w.store.set('agent_old', { state: 'approved', content_hash: 'x' })
+    w.d.listToRecheck = async () => [old]
+    return w
+  }
+  // Out of quota after the new item: the old badge is untouched.
+  const dry = seed(deps([agent('new')], [PASS]))
+  await runReview(dry.d)
+  assert.equal(dry.store.get('agent_new')?.state, 'approved')
+  assert.equal(dry.store.get('agent_old')?.state, 'approved')
+  assert.deepEqual(dry.calls.finished, ['new'])
+
+  // A pass changes nothing people see, so it does not ask for a rebuild.
+  const pass = seed(deps([], [PASS]))
+  const summary = await runReview(pass.d)
+  assert.equal(summary.approved, 0)
+  assert.equal(summary.rechecked, 1)
+  assert.equal(pass.store.get('agent_old')?.model, 'm')
+  assert.deepEqual(pass.calls.finished, ['old'])
+
+  // Anything else is an ordinary verdict.
+  const fail = seed(deps([], [UNSURE]))
+  assert.equal((await runReview(fail.d)).unsure, 1)
+  assert.equal(fail.store.get('agent_old')?.state, 'unsure')
 })
 
 test('a live item waits as Pending verification when the free quota is gone, and is read next run', async () => {
@@ -541,12 +598,12 @@ test('an edit that keeps its version number is checked again, not carried over',
   )
 })
 
-test("an admin's own item that was queued again is marked Verified, without the model", async () => {
+test("an administrator's item that was queued again is read by the model like any other", async () => {
   const item = agent('boss-item', { owner_uid: 'boss' })
-  const { d, calls, store } = deps([], [], [item])
+  const { d, calls, store } = deps([], [PASS], [item])
   store.set('agent_boss-item', { state: 'queued', content_hash: 'export' })
   const summary = await runReview(d)
-  assert.equal(calls.ask, 0)
+  assert.equal(calls.ask, 1)
   assert.equal(summary.approved, 1)
   assert.deepEqual(calls.finished, ['boss-item'])
   assert.equal(store.get('agent_boss-item')?.state, 'approved')

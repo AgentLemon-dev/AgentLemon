@@ -73,8 +73,8 @@ test('sign-in stops waiting for a stuck provider before 15 seconds', async (t) =
  * and fail if any of them is a Firebase package. Dynamic `import()` and
  * `import type` are allowed; they do not load at startup.
  */
-/** Every file reachable from `src/main.tsx` by static import, and any Firebase imports. */
-function walkStartupGraph() {
+/** Every file reachable from `entry` by static import, and any Firebase imports. */
+function walkStartupGraph(entry = 'main.tsx') {
   const seen = new Set<string>()
   const offenders: string[] = []
   const staticImport =
@@ -113,7 +113,7 @@ function walkStartupGraph() {
     }
   }
 
-  visit(join(ROOT, 'src', 'main.tsx'))
+  visit(join(ROOT, 'src', entry))
   return { seen, offenders }
 }
 
@@ -124,6 +124,22 @@ test('the startup import graph contains no Firebase module', () => {
     'walker reached AuthProvider',
   )
   assert.deepEqual(offenders, [])
+})
+
+/** Pages a signed-out visitor browses, and the ones App.tsx preloads for them. */
+test('browsing pages load no Firebase code until someone acts', () => {
+  for (const page of [
+    'AgentsPage',
+    'SkillsPage',
+    'CouncilsPage',
+    'SkillPage',
+    'CouncilPage',
+    'CouncilMemberPage',
+    'SearchPage',
+  ]) {
+    const { offenders } = walkStartupGraph(`pages/${page}.tsx`)
+    assert.deepEqual(offenders, [], page)
+  }
 })
 
 /**

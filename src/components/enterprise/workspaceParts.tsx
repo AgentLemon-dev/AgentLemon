@@ -46,33 +46,29 @@ export function groupByTeam<T extends DocumentData>(items: T[]) {
 export const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`
 
+/** A big way in: plain at rest, the accent color under the pointer or focus. */
 export function Door({
   to,
   title,
   icon,
   badge,
-  className,
   children,
 }: {
   to: string
   title: string
   icon: ReactNode
   badge?: ReactNode
-  className: string
   children: ReactNode
 }) {
   return (
     <Link
       to={to}
-      className={cn(
-        'flex min-h-56 flex-col justify-between gap-6 rounded-2xl border border-line p-6 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg md:min-h-96 md:p-9',
-        className,
-      )}
+      className="group flex min-h-56 flex-col justify-between gap-6 rounded-2xl border border-line bg-surface p-6 text-fg transition duration-200 hover:-translate-y-0.5 hover:bg-accent hover:text-accent-ink hover:shadow-lift focus-visible:bg-accent focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg md:min-h-96 md:p-9"
     >
       <span className="flex items-start justify-between gap-3">
         {icon}
         {badge && (
-          <span className="rounded-full bg-fg px-3 py-1 text-sm font-semibold text-surface">
+          <span className="rounded-full bg-fg px-3 py-1 text-sm font-semibold text-surface group-hover:bg-accent-ink group-hover:text-accent group-focus-visible:bg-accent-ink group-focus-visible:text-accent">
             {badge}
           </span>
         )}

@@ -98,8 +98,12 @@ test('real Firestore transactions and rules enforce atomic up votes and per-user
         review_status: 'approved',
       })
     })
-    const alice = env.authenticatedContext('alice').firestore()
-    const bob = env.authenticatedContext('bob').firestore()
+    const alice = env
+      .authenticatedContext('alice', { email_verified: true })
+      .firestore()
+    const bob = env
+      .authenticatedContext('bob', { email_verified: true })
+      .firestore()
     const anonymous = env.unauthenticatedContext().firestore()
     assert.equal(await toggleUp(alice, id, 'alice'), 1)
     assert.equal(await toggleUp(alice, id, 'alice'), 0)

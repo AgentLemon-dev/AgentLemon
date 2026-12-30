@@ -1,5 +1,6 @@
 import {
   authService,
+  isEmailConfirmed,
   refreshAuthUser,
   type AuthService,
   type AuthUser,
@@ -9,6 +10,8 @@ export interface LoadedAuth {
   service: AuthService
   /** Reloads the user, e.g. after they follow the email verification link. */
   refreshUser: () => Promise<AuthUser | null>
+  /** Checks again if needed, and makes sure the database sees the answer. */
+  emailConfirmed: () => Promise<boolean>
 }
 
 let pending: Promise<LoadedAuth> | null = null
@@ -36,5 +39,9 @@ async function importService(): Promise<LoadedAuth> {
     const { getStubAuth } = await import('./stubAuthService')
     return getStubAuth()
   }
-  return { service: authService, refreshUser: refreshAuthUser }
+  return {
+    service: authService,
+    refreshUser: refreshAuthUser,
+    emailConfirmed: isEmailConfirmed,
+  }
 }

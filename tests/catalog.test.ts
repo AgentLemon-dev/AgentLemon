@@ -11,7 +11,12 @@ import {
 } from '../src/lib/validateManifest'
 import { queryAgents, DEFAULT_QUERY } from '../src/lib/catalog'
 import type { AgentRecord } from '../src/types/agent'
-import { mergeCatalog } from '../scripts/export-catalog'
+import {
+  buildCatalog,
+  buildVersionFiles,
+  mergeCatalog,
+} from '../scripts/export-catalog'
+import { liveAgentManifests } from '../src/lib/liveRecords'
 import {
   CATALOG_FRESH_MS,
   createFirestoreAgentRepository,
@@ -237,5 +242,35 @@ test('repository reuses a fresh catalog read and reads again once it is stale', 
   } finally {
     Date.now = realNow
     fetchMock.mock.restore()
+  }
+})
+
+test('the browser skips only the JSON Schema compile, which the export has already done', async () => {
+  const base = SEED_AGENTS[0]
+  const badSchema = { ...base, input_schema: { type: 'not-a-type' } }
+  const live = { ...badSchema, id: 'bad-schema', owner_uid: 'owner', review_status: 'approved', shared_with: [] }
+  // The export refuses it, as a live record, a seed or a stored version.
+  const notices: string[] = []
+  assert.deepEqual(buildCatalog([], [live], [], (n) => notices.push(n.reason)), [])
+  assert.deepEqual(notices, ['invalid'])
+  assert.throws(() => buildCatalog([badSchema], []))
+  assert.equal(buildVersionFiles([base], [{ ...live, id: base.id }]).size, 0)
+  // Live records shown to signed-in people do not come from the export.
+  assert.deepEqual(liveAgentManifests([{ id: 'bad-schema', data: live }]), [])
+  // Everything else in catalog.json is still checked by the browser: one bad
+  // entry and the site keeps its built-in agents.
+  for (const bad of [
+    [{ ...base, visibility: 'private' }],
+    [base, base],
+    [{ ...base, unexpected: true }],
+    [{ ...base, version: '1.0' }],
+    { agents: [base] },
+  ]) {
+    const fetchMock = mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(bad)))
+    try {
+      assert.equal((await createFirestoreAgentRepository().listAgents()).length, SEED_AGENTS.length)
+    } finally {
+      fetchMock.mock.restore()
+    }
   }
 })

@@ -41,6 +41,11 @@ export interface AuthRuntime extends Omit<
 > {
   completeGoogleRedirect?(): Promise<AuthUser | null>
   refreshUser(): Promise<AuthUser | null>
+  /**
+   * Is the address confirmed, as the security rules will see it? Asks the
+   * server only when this page thinks it is not, and renews a stale token.
+   */
+  emailConfirmed(): Promise<boolean>
 }
 
 /** Shared by the SDK and local stub; keep the no-op and signed-out cases identical. */
@@ -69,6 +74,19 @@ function rememberSession(user: AuthUser | null) {
   }
 }
 
+function sameUser(a: AuthUser | null, b: AuthUser | null) {
+  return (
+    !!a &&
+    !!b &&
+    a.uid === b.uid &&
+    a.displayName === b.displayName &&
+    a.email === b.email &&
+    a.avatarUrl === b.avatarUrl &&
+    a.emailVerified === b.emailVerified &&
+    a.signedInAt === b.signedInAt
+  )
+}
+
 /** Dependency injection keeps service lifecycle tests independent of the SDK. */
 export function createAuthService(
   load: () => Promise<AuthRuntime>,
@@ -77,7 +95,9 @@ export function createAuthService(
   const listeners = new Set<(user: AuthUser | null) => void>()
   let current: AuthUser | null = null
   let pending: Promise<AuthRuntime> | undefined
-  const emit = (user: AuthUser | null) => {
+  const emit = (next: AuthUser | null) => {
+    // Same details, same object: a token renewal must not re-run page loads.
+    const user = sameUser(current, next) ? current : next
     current = user
     rememberSession(user)
     for (const listener of listeners) listener(user)
@@ -147,6 +167,9 @@ export function createAuthService(
       emit(user)
       return user
     },
+    async emailConfirmed() {
+      return (await runtime()).emailConfirmed()
+    },
   }
 }
 
@@ -156,3 +179,4 @@ const ready = createAuthService(
 export const authService: AuthService = ready.service
 /** Call after following an email verification link to reload the user and token. */
 export const refreshAuthUser = ready.refreshUser
+export const isEmailConfirmed = ready.emailConfirmed

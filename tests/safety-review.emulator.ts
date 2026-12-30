@@ -21,8 +21,11 @@ import {
 } from '../scripts/safetyReview'
 import {
   backfillQueued,
+  finishRecheck,
   finishRequest,
+  listToRecheck,
   listToVerify,
+  queueUnreviewed,
   readVerification,
   recordVerdict,
 } from '../scripts/reviewQueue'
@@ -95,7 +98,6 @@ test('the bot admin approves, rejects and defers through the real rules and revi
             .exists,
         listToVerify: () => listToVerify(admin),
         finish: (c) => finishRequest(admin, c),
-        isAdmin: async (uid) => (await admin.doc(`admins/${uid}`).get()).exists,
         getReview: async (key) => {
           const snap = await getDoc(doc(botDb, 'safety_reviews', key))
           return snap.exists() ? (snap.data() as StoredReview) : null
@@ -146,7 +148,8 @@ test('the bot admin approves, rejects and defers through the real rules and revi
     // Held after reports: not published again by the bot.
     assert.equal(await status('agents/held-agent'), 'pending')
     assert.equal(summary.published, 5)
-    assert.equal(summary.approved, 2)
+    // The administrator's item passed the same check.
+    assert.equal(summary.approved, 3)
     assert.equal(summary.rejected, 2)
     assert.equal(summary.unsure, 1)
     assert.equal(
@@ -168,8 +171,12 @@ test('the bot admin approves, rejects and defers through the real rules and revi
         .exists,
       true,
     )
-    // The model was never asked about the rejected or the admin's item.
-    assert.equal(asked.length, 4)
+    // The model read everything that went live, the administrator's too.
+    assert.equal(asked.length, 5)
+    assert.equal(
+      (await admin.doc('safety_reviews/agent_boss-agent').get()).get('model'),
+      'fake',
+    )
 
     // The author reads the reasons; other people cannot.
     const verdict = await admin.doc('safety_reviews/agent_bad-agent').get()
@@ -296,15 +303,15 @@ test('author requests, the verify queue and the one-time backfill', async () => 
       false,
     )
 
-    // Items live before this flow get a queued verdict once; admins' do not.
-    assert.equal(await backfillQueued(admin), 2)
+    // Items live before this flow get a queued verdict once, whoever owns them.
+    assert.equal(await backfillQueued(admin), 3)
     assert.equal(
       (await admin.doc('safety_reviews/agent_legacy').get()).get('state'),
       'queued',
     )
     assert.equal(
-      (await admin.doc('safety_reviews/agent_boss-item').get()).exists,
-      false,
+      (await admin.doc('safety_reviews/agent_boss-item').get()).get('state'),
+      'queued',
     )
     assert.equal(await backfillQueued(admin), 0)
 
@@ -322,6 +329,114 @@ test('author requests, the verify queue and the one-time backfill', async () => 
     lists = await readVerification(admin)
     assert.ok(lists.verified.includes('agent_b'))
     assert.ok(!lists.unverified.includes('agent_b'))
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('the recheck finds Verified items no model has read, once, one per run', async () => {
+  const admin = new Firestore({ projectId: 'demo-agentlemon' })
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-agentlemon',
+    firestore: { rules: await readFile('firestore.rules', 'utf8') },
+  })
+  try {
+    await env.clearFirestore()
+    const add = async (
+      id: string,
+      review: Record<string, unknown> | null,
+      extra = {},
+    ) => {
+      await admin.doc(`agents/${id}`).set({
+        ...SEED_AGENTS[0],
+        id,
+        owner_uid: 'boss',
+        visibility: 'public',
+        review_status: 'approved',
+        ...extra,
+      })
+      if (review)
+        await admin
+          .doc(`safety_reviews/agent_${id}`)
+          .set({ kind: 'agent', item_id: id, ...review })
+      await recordVerdict(admin, `agent_${id}`, 'approved', 'h')
+    }
+    await add('starter', null)
+    await add('waved-through', { state: 'approved', model: null })
+    await add('read', { state: 'approved', model: 'm' })
+    await add('gone', null, { visibility: 'private' })
+    await add('in-source', null, { owner_uid: 'agentforge' })
+    await add(
+      'hidden',
+      { state: 'approved', model: null },
+      {
+        review_status: 'pending',
+      },
+    )
+    await add('edited', null)
+    await add('harmful', null)
+
+    // The first run collects the list. After it, the normal queue gives two of
+    // the items a verdict of their own.
+    await listToRecheck(admin)
+    const own = async (id: string, review: Record<string, unknown>) => {
+      const key = `agent_${id}`
+      await admin
+        .doc(`safety_reviews/${key}`)
+        .set({ kind: 'agent', item_id: id, ...review })
+      await recordVerdict(admin, key, String(review.state), 'h2')
+    }
+    await own('edited', { state: 'approved', model: 'm' })
+    const reasons = [{ quote: 'q', why: 'w', fix: 'f' }]
+    await own('harmful', { state: 'rejected', model: 'm', reasons })
+    await admin.doc('agents/harmful').update({ review_status: 'rejected' })
+
+    // One at a time. A hidden item is not read now, but loses its badge and its
+    // unread verdict, so restoring it never brings back an unread badge.
+    const seen: string[] = []
+    for (let i = 0; i < 6; i++) {
+      const [next] = await listToRecheck(admin)
+      if (!next) continue
+      assert.equal(next.recheck, true)
+      seen.push(next.id)
+      await finishRecheck(admin, next)
+    }
+    assert.deepEqual(seen.sort(), ['starter', 'waved-through'])
+    const { verified } = await readVerification(admin)
+    assert.ok(!verified.includes('agent_gone'))
+    assert.ok(verified.includes('agent_starter'))
+    assert.ok(verified.includes('agent_in-source'))
+    assert.ok(!verified.includes('agent_hidden'))
+    assert.equal(
+      (await admin.doc('safety_reviews/agent_hidden').get()).exists,
+      false,
+    )
+    // Nothing hidden sits in the queue, costing reads on every run.
+    assert.equal(
+      (
+        await admin
+          .collection('safety_reviews')
+          .where('state', '==', 'queued')
+          .get()
+      ).size,
+      0,
+    )
+    // A verdict the normal queue gave is left alone, reasons included.
+    const harmful = await admin.doc('safety_reviews/agent_harmful').get()
+    assert.equal(harmful.get('state'), 'rejected')
+    assert.deepEqual(harmful.get('reasons'), reasons)
+    assert.ok(verified.includes('agent_edited'))
+    // Public again: the export finds no verdict and queues it.
+    await admin.doc('agents/gone').update({ visibility: 'public' })
+    await queueUnreviewed(admin, [['agent_gone', 'a'.repeat(64)]])
+    assert.deepEqual(
+      (await listToVerify(admin)).map((c) => c.id),
+      ['gone'],
+    )
+
+    // Never collected a second time.
+    await add('later', null)
+    assert.deepEqual(await listToRecheck(admin), [])
   } finally {
     await env.cleanup()
   }

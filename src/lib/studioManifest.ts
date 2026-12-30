@@ -169,8 +169,19 @@ function fieldSchema(field: FieldDraft): JsonSchema {
   return description ? { ...base, description } : base
 }
 
+/** A row still exactly as added. It means nothing, so it is left out. */
+function isBlankField(field: FieldDraft): boolean {
+  return (
+    !field.name.trim() &&
+    !field.description.trim() &&
+    field.type === 'text' &&
+    field.required
+  )
+}
+
 /** Builds an object schema in the same shape as the seed agents use. */
-export function fieldsToSchema(fields: FieldDraft[]): JsonSchema {
+export function fieldsToSchema(all: FieldDraft[]): JsonSchema {
+  const fields = all.filter((f) => !isBlankField(f))
   const properties: Record<string, JsonSchema> = {}
   for (const field of fields) properties[field.name.trim()] = fieldSchema(field)
   const required = fields.filter((f) => f.required).map((f) => f.name.trim())
@@ -318,6 +329,7 @@ export function draftSchema(
   }
   const seen = new Set<string>()
   draft.fields.forEach((field) => {
+    if (isBlankField(field)) return
     const name = field.name.trim()
     const path = `${root}.properties.${field.key}`
     if (!name)
@@ -518,7 +530,7 @@ const STEP_LABELS: [string, string][] = [
 ]
 
 /** A reader-friendly name for a manifest path: "Instructions, step 3". */
-export function pathLabel(path: string): string {
+export function pathLabel(path: string, draft?: StudioDraft): string {
   const p = dottedPath(path)
   for (const [prefix, label] of STEP_LABELS) if (within(p, prefix)) return label
   let m = /^prompt_blueprint\.instructions(?:\.(\d+))?/.exec(p)
@@ -537,7 +549,13 @@ export function pathLabel(path: string): string {
   m = /^(input|output)_schema(?:\.properties\.([^.]+))?/.exec(p)
   if (m) {
     const side = m[1] === 'input' ? 'Input' : 'Output'
-    return m[2] ? `${side} field "${m[2]}"` : `${side} schema`
+    if (!m[2]) return `${side} schema`
+    // The field builder's own problems point at a row by its hidden key.
+    const fields = draft?.[m[1] as 'input' | 'output'].fields ?? []
+    const row = fields.findIndex((f) => f.key === m[2])
+    if (row < 0) return `${side} field "${m[2]}"`
+    const name = fields[row].name.trim()
+    return name ? `${side} field "${name}"` : `${side} field ${row + 1}`
   }
   return p
 }
