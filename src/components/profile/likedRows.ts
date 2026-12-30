@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { agentRepository } from '@/lib/agentRepository'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
+import { usePulled } from '@/lib/pulledList'
 import { parseKey, type SavedKey } from '@/lib/profileSaves'
 import { skillRepository } from '@/lib/skillRepository'
 import { publicCouncils } from '@/services/councilPublic'
 import type { AgentManifest } from '@/types/agent'
+import type { SkillIndexEntry } from '@/types/skill'
 
 export interface Row {
   key: SavedKey
@@ -20,12 +24,13 @@ type Source = Pick<Row, 'id' | 'name' | 'description' | 'author'>
 /**
  * Resolves Liked keys against the public catalog files. An item that is no
  * longer public simply drops out, so the tab never shows or links to anything
- * that is not public. Reads only static files.
+ * that is not public. Signed-in viewers also see newer versions, and lose
+ * items removed as harmful, without waiting for a rebuild.
  */
 function useRows(keys: readonly SavedKey[], extra: readonly Row[]) {
   const [data, setData] = useState<{
     agents: AgentManifest[]
-    skills: Source[]
+    skills: SkillIndexEntry[]
     councils: Source[]
   } | null>(null)
   useEffect(() => {
@@ -44,13 +49,24 @@ function useRows(keys: readonly SavedKey[], extra: readonly Row[]) {
       live = false
     }
   }, [])
+  const live = useLiveDelta(data !== null)
+  const pulled = usePulled()
+  const agents = useMemo(
+    () => mergeLive(data?.agents ?? [], live?.agents),
+    [data, live],
+  )
   const rows = useMemo(() => {
     if (!data) return null
+    const lists = {
+      agents,
+      skills: mergeLive(data.skills, live?.skills),
+      councils: data.councils,
+    }
     const found: Row[] = []
     for (const key of keys) {
       const parsed = parseKey(key)
-      if (!parsed) continue
-      const source = data[`${parsed.kind}s` as const].find(
+      if (!parsed || pulled.has(key)) continue
+      const source = (lists[`${parsed.kind}s` as const] as Source[]).find(
         (item) => item.id === parsed.id,
       )
       if (source)
@@ -67,8 +83,8 @@ function useRows(keys: readonly SavedKey[], extra: readonly Row[]) {
       }
     }
     return found
-  }, [data, keys, extra])
-  return { rows, agents: data?.agents ?? [] }
+  }, [data, agents, live, pulled, keys, extra])
+  return { rows, agents }
 }
 
 const NONE: readonly Row[] = []

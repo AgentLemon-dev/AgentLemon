@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore'
+import { pendingChanges } from './catalogChanges.ts'
 import { hidePulledCopies } from './pulledCopies.ts'
 
 export const HOLD_THRESHOLD = 3
@@ -32,6 +33,35 @@ export function shouldHold(item: {
 
 export function holdId(kind: string, id: string): string {
   return `${kind}_${id}`
+}
+
+/** Catalog sources that hold items. Likes and comments wait for the hourly run. */
+const ITEM_SOURCES = [
+  'agents',
+  'agent_versions',
+  'skills',
+  'skill_versions',
+  'councils',
+  'council_versions',
+  'featured',
+] as const
+/** An older marker means the export itself is failing: leave it to the hourly run. */
+export const FRESH_CHANGE_MS = 30 * 60 * 1000
+
+/**
+ * True when an item was approved, edited or taken down and the catalog has not
+ * caught up, so a rebuild should start now instead of within the hour.
+ */
+export async function itemsChanged(
+  db: Firestore,
+  now = Date.now(),
+): Promise<boolean> {
+  const pending = await Promise.all(
+    ITEM_SOURCES.map((source) => pendingChanges(db, source)),
+  )
+  return pending
+    .flat()
+    .some((marker) => now - marker.seconds * 1000 < FRESH_CHANGE_MS)
 }
 
 export async function runWatch(db: Firestore): Promise<number> {
@@ -116,11 +146,13 @@ async function main() {
   })
   // Counts only: the log is public.
   console.log(`Pulled items: ${copies.hidden} shared copies made private`)
+  const changed = await itemsChanged(db).catch(() => false)
+  if (changed) console.log('Items changed since the last export: rebuilding')
   // A non-zero `held` also rebuilds the catalog.
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `held=${held + copies.published}\n`,
+      `held=${held + copies.published + (changed ? 1 : 0)}\n`,
     )
   if (copies.failed > 0) {
     console.log(`::warning::${copies.failed} pulled copies not handled yet`)
