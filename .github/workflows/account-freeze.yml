@@ -1,9 +1,10 @@
 name: Account freeze
 
 # The sign-in side of a freeze (docs/ACCOUNT_FREEZE.md): disables the sign-in of
-# accounts an admin froze and re-enables unfrozen ones. The connector Worker
-# starts it every minute; GitHub's own timer is the backup. Any failure fails
-# the run and opens an issue, because the admin panel has promised the lock.
+# accounts an admin froze and re-enables unfrozen ones. The Freeze and Unfreeze
+# buttons start it, the connector Worker starts it every 10 minutes, and
+# GitHub's own timer is the backup. Any failure fails the run and opens an
+# issue, because the admin panel has promised the lock.
 on:
   schedule:
     - cron: '*/15 * * * *'
