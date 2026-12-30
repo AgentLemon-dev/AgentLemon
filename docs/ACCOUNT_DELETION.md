@@ -113,16 +113,20 @@ Search names of the sample items are never touched (they are not in the database
   review notes of deleted items, and the text of comments that were only hidden.
   Each deletion re-checks inside a transaction, so an item published during the
   sweep keeps its snapshot.
-- **The sweep never runs on a timer.** Its first run would also erase leftovers
-  of items deleted before launch, which is the one-time cleanup and needs
-  Aidan's OK. A manual run is a dry run unless `dry_run` is unticked. Until it
-  is run, the old versions of an item someone deletes themselves stay.
+- **The sweep runs by itself once a week** (`weekly-cleanup.yml`, Sundays; owner
+  decision, README section 4, 2026-12-30). It counts first and deletes nothing
+  if there are more than 100 leftovers, or more than 20 deleted items with
+  records still under them. A stopped or failed run opens one issue, "Weekly
+  cleanup needs a look", assigned to Aidan. GitHub's timer can run late or skip
+  a week, and nothing notices a skipped one. Versions of starter items are never
+  swept. It can still be run by hand from the Account deletion workflow with
+  `sweep` ticked, which has no limit.
 
 ## The one-time cleanup
 
 `npx tsx scripts/purgeDeleted.ts` counts, and changes nothing, unless given
-`--apply`. Against the live database it also needs `--really`. Written and
-tested on the emulator only; **not run on real data.**
+`--apply`. Against the live database it also needs `--really`. It ran on the live
+database for the first time on 2026-12-30 and removed 16 leftovers.
 
 ## Indexes
 

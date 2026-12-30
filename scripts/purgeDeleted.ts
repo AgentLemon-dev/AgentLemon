@@ -9,6 +9,7 @@
 import { pathToFileURL } from 'node:url'
 import { type Firestore } from 'firebase-admin/firestore'
 import { ITEM_COLLECTIONS, VERSIONS, type Report } from './accountErasure'
+import { readOfficial, SEED_OWNER } from './officialAccount'
 
 const itemRef = (db: Firestore, collection: string, id: string) =>
   db.doc(`${collection}/${id}`)
@@ -42,6 +43,13 @@ export async function purgeDeleted(
     }
   }
 
+  // Starter items change owner by hand (docs/OFFICIAL_ACCOUNT.md), in several
+  // steps, so their versions can differ from the item for a while. Never ours
+  // to delete.
+  const official = (await readOfficial(db))?.uid
+  const starter = (uid: unknown) =>
+    uid === SEED_OWNER || (official !== undefined && uid === official)
+
   // Old version snapshots of an item that is gone, or that someone else now
   // owns. The decision is made again inside a transaction right before the
   // delete, so an item published during the sweep never loses its snapshot.
@@ -58,8 +66,11 @@ export async function purgeDeleted(
           tx.get(itemRef),
         ])
         if (!version.exists) return false
-        if (item.exists && item.get('owner_uid') === version.get('owner_uid'))
-          return false
+        if (version.get('owner_uid') === SEED_OWNER) return false
+        if (item.exists) {
+          const [now, then] = [item.get('owner_uid'), version.get('owner_uid')]
+          if (now === then || starter(now)) return false
+        }
         if (options.apply) tx.delete(ref)
         return true
       })
