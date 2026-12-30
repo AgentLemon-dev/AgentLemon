@@ -139,6 +139,7 @@ async function seed(db: Firestore, app: App) {
   await put('content_reports/ABCD2345', {
     uid: ME,
     contactEmail: 'me@example.com',
+    signature: 'My Name',
     location: '/skills/their-skill',
     details: 'bad',
     status: 'new',
@@ -151,6 +152,7 @@ async function seed(db: Firestore, app: App) {
     status: 'new',
   })
   await put(`content_report_rate_limits/${ME}`, { count: 1 })
+  await put(`content_report_rate_limits/${ME}_intimate`, { count: 1 })
   await put('safety_reviews/skill_deleted-before', {
     owner_uid: ME,
     kind: 'skill',
@@ -298,6 +300,11 @@ test('an account request erases the person and leaves everyone else alone', asyn
     const mine = await db.doc('content_reports/ABCD2345').get()
     assert.equal(mine.get('uid'), undefined)
     assert.equal(mine.get('contactEmail'), '')
+    assert.equal(mine.get('signature'), undefined)
+    assert.equal(
+      (await db.doc(`content_report_rate_limits/${ME}_intimate`).get()).exists,
+      false,
+    )
     assert.equal(mine.get('details'), 'bad')
     assert.equal(
       (await db.doc('content_reports/WXYZ2345').get()).get('uid'),

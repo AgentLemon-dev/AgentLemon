@@ -130,6 +130,7 @@ for (const [device, engine] of [
                 .getByLabel('Password', { exact: true })
                 .fill(password)
             }
+            await dialog.getByRole('checkbox', { name: /13 or older/ }).check()
             let popups = 0
             page.on('popup', () => popups++)
             await dialog

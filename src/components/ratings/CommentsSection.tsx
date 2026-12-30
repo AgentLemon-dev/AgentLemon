@@ -22,6 +22,7 @@ import {
 } from '@/components/blocks/useWithoutBlockedComments'
 import { ConfirmEmailPrompt } from '@/components/auth/ConfirmEmailPrompt'
 import { ReportDialog } from './ReportDialog'
+import { ReportLink } from '@/components/legal/ReportLink'
 import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 
 interface CommentsSectionProps {
@@ -232,6 +233,13 @@ export function CommentsSection({
                       >
                         Delete
                       </button>
+                    )}
+                    {!uid && (
+                      <ReportLink
+                        path={`/${kind}s/${itemId}`}
+                        about={`comment by @${comment.author_handle}`}
+                        className="hover:underline"
+                      />
                     )}
                     {canReport && (
                       <button

@@ -15,6 +15,7 @@ import { withAuthDeadline } from './authDeadline'
 import { readBrowserTraits } from './googleSignIn'
 import { loadAuthService } from './loadAuthService'
 import { takeGoogleRedirect } from './redirectFlag'
+import { setDeleteOnly } from '@/lib/legal'
 import { hasSessionHint, setSessionHint } from './session'
 
 /**
@@ -49,6 +50,8 @@ export interface OpenSignInOptions {
   mode?: SignInMode
   /** One line shown at the top of the dialog, e.g. "Sign in to publish an agent." */
   reason?: string
+  /** Open ready to sign in without agreeing, only to delete the account. */
+  deleteOnly?: boolean
 }
 
 interface AuthContextValue {
@@ -187,6 +190,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await (await loadAuthService()).service.signOut()
         setSessionHint(false)
+        // The delete-only choice ends with the session it was made for.
+        setDeleteOnly(window.sessionStorage, false)
       },
     }),
     [status, user, dialog, openSignIn, closeSignIn, prepare],

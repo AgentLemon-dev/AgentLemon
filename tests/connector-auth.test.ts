@@ -858,6 +858,23 @@ for (const visibility of ['public', 'friends', 'private'] as const) {
   })
 }
 
+test('a connected app is refused until the Terms are accepted', async () => {
+  const client = accountFixture(true, { termsVersion: 'v1+v1' })
+  const { access_token } = await client.connect()
+  client.calls.length = 0
+  const response = await client.send(
+    rpc('account_status'),
+    '/account/mcp',
+    access_token,
+  )
+  await assert.rejects(toolBody(response), /need your acceptance/)
+  // The grant, then the agreement, and nothing of theirs after that.
+  assert.deepEqual(client.calls, [
+    'connector_grants/alice',
+    'users/alice/private/terms_agreement',
+  ])
+})
+
 test('a company that turned AI app connections off gets a clear answer, not a crash', async () => {
   const client = connectorClient({
     now: () => START,
@@ -885,4 +902,20 @@ test('a company that turned AI app connections off gets a clear answer, not a cr
     ((await answer.json()) as { error: string }).error,
     /your company may have this turned off/,
   )
+})
+
+test('the live connector requires acceptance of the live wording', async () => {
+  const client = accountFixture(true, { termsVersion: undefined })
+  const { access_token } = await client.connect()
+  const ask = () =>
+    client.send(rpc('account_status'), '/account/mcp', access_token)
+  await assert.rejects(toolBody(await ask()), /need your acceptance/)
+  client.documents.set(
+    'projects/agentforge-b10db/databases/(default)/documents/users/alice/private/terms_agreement',
+    {
+      fields: { version: { stringValue: '2026-12-30+2026-12-30' } },
+      updateTime: '2026-12-30T00:00:00Z',
+    },
+  )
+  await toolBody(await ask())
 })
