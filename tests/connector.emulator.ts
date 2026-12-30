@@ -24,6 +24,7 @@ import { createConnectorGrantStore } from '../src/services/connectorGrants'
 import { manifestSchema } from '../src/lib/manifestSchema'
 import { skillManifestSchema } from '../src/lib/skillSchema'
 import { SEED_AGENTS } from '../src/data/seedAgents'
+import { LEGAL_VERSION } from '../src/lib/legalVersion'
 import { connectorClient, NEEDS_AUTH, rpc, toolBody } from './connectorFixture'
 import { skill } from './skillFixture'
 
@@ -155,11 +156,16 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
         ['alice', alice],
         ['bob', bob],
         ['charlie', charlie],
-      ] as const)
+      ] as const) {
         await setDoc(doc(db, 'users', user.uid), {
           handle,
           display_name: handle,
         })
+        // A connected app only works for someone who accepted the live Terms.
+        await setDoc(doc(db, 'users', user.uid, 'private', 'terms_agreement'), {
+          version: LEGAL_VERSION,
+        })
+      }
       await Promise.all([
         setDoc(
           doc(db, 'agents', 'alice-private'),

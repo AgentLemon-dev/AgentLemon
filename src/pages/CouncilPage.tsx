@@ -4,6 +4,7 @@ import { useSavedCopy } from '@/components/me/SavedOrigin'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { ItemSaveActions } from '@/components/detail/ItemSaveActions'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
+import { ReportLink } from '@/components/legal/ReportLink'
 import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
 import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
@@ -365,6 +366,12 @@ export default function CouncilPage() {
                   kind: ref.kind,
                   name: view.details[index]?.name ?? ref.id,
                 }))}
+              />
+            )}
+            {view.public && !uid && (
+              <ReportLink
+                path={`/councils/${council.id}`}
+                className={secondaryButton}
               />
             )}
             {view.public && uid && uid !== council.author.uid && (

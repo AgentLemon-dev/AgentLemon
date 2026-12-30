@@ -16,6 +16,7 @@ on:
       - 'src/lib/publishingPrivacy.ts'
       - 'src/lib/selfContained.ts'
       - 'src/lib/stacks.ts'
+      - 'src/lib/legalVersion.ts'
       - 'src/lib/pulled.ts'
       - 'src/lib/savedCopies.ts'
       - 'src/lib/semver.ts'
@@ -41,6 +42,7 @@ on:
       - 'src/lib/publishingPrivacy.ts'
       - 'src/lib/selfContained.ts'
       - 'src/lib/stacks.ts'
+      - 'src/lib/legalVersion.ts'
       - 'src/lib/pulled.ts'
       - 'src/lib/savedCopies.ts'
       - 'src/lib/semver.ts'
@@ -88,7 +90,7 @@ jobs:
         run: npm run check
 
       - name: Test
-        run: npx tsx --test tests/connector.test.ts tests/connector-auth.test.ts
+        run: npx tsx --test tests/connector.test.ts tests/connector-auth.test.ts tests/connector-terms.test.ts
 
       - name: Benchmark private saves in workerd
         run: npm --prefix packages/connector run benchmark

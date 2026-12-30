@@ -44,6 +44,7 @@ import {
   type OAuthOptions,
 } from './oauth'
 import { FirestoreError } from './firebase'
+import { createTermsCheck, termsMessage } from './terms'
 
 export const CATALOG_URL = `${SITE_ORIGIN}/catalog.json`
 export const SITE_URL = SITE_ORIGIN
@@ -63,6 +64,8 @@ export interface ConnectorOptions extends OAuthOptions {
   /** Injected in tests. Defaults to the global fetch. */
   fetchCatalog?: (url: string) => Promise<Response>
   now?: () => number
+  /** The wording people must have accepted; null turns the check off. Tests only. */
+  termsVersion?: string | null
   /** Starts a waiting job early (wake.ts). */
   wake?: {
     path: string
@@ -78,6 +81,7 @@ export function createConnector(options: ConnectorOptions = {}) {
       fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }))
   const now = options.now ?? Date.now
   const oauth = createOAuth(options)
+  const accepted = createTermsCheck(now, options.termsVersion)
   // The snapshot bundled at deploy time is the fallback of last resort.
   // Public /mcp clients have no get_item, so their "not public" errors point
   // at the account connector; /account/mcp clients are told to use get_item.
@@ -315,9 +319,11 @@ export function createConnector(options: ConnectorOptions = {}) {
         resolve,
         readSkill[hint],
         accountPath
-          ? (name, args) => {
+          ? async (name, args) => {
               if (!authorization)
                 throw new Error('Account sign-in is required.')
+              if (!(await accepted(authorization.db, authorization.access.uid)))
+                throw new Error(termsMessage(SITE_URL))
               return runAccountTool(name, args, {
                 ...authorization,
                 now,

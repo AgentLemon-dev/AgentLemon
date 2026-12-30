@@ -32,6 +32,11 @@ test('static pages match, with or without one trailing slash', () => {
     ['/review', 'review'],
     ['/admin/demo-requests', 'demo-requests'],
     ['/admin/bug-reports', 'bug-reports'],
+    ['/report-content', 'content-report'],
+    ['/admin/content-reports', 'content-reports'],
+    ['/terms', 'terms'],
+    ['/terms/', 'terms'],
+    ['/privacy', 'privacy'],
     ['/review/', 'review'],
     ['/suggestions', 'suggestions'],
     ['/suggestions/', 'suggestions'],
@@ -55,6 +60,21 @@ test('Agents and Search have titles, and Settings is open to signed-out visitors
     'Bug reports · AgentLemon',
   )
   assert.ok(SIGNED_IN_ROUTES.includes('bug-reports'))
+  assert.equal(
+    routeTitle(matchRoute('/terms')),
+    'Terms of Service · AgentLemon',
+  )
+  assert.equal(
+    routeTitle(matchRoute('/privacy')),
+    'Privacy Policy · AgentLemon',
+  )
+  assert.equal(
+    routeTitle(matchRoute('/report-content')),
+    'Report content · AgentLemon',
+  )
+  // Reporting and the legal pages work without an account.
+  for (const name of ['content-report', 'terms', 'privacy'] as const)
+    assert.ok(!SIGNED_IN_ROUTES.includes(name), name)
   assert.ok(!SIGNED_IN_ROUTES.includes('settings'))
   assert.ok(!SIGNED_IN_ROUTES.includes('agents'))
   assert.ok(!SIGNED_IN_ROUTES.includes('search'))
@@ -135,6 +155,7 @@ test('every route has a title and the gated set is exact', () => {
   assert.deepEqual([...SIGNED_IN_ROUTES].sort(), [
     'bug-reports',
     'connections',
+    'content-reports',
     'find-people',
     'me',
     'review',

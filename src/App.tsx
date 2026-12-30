@@ -17,6 +17,8 @@ import { legacyRedirect, type RouteName } from './router/routes'
 // Every page but the home page is its own chunk. None of them, and nothing
 // that reaches Firebase, is in the startup bundle (tests/auth-ui.test.ts).
 const FrozenNotice = lazy(() => import('./components/nav/FrozenNotice'))
+// Signed-in people only, so it is not in the startup bundle.
+const TermsGate = lazy(() => import('./components/legal/TermsGate'))
 const CompanyLimits = lazy(() => import('./components/company/CompanyLimits'))
 const CompanyOffPage = lazy(() =>
   import('./components/company/CompanyOff').then((module) => ({
@@ -54,6 +56,10 @@ const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   'demo-requests': lazy(() => import('./pages/DemoRequestsPage')),
   'bug-report': lazy(() => import('./pages/BugReportPage')),
   'bug-reports': lazy(() => import('./pages/BugReportsPage')),
+  'content-report': lazy(() => import('./pages/ContentReportPage')),
+  'content-reports': lazy(() => import('./pages/ContentReportsPage')),
+  terms: lazy(() => import('./pages/TermsPage')),
+  privacy: lazy(() => import('./pages/PrivacyPage')),
   enterprise: lazy(() => import('./pages/EnterprisePage')),
   suggestions: lazy(() => import('./pages/SuggestionsPage')),
   academy: lazy(() => import('./pages/AcademyPage')),
@@ -79,6 +85,7 @@ const ROOM_PAGES: readonly RouteName[] = ['rooms', 'room']
 /** The shell: nav, the routed page, the footer. */
 export default function App() {
   const { route, location, go } = useRoute()
+  const { user } = useAuth()
 
   // The catalog moved to /agents, so an old /?agent=<id> link goes there.
   const redirect = legacyRedirect(
@@ -116,6 +123,11 @@ export default function App() {
     <div className="flex min-h-dvh flex-col max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <TopNav />
       <FirstVisitPrompt />
+      {user && (
+        <Suspense fallback={null}>
+          <TermsGate key={user.uid} uid={user.uid} />
+        </Suspense>
+      )}
       <BlocksSync />
       <Suspense fallback={null}>
         <FrozenNotice />
@@ -144,6 +156,15 @@ export default function App() {
         <div className={cn('flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-3xl bg-surface px-6 py-6 text-sm text-fg-muted sm:px-8', route.name === 'enterprise' && 'pr-44 sm:pr-52')}>
           <Link to="/about" className="rounded-full hover:text-fg">
             About AgentLemon
+          </Link>
+          <Link to="/terms" className="rounded-full hover:text-fg">
+            Terms
+          </Link>
+          <Link to="/privacy" className="rounded-full hover:text-fg">
+            Privacy
+          </Link>
+          <Link to="/report-content" className="rounded-full hover:text-fg">
+            Report content
           </Link>
           <BugReportFooterLink />
           <a

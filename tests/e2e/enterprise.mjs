@@ -173,6 +173,7 @@ for (const width of [1440, 375]) {
     await button('Sign in').click()
     await auth.getByLabel('Email', { exact: true }).fill(email)
     await auth.getByLabel('Password', { exact: true }).fill(password)
+    await auth.getByRole('checkbox', { name: /13 or older/ }).check()
     await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
 
     await heading('Your workspace').waitFor()
@@ -499,6 +500,7 @@ test('A personal email is told to use a work email for the demo', async (t) => {
   const auth = page.getByRole('dialog', { name: 'Sign in to AgentLemon' })
   await auth.getByLabel('Email', { exact: true }).fill(email)
   await auth.getByLabel('Password', { exact: true }).fill(password)
+  await auth.getByRole('checkbox', { name: /13 or older/ }).check()
   await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
   await main.getByText(/Demo workspaces need a work email/).waitFor()
   // Neither button could do anything for this account.
@@ -530,6 +532,7 @@ test('A personal email is told to use a work email for the demo', async (t) => {
   await main.getByRole('button', { name: 'I already have an account' }).click()
   await auth.getByLabel('Email', { exact: true }).fill(work)
   await auth.getByLabel('Password', { exact: true }).fill(password)
+  await auth.getByRole('checkbox', { name: /13 or older/ }).check()
   await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
   await main.getByLabel('Company name').fill('New company')
   await main.getByRole('button', { name: 'Get your code' }).click()

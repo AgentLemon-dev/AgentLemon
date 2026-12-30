@@ -47,6 +47,7 @@ import './freeze.emulator'
 import './follows.emulator'
 import './profile-details.emulator'
 import './profile-saves.emulator'
+import './legal.emulator'
 import './member-rules.emulator'
 
 async function snapshotPublicFiles() {
