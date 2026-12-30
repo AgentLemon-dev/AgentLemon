@@ -118,5 +118,8 @@ function createStubAuth(): LoadedAuth {
       if (current) set({ ...current, emailVerified: true })
       return current
     },
+    async emailConfirmed() {
+      return current?.emailVerified ?? false
+    },
   }
 }

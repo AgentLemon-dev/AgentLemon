@@ -878,15 +878,16 @@ service cloud.firestore {
         }
         allow get: if signedIn() && request.auth.uid == userId
           && readableAgent(get(agentPath(agentId)).data);
-        allow create: if canVote() && companyAllows(['vote'])
+        allow create: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && validAgentVoteDelta(agentId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
-        allow update: if canVote() && companyAllows(['vote'])
+        allow update: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && resource.data.value != request.resource.data.value
           && validAgentVoteDelta(agentId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
+        // Taking your own vote back stays open to an unconfirmed account.
         allow delete: if canVote()
           && validAgentVoteDelta(agentId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
@@ -1101,15 +1102,16 @@ service cloud.firestore {
         }
         allow get: if signedIn() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data);
-        allow create: if canVote() && companyAllows(['vote'])
+        allow create: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && validSkillVoteDelta(skillId)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
-        allow update: if canVote() && companyAllows(['vote'])
+        allow update: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && resource.data.value != request.resource.data.value
           && validSkillVoteDelta(skillId)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
+        // Taking your own vote back stays open to an unconfirmed account.
         allow delete: if canVote()
           && validSkillVoteDelta(skillId)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
@@ -1589,6 +1591,10 @@ service cloud.firestore {
     function publicPremadeRoom(data) {
       return data.kind == 'premade' && data.visibility == 'public';
     }
+    // The company switch covers reading. Removing your own message stays possible.
+    function companyOpensRooms() {
+      return isAdmin() || companyAllows(['rooms_open']);
+    }
     function readableChatRoom(roomId) {
       return signedIn() && publicPremadeRoom(get(chatRoomPath(roomId)).data);
     }
@@ -1660,8 +1666,9 @@ service cloud.firestore {
         && data.created_at == request.time && data.dismissed == false;
     }
     match /chat_rooms/{roomId} {
-      allow get: if signedIn() && (isAdmin() || !exists(chatRoomPath(roomId)) || publicPremadeRoom(resource.data));
-      allow list: if signedIn() && bounded() && (isAdmin() || publicPremadeRoom(resource.data));
+      allow get: if signedIn() && companyOpensRooms()
+        && (isAdmin() || !exists(chatRoomPath(roomId)) || publicPremadeRoom(resource.data));
+      allow list: if signedIn() && bounded() && companyOpensRooms() && (isAdmin() || publicPremadeRoom(resource.data));
       allow create: if isAdmin() && validChatSlug(roomId, 64) && validChatRoom(request.resource.data)
         && request.resource.data.created_at == request.time && request.resource.data.created_by == request.auth.uid
         && request.resource.data.archived == false;
@@ -1669,9 +1676,9 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'slow_mode_seconds', 'archived']);
 
       match /messages/{messageId} {
-        allow get: if readableChatRoom(roomId);
-        allow list: if bounded() && readableChatRoom(roomId);
-        allow create: if activeVerified() && companyAllows(['rooms']) && validChatPost(roomId, messageId, request.resource.data);
+        allow get: if readableChatRoom(roomId) && companyOpensRooms();
+        allow list: if bounded() && readableChatRoom(roomId) && companyOpensRooms();
+        allow create: if activeVerified() && companyAllows(['rooms', 'rooms_open']) && validChatPost(roomId, messageId, request.resource.data);
         // Keep the timestamp and author for the thread, while removing the content.
         allow update: if readableChatRoom(roomId)
           && (request.auth.uid == resource.data.author_uid || isAdmin())
@@ -1780,7 +1787,7 @@ service cloud.firestore {
             && next.updated_at == request.time
             && next.off is list && next.off.size() == next.off.toSet().size()
             && next.off.hasOnly(['browse', 'save', 'public', 'friends', 'comment', 'vote', 'follow',
-              'rooms', 'profile', 'stacks', 'connector', 'library_add', 'library_download'])
+              'rooms', 'profile', 'stacks', 'connector', 'library_add', 'library_download', 'rooms_open'])
             && change.at == request.time && change.by == request.auth.uid
             && next.off.toSet() == (change.allowed
               ? before.toSet().difference([change.rule].toSet())

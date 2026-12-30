@@ -12,10 +12,14 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
   type Firestore as ClientFirestore,
 } from 'firebase/firestore'
@@ -601,6 +605,42 @@ test('only administrators change the rules, and every change is recorded', async
     await assert.rejects(
       createAgentStore(t.boss, 'boss').createAgent(agent('late', 'public')),
     )
+  } finally {
+    await t.done()
+  }
+})
+
+test('blocking rooms stops members reading and posting', async () => {
+  const t = await setup()
+  try {
+    await post(t.outsider, 'outsider')
+    const list = (db: ClientFirestore) =>
+      getDocs(
+        query(
+          collection(db, 'chat_rooms'),
+          where('kind', '==', 'premade'),
+          where('visibility', '==', 'public'),
+          limit(50),
+        ),
+      )
+    const messages = (db: ClientFirestore) =>
+      getDocs(query(collection(db, 'chat_rooms/general/messages'), limit(50)))
+    const room = (db: ClientFirestore) => getDoc(doc(db, 'chat_rooms/general'))
+    const reads = [list, messages, room]
+    for (const read of reads) await assertSucceeds(read(t.mel))
+    await t.flip('rooms_open', false)
+    for (const read of reads) {
+      await assertFails(read(t.mel))
+      await assertFails(read(t.joiner))
+      await assertSucceeds(read(t.boss))
+      await assertSucceeds(read(t.outsider))
+    }
+    await assert.rejects(post(t.mel, 'mel'))
+    await t.flip('rooms_open', true)
+    // Posting can be off on its own.
+    await t.flip('rooms', false)
+    for (const read of reads) await assertSucceeds(read(t.mel))
+    await assert.rejects(post(t.mel, 'mel'))
   } finally {
     await t.done()
   }

@@ -83,10 +83,8 @@ const sampleLibrary = [
 const hasPersonalEmail = (user: { email: string } | null) =>
   isPersonalEmailDomain(user?.email.split('@')[1] ?? '')
 
-function EnterpriseLanding({ children }: { children?: ReactNode }) {
+function EnterpriseLanding() {
   const auth = useAuth()
-  const signedOut = auth.status === 'signed-out'
-  const personal = hasPersonalEmail(auth.user)
   const walkthrough = useRef<HTMLButtonElement>(null)
   const [walkthroughOpen, setWalkthroughOpen] = useState(false)
 
@@ -116,29 +114,16 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
               your team builds.
             </p>
 
-            {signedOut ? <StartActions /> : children}
-
-            <div
-              className={cn(
-                'flex flex-wrap gap-x-6',
-                (signedOut || personal) && '-mt-5',
-              )}
+            <StartActions />
+            <button
+              ref={walkthrough}
+              type="button"
+              className={textAction}
+              aria-haspopup="dialog"
+              onClick={() => setWalkthroughOpen(true)}
             >
-              {auth.user && !personal && (
-                <Link className={textAction} to="/enterprise?tour">
-                  Take a quick tour
-                </Link>
-              )}
-              <button
-                ref={walkthrough}
-                type="button"
-                className={textAction}
-                aria-haspopup="dialog"
-                onClick={() => setWalkthroughOpen(true)}
-              >
-                Book a walkthrough
-              </button>
-            </div>
+              Book a walkthrough
+            </button>
           </div>
 
           <section
@@ -183,39 +168,35 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
 
 const workspacePath = '/enterprise?workspace'
 
-/** The ways to start, for anyone not yet signed in with a work email. */
+/** The ways to start: the same for every visitor, whatever their account. */
 function StartActions() {
   const auth = useAuth()
   const { go } = useRoute()
+  const outlined = cn(secondaryButtonClass, 'border border-line')
   return (
-    <div className="mt-1">
-      <div className="flex flex-wrap gap-3">
-        <Link to="/enterprise?tour" className={primaryButtonClass}>
-          Take a quick tour
-          <ArrowIcon />
-        </Link>
-        <Link
-          to="/enterprise?setup"
-          className={cn(secondaryButtonClass, 'border border-line')}
-        >
-          Register your company
-        </Link>
-      </div>
+    <div className="mt-1 grid w-full max-w-md gap-3 sm:grid-cols-2">
+      <Link
+        to="/enterprise?tour"
+        className={cn(primaryButtonClass, 'sm:col-span-2')}
+      >
+        Take a quick tour
+        <ArrowIcon />
+      </Link>
+      <Link to="/enterprise?setup" className={outlined}>
+        Register your company
+      </Link>
       <button
         type="button"
-        className="group mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg"
+        className={outlined}
         onClick={() => {
           // The sign-in window opens over the workspace page, so signing in
           // leads straight there.
           go(workspacePath)
-          if (!auth.user)
+          if (auth.status === 'signed-out')
             auth.openSignIn({ reason: 'Sign in using your company email.' })
         }}
       >
-        Already registered?{' '}
-        <span className="font-semibold text-fg underline underline-offset-4 group-hover:text-accent-fg">
-          Sign in
-        </span>
+        Open your workspace
       </button>
     </div>
   )
@@ -493,17 +474,13 @@ export default function EnterprisePage() {
   }
 
   const workspace = params.has('workspace')
+  if (!setup && !workspace) return <EnterpriseLanding />
+
   let actions: ReactNode
   if (auth.status === 'restoring') actions = restoring
-  else if (!user)
-    actions = setup ? <SetupSignIn /> : workspace && <WorkspaceSignIn />
+  else if (!user) actions = workspace ? <WorkspaceSignIn /> : <SetupSignIn />
   else if (hasPersonalEmail(user))
-    actions =
-      setup || workspace ? (
-        <PersonalEmail email={user.email} setup={setup} />
-      ) : (
-        <StartActions />
-      )
+    actions = <PersonalEmail email={user.email} setup={!workspace} />
   else if (!user.emailVerified) actions = <VerifyEmail />
   else
     actions = (
@@ -512,42 +489,38 @@ export default function EnterprisePage() {
           uid={user.uid}
           email={user.email}
           view={workspace ? view : undefined}
-          setup={setup}
           onInfo={setInfo}
         />
       </VerifiedSession>
     )
-  if (setup || workspace) {
-    const title = !workspace
-      ? 'Company setup'
-      : auth.status === 'signed-out'
-        ? 'Sign in to your workspace'
-        : view === 'library'
-          ? 'Company library'
-          : view === 'access'
-            ? 'Employee access'
-            : view === 'rules'
-              ? 'Member rules'
-              : info
-                ? `${info.name} workspace`
-                : 'Your workspace'
-    const inside = workspace && view !== 'home' && info?.admin
-    return (
-      <PageShell
-        title={title}
-        wide={workspace && (view === 'home' || view === 'library')}
+  const title = !workspace
+    ? 'Company setup'
+    : auth.status === 'signed-out'
+      ? 'Sign in to your workspace'
+      : view === 'library'
+        ? 'Company library'
+        : view === 'access'
+          ? 'Employee access'
+          : view === 'rules'
+            ? 'Member rules'
+            : info
+              ? `${info.name} workspace`
+              : 'Your workspace'
+  const inside = workspace && view !== 'home' && info?.admin
+  return (
+    <PageShell
+      title={title}
+      wide={workspace && (view === 'home' || view === 'library')}
+    >
+      <Link
+        className={textAction}
+        to={inside ? '/enterprise?workspace' : '/enterprise'}
       >
-        <Link
-          className={textAction}
-          to={inside ? '/enterprise?workspace' : '/enterprise'}
-        >
-          {inside ? 'Back to workspace home' : 'Back to Enterprise Beta'}
-        </Link>
-        {actions}
-      </PageShell>
-    )
-  }
-  return <EnterpriseLanding>{actions}</EnterpriseLanding>
+        {inside ? 'Back to workspace home' : 'Back to Enterprise Beta'}
+      </Link>
+      {actions}
+    </PageShell>
+  )
 }
 
 function DemoWorkspace({ uid, email }: { uid: string; email: string }) {
@@ -734,12 +707,10 @@ function Workspace({
   uid,
   email,
   view,
-  setup,
   onInfo,
 }: CompanyAccount & {
-  /** Undefined on the landing page, which only offers the way in. */
+  /** Undefined on the company setup page. */
   view?: WorkspaceView
-  setup: boolean
   onInfo: (info: WorkspaceInfo) => void
 }) {
   const { go } = useRoute()
@@ -780,7 +751,6 @@ function Workspace({
         uid={uid}
         email={email}
         domain={domain}
-        open={setup}
         joining={view !== undefined}
       />
     )
@@ -792,9 +762,17 @@ function Workspace({
     )
   if (!view)
     return (
-      <Link to="/enterprise?workspace" className={primaryButtonClass}>
-        Open your workspace <ArrowIcon />
-      </Link>
+      <section className={panel}>
+        <h2 className="text-2xl font-semibold">
+          Your company is already registered
+        </h2>
+        <p className="text-base break-words">
+          You’re signed in as {email} and you’re in the workspace for {domain}.
+        </p>
+        <Link to={workspacePath} className={primaryButtonClass}>
+          Open your workspace <ArrowIcon />
+        </Link>
+      </section>
     )
   return (
     <Repository
@@ -813,11 +791,9 @@ function CompanySetup({
   uid,
   email,
   domain,
-  open,
   joining,
 }: CompanyAccount & {
   domain: string
-  open: boolean
   /** They came to open a workspace, so asking to join comes first. */
   joining: boolean
 }) {
@@ -919,7 +895,7 @@ function CompanySetup({
         Access requested. Waiting for your company administrator’s approval.
       </p>
     )
-  if (!open && joining && !challenge)
+  if (joining && !challenge)
     return (
       <section className={panel}>
         <h2 className="text-2xl font-semibold">Ask to join your company</h2>
@@ -944,11 +920,11 @@ function CompanySetup({
         {message && <p role="status">{message}</p>}
       </section>
     )
-  if (!open)
+  if (joining)
     return (
       <>
         <Link to="/enterprise?setup" className={primaryButtonClass}>
-          {challenge ? 'Continue company setup' : 'Register your company'}
+          Continue company setup
         </Link>
         <button
           type="button"
@@ -1218,7 +1194,6 @@ function Repository({
                 aria-hidden="true"
               />
             }
-            className="bg-accent text-accent-ink"
           >
             {items.length === 0
               ? 'Add the first agent or skill for your team.'
@@ -1234,7 +1209,6 @@ function Repository({
                 aria-hidden="true"
               />
             }
-            className="bg-surface text-fg"
             badge={requests.length > 0 && `${requests.length} waiting`}
           >
             {count(
@@ -1256,7 +1230,6 @@ function Repository({
                 aria-hidden="true"
               />
             }
-            className="bg-surface text-fg"
           >
             Choose what members can and can’t do.
           </Door>

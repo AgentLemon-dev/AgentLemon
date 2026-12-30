@@ -48,6 +48,12 @@ export const MEMBER_FEATURES = [
     help: 'Follow other accounts.',
   },
   {
+    id: 'rooms_open',
+    group: 'Community',
+    name: 'Open rooms',
+    help: 'See the chat rooms and read messages. Turning this off blocks Rooms completely, posting included.',
+  },
+  {
     id: 'rooms',
     group: 'Community',
     name: 'Post in rooms',

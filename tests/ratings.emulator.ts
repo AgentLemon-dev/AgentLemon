@@ -316,6 +316,27 @@ test('R-09: a vote with an invalid value is denied', async () =>
     await assertFails(rawVote(as('bob'), 'bob', { value: 'up', extra: 1 }))
   }))
 
+test('R-32: an unverified email cannot cast or change a vote, only take it back', async () =>
+  scenario(async ({ as, peek }) => {
+    const items = [
+      ['agent', AGENT, 'agents'],
+      ['skill', SKILL, 'skills'],
+      ['agent', FRIENDS, 'agents'],
+    ] as const
+    for (const [kind, id, col] of items) {
+      const vote = `${col}/${id}/votes/bob`
+      await assertFails(castVote(as('bob', false), kind, id, 'bob', 'up'))
+      await assertFails(castVote(as('bob', false), kind, id, 'bob', 'down'))
+      assert.equal((await peek(vote)).exists(), false)
+      // The same account votes as soon as its token says verified.
+      await assertSucceeds(castVote(as('bob'), kind, id, 'bob', 'up'))
+      await assertFails(castVote(as('bob', false), kind, id, 'bob', 'down'))
+      assert.equal((await peek(vote)).get('value'), 'up')
+      await assertSucceeds(castVote(as('bob', false), kind, id, 'bob', 'up'))
+      assert.equal((await peek(vote)).exists(), false)
+    }
+  }))
+
 /* ---------- Comments: R-10 to R-20 ---------- */
 
 test('R-10: a signed-in user posts a valid comment on a public approved agent', async () =>

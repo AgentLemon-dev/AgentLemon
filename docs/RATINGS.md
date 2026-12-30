@@ -13,6 +13,7 @@
 > - New stars are refused. A legacy star can still be deleted, and a vote converts it. Agent thumbs down are counted with an aggregation query (one billed read per 1,000 votes).
 > - Export marker ids are `agents_<id>` and `skills_<id>`. A marker needs a public approved parent, and a vote marker needs the caller's own vote document to change in the same commit.
 > - Comments are readable only where the item is readable (bounded lists), need a profile, and must carry the profile's exact username. The static file keeps the newest 50 non-deleted comments, oldest first. This needs the composite index on `comments` in `firestore.indexes.json`.
+> - Casting or changing a vote needs a confirmed email, like a comment (2026-12-30). Taking your own vote back does not.
 > - Owner edits and edit approvals keep a skill's live vote counts.
 
 **Scope:** agents and skills. Councils reuse the same sub-collections when P3-14 lands; this document notes where.
@@ -692,6 +693,7 @@ All tests use the Firestore emulator with pre-seeded user, admin, and agent docu
 | R-29 | Comment on a public approved skill                                                           | Allowed                                                   |
 | R-30 | Export marker is written when a vote is cast on a public approved agent (same commit)        | Allowed; marker document exists                           |
 | R-31 | Export marker write omitted on a vote for a non-public agent                                 | Allowed (no marker)                                       |
+| R-32 | User with unverified email casts, changes or takes back a vote                               | Cast and change denied; taking back allowed               |
 
 ### 10.2 Exporter tests (`tests/catalog-export.test.ts` extensions)
 

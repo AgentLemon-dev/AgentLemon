@@ -1,4 +1,5 @@
-import { lazy, Suspense, useLayoutEffect, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, type ComponentType } from 'react'
+import { useAuth } from './auth/AuthProvider'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
@@ -8,6 +9,7 @@ import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
 import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink'
 import { useCompanyLimits } from './lib/companyLimits'
+import { preloadablePage, whenIdle } from './lib/preloadPage'
 import { HomePage } from './pages/HomePage'
 import { Link, useRoute } from './router/Router'
 import { legacyRedirect, type RouteName } from './router/routes'
@@ -22,8 +24,13 @@ const CompanyOffPage = lazy(() =>
   })),
 )
 const RoomsPage = lazy(() => import('./pages/RoomsPage'))
+// The main pages also download in the background, before anyone clicks them.
+const AgentsPage = preloadablePage(() => import('./pages/AgentsPage'))
+const CouncilsPage = preloadablePage(() => import('./pages/CouncilsPage'))
+const StacksPage = preloadablePage(() => import('./pages/StacksPage'))
+const SkillsPage = preloadablePage(() => import('./pages/SkillsPage'))
 const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
-  agents: lazy(() => import('./pages/AgentsPage')),
+  agents: AgentsPage,
   search: lazy(() => import('./pages/SearchPage')),
   about: lazy(() => import('./pages/AboutPage')),
   me: lazy(() => import('./pages/MePage')),
@@ -36,12 +43,12 @@ const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   rooms: RoomsPage,
   room: RoomsPage,
   profile: lazy(() => import('./pages/ProfilePage')),
-  councils: lazy(() => import('./pages/CouncilsPage')),
+  councils: CouncilsPage,
   council: lazy(() => import('./pages/CouncilPage')),
   'council-member': lazy(() => import('./pages/CouncilMemberPage')),
-  stacks: lazy(() => import('./pages/StacksPage')),
+  stacks: StacksPage,
   'stack-settings': lazy(() => import('./pages/StackSettingsPage')),
-  skills: lazy(() => import('./pages/SkillsPage')),
+  skills: SkillsPage,
   'skill-upload': lazy(() => import('./pages/SkillUploadPage')),
   skill: lazy(() => import('./pages/SkillPage')),
   'demo-requests': lazy(() => import('./pages/DemoRequestsPage')),
@@ -67,6 +74,7 @@ const BROWSE_PAGES: readonly RouteName[] = [
   'suggestions',
 ]
 const STACK_PAGES: readonly RouteName[] = ['stacks', 'stack-settings']
+const ROOM_PAGES: readonly RouteName[] = ['rooms', 'room']
 
 /** The shell: nav, the routed page, the footer. */
 export default function App() {
@@ -82,10 +90,24 @@ export default function App() {
     if (redirect) go(redirect, { replace: true })
   }, [redirect, go])
 
+  const { status } = useAuth()
+  useEffect(() => {
+    if (status === 'restoring') return
+    return whenIdle(() => {
+      void AgentsPage.preload()
+      void SkillsPage.preload()
+      void CouncilsPage.preload()
+      // Stacks brings the Firestore code with it, which a signed-out visitor
+      // must not download (README 7.2).
+      if (status === 'signed-in') void StacksPage.preload()
+    })
+  }, [status])
+
   const limits = useCompanyLimits()
   const companyOff =
     (limits.includes('browse') && BROWSE_PAGES.includes(route.name)) ||
-    (limits.includes('stacks') && STACK_PAGES.includes(route.name))
+    (limits.includes('stacks') && STACK_PAGES.includes(route.name)) ||
+    (limits.includes('rooms_open') && ROOM_PAGES.includes(route.name))
   const Page = route.name === 'home' ? null : PAGES[route.name]
   const pageKey = `${route.name}:${route.name === 'agents' ? '' : (route.params.handle ?? route.params.id ?? '')}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`
 
