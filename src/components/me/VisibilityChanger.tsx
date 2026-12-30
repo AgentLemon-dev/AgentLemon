@@ -1,3 +1,4 @@
+import { useCompanyLimits } from '@/lib/companyLimits'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { choicesFor } from '@/lib/privateAccount'
 import { useId, useState } from 'react'
@@ -28,7 +29,8 @@ export function VisibilityChanger({
   )
   const name = useId()
   const isPrivate = useAccountPrivate()
-  const options = choicesFor(VISIBILITY_CHOICES, isPrivate).filter(
+  const companyOff = useCompanyLimits()
+  const options = choicesFor(VISIBILITY_CHOICES, isPrivate, companyOff).filter(
     (c) => c.value !== record.visibility,
   )
   const liveApproved =

@@ -1,3 +1,4 @@
+import { useCompanyLimits } from '@/lib/companyLimits'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { choicesFor } from '@/lib/privateAccount'
 import { useId, useState } from 'react'
@@ -31,9 +32,12 @@ export function SkillVisibilityChanger({
   )
   const name = useId()
   const isPrivate = useAccountPrivate()
-  const options = choicesFor(SKILL_VISIBILITY_CHOICES, isPrivate).filter(
-    (c) => c.value !== record.visibility,
-  )
+  const companyOff = useCompanyLimits()
+  const options = choicesFor(
+    SKILL_VISIBILITY_CHOICES,
+    isPrivate,
+    companyOff,
+  ).filter((c) => c.value !== record.visibility)
   const liveApproved =
     record.visibility === 'public' && record.review_status === 'approved'
   const shareBlocked = blocked && choice !== null && choice !== 'private'
