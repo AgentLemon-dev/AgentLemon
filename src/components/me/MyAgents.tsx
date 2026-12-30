@@ -275,7 +275,7 @@ function AgentRow({
       }
       if (
         window.confirm(
-          `Delete ${record.name} permanently? This can't be undone. If it is public, it leaves the site within the hour, and anyone who pinned it can no longer load it.`,
+          `Delete ${record.name} permanently? This can't be undone. If it is public, it leaves the site within the hour. Copies other people saved stay with them.`,
         )
       )
         await deleteRecord()
@@ -310,7 +310,7 @@ function AgentRow({
     }
     setMessage(
       result.staged.length
-        ? `Updates to ${result.staged.join(', ')} were sent for review. ${record.name} was not deleted; delete it after approval.`
+        ? `Updates to ${result.staged.join(', ')} were sent for review. ${record.name} was not deleted; delete it once the update is published.`
         : `Updated ${councilUses.owner.length} council(s).`,
     )
     setCouncilUses(null)

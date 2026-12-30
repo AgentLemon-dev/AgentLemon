@@ -73,7 +73,7 @@ export function MyCouncils({
   async function remove(item: CouncilRecord) {
     if (
       !window.confirm(
-        `Delete ${item.name} permanently? This can't be undone. If it is public, it leaves the site within the hour, and anyone who pinned it can no longer load it.`,
+        `Delete ${item.name} permanently? This can't be undone. If it is public, it leaves the site within the hour. Copies other people saved stay with them.`,
       )
     )
       return

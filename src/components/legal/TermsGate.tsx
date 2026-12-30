@@ -186,7 +186,11 @@ function AgreementDialog({
         Sign out
       </button>
       {deleting ? (
-        <DeleteAccount onRequested={onRequested} signInAgain={signInAgain} />
+        <DeleteAccount
+          onRequested={onRequested}
+          signInAgain={signInAgain}
+          unavailable={<CannotDelete />}
+        />
       ) : (
         <p className="mt-4 text-center text-sm">
           <button
@@ -199,6 +203,16 @@ function AgreementDialog({
         </p>
       )}
     </GateShell>
+  )
+}
+
+/** The official AgentLemon account and admins are never erased from the site. */
+function CannotDelete() {
+  return (
+    <p role="status" className="mt-4 text-sm">
+      This is an AgentLemon team account, so it can’t be deleted from here.
+      Email support@agentlemon.dev if it needs to be removed.
+    </p>
   )
 }
 
@@ -257,10 +271,13 @@ function DeleteOnlyDialog() {
       <p className="mt-2 text-sm text-fg-muted">
         You signed in without agreeing to the Terms, so the only thing you can
         do here is delete your account. To use AgentLemon, sign out and sign in
-        the normal way. If no delete button appears below, this account cannot
-        be deleted from here.
+        the normal way.
       </p>
-      <DeleteAccount onRequested={onRequested} signInAgain={signInAgain} />
+      <DeleteAccount
+        onRequested={onRequested}
+        signInAgain={signInAgain}
+        unavailable={<CannotDelete />}
+      />
       <button
         type="button"
         onClick={() => {
