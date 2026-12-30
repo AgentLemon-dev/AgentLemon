@@ -38,7 +38,7 @@ for (const engine of process.argv.includes('--chromium')
         })
         page.setDefaultTimeout(10000)
         page.on('pageerror', (e) => console.error(e.message))
-        await page.route('**/*', (route) => {
+        await page.route(/^https?:/, (route) => {
           const url = new URL(route.request().url())
           if (url.hostname !== '127.0.0.1') return route.abort()
           if (url.pathname === '/src/main.tsx')
@@ -57,6 +57,19 @@ for (const engine of process.argv.includes('--chromium')
           (t) => localStorage.setItem('agentlemon.theme', t),
           theme === 'light' ? 't6' : 't5',
         )
+        await page.addInitScript(() =>
+          document.addEventListener(
+            'error',
+            (e) => {
+              if (e.target instanceof HTMLImageElement)
+                console.log('picture decode failed')
+            },
+            true,
+          ),
+        )
+        page.on('console', (m) => {
+          if (m.text() === 'picture decode failed') console.log(m.text())
+        })
         await page.goto('http://127.0.0.1:5173/')
         await page.waitForFunction(() => !!window.put)
         assert.equal(await page.locator('input[type=file]').count(), 0)
@@ -149,6 +162,10 @@ for (const engine of process.argv.includes('--chromium')
             await dialog
               .getByText("This picture can't be used. Try a different one.")
               .waitFor()
+            await dialog
+              .getByText("This picture can't be used. Try a different one.")
+              .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+            await snap('rejected')
             await choose()
             await zoom.press('ArrowRight')
           }
@@ -160,11 +177,27 @@ for (const engine of process.argv.includes('--chromium')
           await dialog.getByText('Remove ' + kind).waitFor()
         }
         await page.getByLabel('Close', { exact: true }).click()
+        await dialog.waitFor({ state: 'detached' })
         await page.locator('img[data-avatar]:visible').waitFor()
         await page
           .locator('img[data-avatar]:visible')
           .evaluate((img) => img.decode())
         await snap('profile')
+        await page.evaluate(() =>
+          window.put('admins/sample', { role: 'admin' }),
+        )
+        await page.getByText('Show photo').waitFor()
+        assert.equal(await page.locator('img[data-avatar]').count(), 0)
+        await page.getByText('Show photo').click()
+        await dialog.waitFor({ state: 'detached' })
+        await page.locator('img[data-avatar]:visible').waitFor()
+        await page.evaluate(() =>
+          window.put('picture_bans/photo', { locked: false }),
+        )
+        await page
+          .locator('img[data-avatar]')
+          .first()
+          .waitFor({ state: 'detached' })
         await page.getByText('Edit profile').click()
         for (const k of ['banner', 'photo'])
           await page.getByText('Remove ' + k).click()

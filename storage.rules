@@ -12,7 +12,7 @@ service firebase.storage {
           && request.resource.contentEncoding == null
           && firestore.get(/databases/(default)/documents/config/pictures).data.enabled == true;
       }
-      allow create: if request.auth != null && request.auth.uid == uid && valid();
+      allow create: if resource == null && request.auth != null && request.auth.uid == uid && valid();
       allow get: if request.auth != null && request.auth.uid == uid;
     }
     match /approved/{uid}/{kind}/{id} {

@@ -88,7 +88,10 @@ function useImage(
       .catch(() => {})
     return () => {
       active = false
-      if (url) URL.revokeObjectURL(url)
+      if (url) {
+        URL.revokeObjectURL(url)
+        set((previous) => (previous?.url === url ? undefined : previous))
+      }
     }
   }, [uid, kind, id, allowed])
   async function act(locked: boolean) {

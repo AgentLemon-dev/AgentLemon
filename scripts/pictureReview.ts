@@ -222,7 +222,7 @@ export async function review(
     await finish('rejected')
     return
   }
-  if (!(await reserve(db))) return
+  if (!(await reserve(db))) return 'paused'
   await job.ref.update(
     { attempt: Timestamp.now() },
     { lastUpdateTime: job.updateTime! },
@@ -291,16 +291,36 @@ export async function runQueue(db: Firestore, bucket: Bucket, check: Check) {
   for (const image of (await images.where('removed', '==', true).get()).docs)
     await step(() => retire(db, bucket, image))
   const jobs = db.collection('picture_jobs')
-  const queue = (await jobs.where('state', 'in', ['pending', 'cancel']).get())
-    .docs
+  for (const job of (await jobs.where('state', '==', 'cancel').get()).docs)
+    await step(async () => {
+      await review(db, bucket, job, check)
+    })
+  // Do not repeatedly list an entire backlog after hitting either limit.
+  const day = new Date().toISOString().slice(0, 10)
+  const [usage, config, spending] = await Promise.all(
+    ['config/picture_usage', 'config/pictures', 'config/spending'].map((key) =>
+      db.doc(key).get(),
+    ),
+  )
+  const paused =
+    !config.get('enabled') ||
+    spending.get('paused') ||
+    (usage.get('day') === day && usage.get('count') >= 100)
+  const queue = paused
+    ? []
+    : (await jobs.where('state', '==', 'pending').get()).docs
   // Retry uncertain results behind other submissions so one bad response
   // cannot consume every day's allowance.
   const priority = (job: DocumentSnapshot) =>
     (job.get('attempt') ?? job.get('at')).toMillis()
-  for (const job of queue.sort((a, b) => priority(a) - priority(b)))
-    await step(() => review(db, bucket, job, check))
+  let stop = false
+  for (const job of queue.sort((a, b) => priority(a) - priority(b))) {
+    await step(async () => {
+      stop = (await review(db, bucket, job, check)) === 'paused'
+    })
+    if (stop) break
+  }
   const sweep = db.doc('config/picture_cleanup')
-  const day = new Date().toISOString().slice(0, 10)
   if ((await sweep.get()).get('day') !== day) {
     for (const job of (
       await jobs
