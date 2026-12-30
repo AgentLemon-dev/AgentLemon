@@ -1,6 +1,5 @@
 import { BookOpen, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useAuth } from '@/auth/AuthProvider'
 import { PageShell } from '@/components/PageShell'
 import RequestDemo from '@/components/RequestDemo'
 import {
@@ -367,7 +366,6 @@ function TourAccess({
 }
 
 function TourFinish() {
-  const auth = useAuth()
   const book = useRef<HTMLButtonElement>(null)
   const [booking, setBooking] = useState(false)
   const choice =
@@ -397,27 +395,12 @@ function TourFinish() {
           <p className="text-base">
             Register with your work email and open your real workspace.
           </p>
-          {auth.status === 'signed-out' ? (
-            <button
-              type="button"
-              className={cn(secondaryButtonClass, 'mt-auto')}
-              onClick={() =>
-                auth.openSignIn({
-                  mode: 'sign-up',
-                  reason: 'Register using your company email.',
-                })
-              }
-            >
-              Register your company
-            </button>
-          ) : (
-            <Link
-              to="/enterprise"
-              className={cn(secondaryButtonClass, 'mt-auto')}
-            >
-              Go to Enterprise Beta
-            </Link>
-          )}
+          <Link
+            to="/enterprise?setup"
+            className={cn(secondaryButtonClass, 'mt-auto')}
+          >
+            Register your company
+          </Link>
         </section>
         <section className={choice}>
           <h3 className="text-lg font-semibold tracking-normal">

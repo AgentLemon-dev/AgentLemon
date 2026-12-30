@@ -112,7 +112,7 @@ for (const width of [1440, 375]) {
       tour,
       demo,
       button('Book a walkthrough'),
-      button('Register your company'),
+      link('Register your company'),
       button('Employee sign in'),
     ]) {
       const box = await action.boundingBox()
@@ -143,14 +143,18 @@ for (const width of [1440, 375]) {
       assert.equal(await notice.count(), 0)
     }
     await checkLanding()
-    await button('Register your company').click()
+    await link('Register your company').click()
+    await heading('Company setup').waitFor()
+    await button('I already have an account').waitFor()
+    await button('Create an account').click()
     await page
       .getByRole('dialog', { name: 'Create your account' })
       .getByRole('button', { name: 'Close', exact: true })
       .click()
+    await back.click()
     await demo.click()
     await main.getByRole('heading', { name: 'Enterprise Demo' }).waitFor()
-    await button('Register company').waitFor()
+    await button('Create an account').waitFor()
     await back.click()
     await button('Employee sign in').click()
     const auth = page.getByRole('dialog', { name: 'Sign in to AgentLemon' })
@@ -471,6 +475,31 @@ test('A personal email is told to use a work email for the demo', async (t) => {
   // Neither button could do anything for this account.
   for (const name of ['Open workspace', 'Back to my demo'])
     assert.equal(await main.getByRole('button', { name }).count(), 0)
+  // The landing page still offers registration, and says how to do it.
+  await main.getByRole('link', { name: 'Back to Enterprise Beta' }).click()
+  await main.getByRole('link', { name: 'Register your company' }).click()
+  await main.getByText(/which is a personal email/).waitFor()
+  await main.getByRole('button', { name: 'Sign out and continue' }).click()
+  // Signing in with a work email from here leads straight to the code.
+  const work = `boss@new-${Date.now()}.example`
+  const boss = await accounts.createUser({
+    email: work,
+    password,
+    emailVerified: true,
+  })
+  await page.evaluate((id) => {
+    localStorage.setItem(
+      'agentlemon.profile.' + id,
+      JSON.stringify({ welcomed: true }),
+    )
+  }, boss.uid)
+  await main.getByRole('button', { name: 'I already have an account' }).click()
+  await auth.getByLabel('Email', { exact: true }).fill(work)
+  await auth.getByLabel('Password', { exact: true }).fill(password)
+  await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await main.getByLabel('Company name').fill('New company')
+  await main.getByRole('button', { name: 'Get your code' }).click()
+  await main.getByText(/^agentlemon-enterprise=/).waitFor()
 })
 
 for (const width of [1440, 375]) {
@@ -546,7 +575,7 @@ for (const width of [1440, 375]) {
     await main.getByText('2 waiting', { exact: true }).waitFor()
 
     await page.goto(preview + '/enterprise?tour=finish')
-    await button('Register your company').waitFor()
+    await link('Register your company').waitFor()
     const book = button('Book a walkthrough')
     await book.click()
     await page

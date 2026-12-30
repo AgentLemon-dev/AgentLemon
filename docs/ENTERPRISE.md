@@ -4,7 +4,7 @@ The /enterprise route uses existing Firebase Authentication. A verified employee
 
 ## How a company joins
 
-1. Someone signs in with a verified work email, chooses "Register your company" and enters its name. Personal email providers are turned away.
+1. Someone chooses "Register your company" (`/enterprise?setup`), signs in with a verified work email and enters the company's name. Personal email providers are turned away, with a button to sign out and use a work email.
 2. The page shows a DNS TXT record: name `_agentlemon-enterprise`, value `agentlemon-enterprise=<code>`. They, or whoever manages the company's DNS, add it. The code stays the same when they come back.
 3. `.github/workflows/enterprise-verification.yml` runs `scripts/enterpriseRegistrations.ts`, which looks for the record. The connector Worker starts it every 30 minutes; GitHub's own timer is the backup. When the code is found it creates the workspace, makes that person its administrator and removes the registration. The open page updates by itself.
 4. Colleagues sign in with the same email domain and choose "Request workspace access". The administrator approves them under Employee access.
