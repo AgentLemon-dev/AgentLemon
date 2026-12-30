@@ -18,7 +18,11 @@ import {
   setDoc,
 } from 'firebase/firestore'
 import { Firestore } from 'firebase-admin/firestore'
-import { runWatch } from '../scripts/moderationWatch'
+import {
+  FRESH_CHANGE_MS,
+  itemsChanged,
+  runWatch,
+} from '../scripts/moderationWatch'
 import { hidePulledCopies } from '../scripts/pulledCopies'
 
 const PROJECT = 'demo-agentlemon'
@@ -381,6 +385,25 @@ test('one write failing does not leave the next person shared', async () => {
     )
     // The next run picks up the one that failed.
     assert.equal((await hidePulledCopies(db)).hidden, 1)
+  } finally {
+    await db.terminate()
+    await env.cleanup()
+  }
+})
+
+test('a fresh item change starts a rebuild; likes and old markers do not', async () => {
+  const { env } = await setup()
+  const db = new Firestore({ projectId: PROJECT })
+  try {
+    assert.equal(await itemsChanged(db), false)
+    await db.doc('export_sources/votes/changes/skill_a').set({ revision: '1' })
+    assert.equal(await itemsChanged(db), false)
+    await db.doc('export_sources/skills/changes/a').set({ revision: '1' })
+    assert.equal(await itemsChanged(db), true)
+    assert.equal(
+      await itemsChanged(db, Date.now() + FRESH_CHANGE_MS + 60_000),
+      false,
+    )
   } finally {
     await db.terminate()
     await env.cleanup()

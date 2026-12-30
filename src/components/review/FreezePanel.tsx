@@ -95,7 +95,9 @@ export function FreezePanel() {
     try {
       await unfreezeAccount(row.uid)
       setRows((current) => current?.filter((r) => r.uid !== row.uid) ?? null)
-      setNotice(`${row.handle ? `@${row.handle}` : row.uid} is unfrozen.`)
+      setNotice(
+        `${row.handle ? `@${row.handle}` : row.uid} is unfrozen. Sign-in comes back within about 2 minutes.`,
+      )
     } catch {
       setError('Could not unfreeze this account. Try again.')
     } finally {

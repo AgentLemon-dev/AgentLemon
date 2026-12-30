@@ -129,7 +129,9 @@ for (const width of [1440, 375]) {
 
     // Unfreeze: the notice goes after a reload.
     await admin.getByRole('button', { name: 'Unfreeze' }).click()
-    await admin.getByText('is unfrozen.').waitFor()
+    await admin
+      .getByText('Sign-in comes back within about 2 minutes.')
+      .waitFor()
     await until(
       async () => !(await db.doc(`frozen_accounts/${bot.uid}`).get()).exists,
     )

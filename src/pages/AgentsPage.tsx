@@ -9,7 +9,9 @@ import { Reveal } from '@/components/Reveal'
 import { cn, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
+import { RemovedAgentDialog } from '@/components/blocks/RemovedAgentDialog'
 import { useLiveDelta } from '@/lib/liveCatalog'
+import { usePulled, withoutKeys } from '@/lib/pulledList'
 import { mergeLive } from '@/lib/liveMerge'
 import { applyItemSeo } from '@/lib/seoTags'
 import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
@@ -140,9 +142,10 @@ export default function AgentsPage() {
   }, [go])
 
   const live = useLiveDelta(status === 'ready')
+  const pulled = usePulled()
   const allAgents = useMemo(
-    () => mergeLive(loaded, live?.agents),
-    [loaded, live],
+    () => withoutKeys(pulled, 'agent', mergeLive(loaded, live?.agents)),
+    [loaded, live, pulled],
   )
   // Filtered after the live items are added, so those are hidden too.
   const withoutBlocked = useWithoutBlocked()
@@ -206,6 +209,9 @@ export default function AgentsPage() {
         </Reveal>
       </main>
 
+      {openId && pulled.has(`agent:${openId}`) && (
+        <RemovedAgentDialog onClose={closeAgent} />
+      )}
       {openedAgent && !agents.includes(openedAgent) && (
         <BlockedAgentDialog agent={openedAgent} onClose={closeAgent} />
       )}
