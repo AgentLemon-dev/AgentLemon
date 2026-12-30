@@ -10,8 +10,10 @@ choose.
 
 - Nothing from Google loads, and nothing is sent, before Allow. Not even a
   "denied" signal.
-- "No thanks" is the same size and style as "Allow". There is no third way out
-  that counts as yes.
+- The bar has a filled "Allow" button and an X. The X is the no: it is labelled
+  "No thanks", saves the same answer and loads nothing. Only Allow counts as yes.
+- In the "Cookie choices" window, "No thanks" and "Allow" are the same size and
+  style.
 - "Cookie choices" sits at the bottom of every page (the offline page has no
   footer). Changing to "No thanks" stops Google, in every open tab, and removes
   its cookies.
