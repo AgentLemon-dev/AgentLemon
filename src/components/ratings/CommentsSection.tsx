@@ -1,3 +1,4 @@
+import { UnlessCompanyOff } from '@/components/company/CompanyOff'
 import { primaryButtonClass } from '@/components/ui'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -284,44 +285,48 @@ export function CommentsSection({
           />
         </div>
       ) : (
-        <form onSubmit={handlePost} className="space-y-2 pt-2">
-          <label
-            htmlFor="comment-textarea"
-            className="block text-xs font-semibold uppercase tracking-wider text-fg-muted"
-          >
-            Add a comment
-          </label>
-          <textarea
-            id="comment-textarea"
-            value={body}
-            onChange={(e) => handleBodyChange(e.target.value.slice(0, 1000))}
-            maxLength={1000}
-            rows={3}
-            placeholder="Share feedback or use cases (max 1,000 characters)…"
-            disabled={submitting}
-            className="w-full rounded-2xl border border-line bg-surface-2 p-4 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:ring-2 focus:ring-accent-fg"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-fg-muted">{body.length} / 1,000</span>
-            <button
-              type="submit"
-              disabled={submitting || !body.trim() || Boolean(blockedNotice)}
-              className={primaryButtonClass}
+        <UnlessCompanyOff feature="comment">
+          <form onSubmit={handlePost} className="space-y-2 pt-2">
+            <label
+              htmlFor="comment-textarea"
+              className="block text-xs font-semibold uppercase tracking-wider text-fg-muted"
             >
-              {submitting ? 'Posting…' : 'Post comment'}
-            </button>
-          </div>
-          {blockedNotice && (
-            <p className="text-xs text-fg-muted" role="alert">
-              {blockedNotice}
-            </p>
-          )}
-          {postError && (
-            <p className="text-xs text-fg" role="alert">
-              {postError}
-            </p>
-          )}
-        </form>
+              Add a comment
+            </label>
+            <textarea
+              id="comment-textarea"
+              value={body}
+              onChange={(e) => handleBodyChange(e.target.value.slice(0, 1000))}
+              maxLength={1000}
+              rows={3}
+              placeholder="Share feedback or use cases (max 1,000 characters)…"
+              disabled={submitting}
+              className="w-full rounded-2xl border border-line bg-surface-2 p-4 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:ring-2 focus:ring-accent-fg"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-fg-muted">
+                {body.length} / 1,000
+              </span>
+              <button
+                type="submit"
+                disabled={submitting || !body.trim() || Boolean(blockedNotice)}
+                className={primaryButtonClass}
+              >
+                {submitting ? 'Posting…' : 'Post comment'}
+              </button>
+            </div>
+            {blockedNotice && (
+              <p className="text-xs text-fg-muted" role="alert">
+                {blockedNotice}
+              </p>
+            )}
+            {postError && (
+              <p className="text-xs text-fg" role="alert">
+                {postError}
+              </p>
+            )}
+          </form>
+        </UnlessCompanyOff>
       )}
 
       {reportingCommentId && uid && (

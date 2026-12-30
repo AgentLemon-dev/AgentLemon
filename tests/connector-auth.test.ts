@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { READ, SITE_ORIGIN, WRITE } from '../src/services/connectorConfig'
+import { TOKEN_ENDPOINT } from '../packages/connector/src/firebase'
 import {
   DAY,
   decode64url,
@@ -18,6 +19,7 @@ import {
   TEST_ENV,
   TEST_RING,
   connectorClient,
+  idToken,
   rpc,
   toolBody,
   accountFixture,
@@ -855,3 +857,32 @@ for (const visibility of ['public', 'friends', 'private'] as const) {
     assert.deepEqual(client.documents.get(path), before)
   })
 }
+
+test('a company that turned AI app connections off gets a clear answer, not a crash', async () => {
+  const client = connectorClient({
+    now: () => START,
+    fetch: async (url) =>
+      String(url).startsWith(TOKEN_ENDPOINT)
+        ? Response.json({
+            id_token: idToken('alice', START),
+            refresh_token: 'firebase-next',
+            user_id: 'alice',
+          })
+        : Response.json(
+            { error: { status: 'PERMISSION_DENIED' } },
+            { status: 403 },
+          ),
+  })
+  const started = await client.authorize(await client.register())
+  const r = new URL(started.headers.get('Location')!).hash.slice(3)
+  const answer = await client.consent('complete', {
+    r,
+    refresh_token: 'firebase-initial',
+    scopes: [READ],
+  })
+  assert.equal(answer.status, 403)
+  assert.match(
+    ((await answer.json()) as { error: string }).error,
+    /your company may have turned this off/,
+  )
+})

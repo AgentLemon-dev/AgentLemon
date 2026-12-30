@@ -11,6 +11,7 @@ import {
   FirebaseExchangeError,
   firestore,
   type Fetch,
+  FirestoreError,
 } from './firebase'
 import { active, changeGrants, readGrants } from './grants'
 import {
@@ -526,7 +527,21 @@ export function createOAuth(options: OAuthOptions = {}) {
           refreshed: at,
         }
         return { write: true, result: state.epoch }
+      }).catch((error: unknown) => {
+        // The rules refuse the grant when the person's company turned AI app
+        // connections off (docs/ENTERPRISE.md, "Member rules").
+        if (error instanceof FirestoreError && error.status === 403)
+          return 'refused' as const
+        throw error
       })
+      if (epoch === 'refused')
+        return answer(
+          {
+            error:
+              'This account can’t connect AI apps. If you use a company account, your company may have turned this off. Ask your administrator.',
+          },
+          403,
+        )
       if (epoch === null)
         return answer(
           {

@@ -30,6 +30,44 @@ service cloud.firestore {
     function mayShare(visibility) {
       return visibility != 'public' || !accountPrivate(request.auth.uid);
     }
+    // Member rules (docs/ENTERPRISE.md): what a company switched off for every
+    // account on its email domain, joined or not. Its administrators are exempt,
+    // and that second lookup happens only when something is off.
+    function companyDomain() {
+      return request.auth.token.get('email', 'none@none').lower().replace('^.*@', '');
+    }
+    function companyRulesPath(domain) {
+      return /databases/$(database)/documents/enterprise_orgs/$(domain)/settings/member_rules;
+    }
+    function companyAllows(features) {
+      let rules = get(companyRulesPath(companyDomain()));
+      return rules == null || !rules.data.off.hasAny(features) || enterpriseAdmin(companyDomain());
+    }
+    // Making something private again is always allowed.
+    function companyAllowsEdit() {
+      let to = request.resource.data.visibility;
+      return companyAllows([to == 'private' && resource.data.visibility == 'private' ? 'save' : to]);
+    }
+    // An administrator makes a member's public item private. Never another
+    // administrator's, and never the official account's.
+    function companyManages(owner) {
+      let member = get(enterpriseMemberPath(companyDomain(), owner));
+      return enterpriseAdmin(companyDomain()) && member != null
+        && member.data.role == 'member' && !isOfficialUid(owner);
+    }
+    function companyTakeDown() {
+      let after = request.resource.data;
+      return resource.data.visibility == 'public' && after.visibility == 'private'
+        && after.review_status == 'pending'
+        && after.diff(resource.data).affectedKeys().hasOnly(['visibility', 'review_status'])
+        && companyManages(resource.data.owner_uid);
+    }
+    // Lets the same commit remove an edit that was waiting for review.
+    function companyTookDown(path) {
+      let before = get(path).data;
+      return before.owner_uid != request.auth.uid && before.visibility == 'public'
+        && getAfter(path).data.visibility == 'private' && companyManages(before.owner_uid);
+    }
     function validHandle(handle) {
       return handle is string && handle.matches('^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$')
         && !(handle in ['agentforge', 'agentlemon', 'admin', 'support']);
@@ -188,6 +226,7 @@ service cloud.firestore {
         && request.resource.data.created_at == request.time;
       allow update: if signedIn() && request.auth.uid == uid && validProfile(uid)
         && request.resource.data.created_at == resource.data.created_at
+        && companyAllows(['profile'])
         && (request.resource.data.handle == resource.data.handle || !existsAfter(handlePath(resource.data.handle)));
       // Only an account an admin listed under test_accounts may delete its own
       // profile, so it can start over (README section 4, 2026-12-16).
@@ -222,6 +261,7 @@ service cloud.firestore {
         allow list: if signedIn()
           && (request.auth.uid == uid || resource.data.status == 'active' && canSeePrivate(uid));
         allow create: if activeVerified() && request.auth.uid == follower && follower != uid
+          && companyAllows(['follow'])
           && followData().keys().hasOnly(['follower_uid', 'target_uid', 'status', 'created_at'])
           && followData().keys().hasAll(['follower_uid', 'target_uid', 'status', 'created_at'])
           && followData().follower_uid == follower && followData().target_uid == uid
@@ -242,7 +282,8 @@ service cloud.firestore {
         allow read: if signedIn() && request.auth.uid == uid
           && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies'];
         allow create, update: if signedIn() && request.auth.uid == uid
-          && validPrivateDoc(doc, request.resource.data);
+          && validPrivateDoc(doc, request.resource.data)
+          && (doc != 'stacks' || companyAllows(['stacks']));
         allow delete: if signedIn() && request.auth.uid == uid
           && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies'];
       }
@@ -309,7 +350,8 @@ service cloud.firestore {
       allow get: if signedIn() && (resource == null
         || resource.data.get('bio', '') == '' && resource.data.get('links', []).size() == 0
         || canSeePrivate(uid));
-      allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validDetails();
+      allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validDetails()
+        && companyAllows(['profile']);
       allow delete: if signedIn() && request.auth.uid == uid;
     }
     // Bio and links, in their own document so a private account can hide them
@@ -324,7 +366,8 @@ service cloud.firestore {
           && d.updated_at == request.time;
       }
       allow get: if signedIn() && canSeePrivate(uid);
-      allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validAbout();
+      allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validAbout()
+        && companyAllows(['profile']);
       allow delete: if signedIn() && request.auth.uid == uid;
     }
     // The Liked list (README section 4, 2026-12-29): keys like agent:<id> of
@@ -345,6 +388,9 @@ service cloud.firestore {
       // A private account cannot switch to Public. One that already was may
       // keep its list up to date until it changes the choice.
       allow create, update: if signedIn() && request.auth.uid == uid && validLiked()
+        && (companyAllows(['vote', request.resource.data.visibility])
+          || resource != null && resource.data.items.hasAll(request.resource.data.items)
+            && request.resource.data.visibility in [resource.data.visibility, 'private'])
         && (mayShare(request.resource.data.visibility)
           || resource != null && resource.data.visibility == 'public');
       allow delete: if signedIn() && request.auth.uid == uid;
@@ -366,7 +412,8 @@ service cloud.firestore {
       }
       // A private account's shared stacks reach approved followers only.
       allow get: if signedIn() && canSeePrivate(uid);
-      allow create, update: if signedIn() && request.auth.uid == uid && validPublicStacks();
+      allow create, update: if signedIn() && request.auth.uid == uid && validPublicStacks()
+        && (request.resource.data.stacks.size() == 0 || companyAllows(['public']));
       allow delete: if signedIn() && request.auth.uid == uid;
     }
     // A user's own following list. Others' lists are not exposed.
@@ -392,9 +439,11 @@ service cloud.firestore {
           && d.epoch is int && d.epoch >= 0
           && d.grants is map && d.grants.size() <= 20;
       }
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow create: if signedIn() && request.auth.uid == uid && validGrants();
-      allow update: if signedIn() && request.auth.uid == uid && validGrants()
+      // The connector reads this on every account call, so refusing the read
+      // cuts off apps that are already connected.
+      allow get: if signedIn() && request.auth.uid == uid && companyAllows(['connector']);
+      allow create: if signedIn() && request.auth.uid == uid && validGrants() && companyAllows(['connector']);
+      allow update: if signedIn() && request.auth.uid == uid && validGrants() && companyAllows(['connector'])
         && request.resource.data.epoch >= resource.data.epoch;
       allow list, delete: if false;
     }
@@ -647,7 +696,7 @@ service cloud.firestore {
         && !existsAfter(editPath(agentId))
         && after.owner_uid == before.owner_uid
         && after.author.verified == before.author.verified
-        && mayShare(after.visibility)
+        && mayShare(after.visibility) && companyAllowsEdit()
         && after.review_status == 'pending'
         && after.stats.stars == before.stats.stars && after.stats.views == before.stats.views
         && (after.shared_with == before.shared_with || after.shared_with == [])
@@ -689,7 +738,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(agentPath(agentId)).data;
         let edit = request.resource.data;
-        return ownsLive() && mayShare('public') && liveApproved(live) && validAgent(edit, agentId)
+        return ownsLive() && mayShare('public') && companyAllows(['public']) && liveApproved(live) && validAgent(edit, agentId)
           && ownIdentity(edit) && edit.visibility == 'public' && edit.review_status == 'pending'
           && edit.version != live.version && edit.owner_uid == live.owner_uid
           && edit.author.verified == live.author.verified
@@ -701,7 +750,7 @@ service cloud.firestore {
       allow update: if validEdit() || (isAdmin()
         && request.resource.data.review_status == 'rejected'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review_status']));
-      allow delete: if ownsLive() || (isAdmin() &&
+      allow delete: if companyTookDown(agentPath(agentId)) || ownsLive() || (isAdmin() &&
         ((liveApproved(getAfter(agentPath(agentId)).data)
           && mayApprove(get(agentPath(agentId)).data.owner_uid)
           && getAfter(agentPath(agentId)).data.diff(resource.data).affectedKeys().hasOnly(['review_status', 'author', 'stats'])
@@ -795,6 +844,7 @@ service cloud.firestore {
       allow list: if bounded() && readableAgent(resource.data);
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
         && mayShare(request.resource.data.visibility)
+        && companyAllows(['save', request.resource.data.visibility])
         && request.resource.data.review_status == 'pending'
         && request.resource.data.author.verified == false
         && request.resource.data.stats.stars == 0 && request.resource.data.stats.views == 0
@@ -807,7 +857,8 @@ service cloud.firestore {
           && (!liveApproved(resource.data) || exportMarked('votes', 'agents_' + agentId) || exportMarked('agents', agentId)))
         : (((!liveApproved(resource.data) && !liveApproved(request.resource.data))
             || exportMarked('agents', agentId))
-          && (ownerEdit(agentId) || adminEdit(agentId) || approveEdit(agentId)));
+          && (ownerEdit(agentId) || adminEdit(agentId) || approveEdit(agentId)
+            || (companyTakeDown() && !existsAfter(editPath(agentId)))));
       allow delete: if verifiedEmail() && resource.data.owner_uid == request.auth.uid
         && !existsAfter(editPath(agentId))
         && (!liveApproved(resource.data) || exportMarked('agents', agentId));
@@ -827,11 +878,11 @@ service cloud.firestore {
         }
         allow get: if signedIn() && request.auth.uid == userId
           && readableAgent(get(agentPath(agentId)).data);
-        allow create: if canVote()
+        allow create: if canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && validAgentVoteDelta(agentId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
-        allow update: if canVote()
+        allow update: if canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && resource.data.value != request.resource.data.value
           && validAgentVoteDelta(agentId)
@@ -846,7 +897,7 @@ service cloud.firestore {
         allow create: if signedIn() && verifiedEmail()
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
-          && validComment(request.resource.data)
+          && validComment(request.resource.data) && companyAllows(['comment'])
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('comments', 'agents_' + agentId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
@@ -948,7 +999,7 @@ service cloud.firestore {
         && !existsAfter(skillEditPath(skillId))
         && after.owner_uid == before.owner_uid
         && after.author.verified == before.author.verified
-        && mayShare(after.visibility)
+        && mayShare(after.visibility) && companyAllowsEdit()
         && after.review_status == 'pending'
         && keepsSkillCounts(after, before)
         && (ownIdentity(after) || (after.author == before.author
@@ -992,7 +1043,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(skillPath(skillId)).data;
         let edit = request.resource.data;
-        return ownsLive() && mayShare('public') && liveApproved(live) && validSkill(edit, skillId)
+        return ownsLive() && mayShare('public') && companyAllows(['public']) && liveApproved(live) && validSkill(edit, skillId)
           && ownIdentity(edit) && edit.visibility == 'public' && edit.review_status == 'pending'
           && edit.version != live.version && edit.owner_uid == live.owner_uid
           && edit.author.verified == live.author.verified
@@ -1004,7 +1055,7 @@ service cloud.firestore {
       allow update: if validEdit() || (isAdmin()
         && request.resource.data.review_status == 'rejected'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review_status']));
-      allow delete: if ownsLive() || (isAdmin() &&
+      allow delete: if companyTookDown(skillPath(skillId)) || ownsLive() || (isAdmin() &&
         ((liveApproved(getAfter(skillPath(skillId)).data)
           && mayApprove(get(skillPath(skillId)).data.owner_uid)
           && getAfter(skillPath(skillId)).data.diff(resource.data).affectedKeys().hasOnly(['review_status', 'author', 'stats'])
@@ -1023,6 +1074,7 @@ service cloud.firestore {
       allow list: if boundedSkills() && readableAgent(resource.data);
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
         && mayShare(request.resource.data.visibility)
+        && companyAllows(['save', request.resource.data.visibility])
         && request.resource.data.review_status == 'pending'
         && request.resource.data.author.verified == false
         && request.resource.data.stats.get('thumbs_up', 0) == 0
@@ -1031,7 +1083,8 @@ service cloud.firestore {
         && validSkill(request.resource.data, skillId);
       allow update: if (((!liveApproved(resource.data) && !liveApproved(request.resource.data))
             || exportMarked('skills', skillId))
-           && (ownerSkillEdit(skillId) || adminSkillEdit(skillId) || approveSkillEdit(skillId)))
+           && (ownerSkillEdit(skillId) || adminSkillEdit(skillId) || approveSkillEdit(skillId)
+             || (companyTakeDown() && !existsAfter(skillEditPath(skillId)))))
         || (signedIn()
              && readableAgent(resource.data)
              && isSkillVoteDelta()
@@ -1048,11 +1101,11 @@ service cloud.firestore {
         }
         allow get: if signedIn() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data);
-        allow create: if canVote()
+        allow create: if canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && validSkillVoteDelta(skillId)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
-        allow update: if canVote()
+        allow update: if canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
           && resource.data.value != request.resource.data.value
           && validSkillVoteDelta(skillId)
@@ -1067,7 +1120,7 @@ service cloud.firestore {
         allow create: if signedIn() && verifiedEmail()
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid
-          && validComment(request.resource.data)
+          && validComment(request.resource.data) && companyAllows(['comment'])
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('comments', 'skills_' + skillId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
@@ -1211,7 +1264,7 @@ service cloud.firestore {
         && a.get('origin_app', '') == b.get('origin_app', '') && a.review_status == 'pending'
         && (!liveApproved(b) || (a.visibility != 'public'
           && a.diff(b).affectedKeys().hasOnly(['visibility', 'review_status'])))
-        && mayShare(a.visibility)
+        && mayShare(a.visibility) && companyAllowsEdit()
         && !existsAfter(councilEditPath(id)) && validCouncil(a, id) && councilSharing(a);
     }
     function councilReview(id) {
@@ -1252,11 +1305,13 @@ service cloud.firestore {
         && request.resource.data.author.name == get(userPath(request.auth.uid)).data.display_name
         && request.resource.data.author.verified == false && request.resource.data.review_status == 'pending'
         && mayShare(request.resource.data.visibility)
+        && companyAllows(['save', request.resource.data.visibility])
         && mayUseAddress(reservedCouncilId(id))
         && validCouncil(request.resource.data, id) && councilSharing(request.resource.data);
       allow update: if ((!liveApproved(resource.data) && !liveApproved(request.resource.data))
           || councilExportMarked('councils', id))
-        && (councilOwnerUpdate(id) || (isAdmin() && (councilReview(id) || councilAuthorUpdate() || councilApproveEdit(id))));
+        && (councilOwnerUpdate(id) || (isAdmin() && (councilReview(id) || councilAuthorUpdate() || councilApproveEdit(id)))
+          || (companyTakeDown() && !existsAfter(councilEditPath(id))));
       allow delete: if verifiedEmail() && resource.data.owner_uid == request.auth.uid
         && !existsAfter(councilEditPath(id))
         && (!liveApproved(resource.data) || councilExportMarked('councils', id));
@@ -1281,7 +1336,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(councilPath(id)).data;
         let edit = request.resource.data;
-        return councilOwns(live) && verifiedEmail() && mayShare('public') && liveApproved(live) && validCouncil(edit, id)
+        return councilOwns(live) && verifiedEmail() && mayShare('public') && companyAllows(['public']) && liveApproved(live) && validCouncil(edit, id)
           && edit.owner_uid == live.owner_uid && edit.author == live.author && edit.version != live.version
           && edit.get('saved_from_chat', false) == live.get('saved_from_chat', false)
           && edit.get('origin_app', '') == live.get('origin_app', '')
@@ -1292,7 +1347,7 @@ service cloud.firestore {
       allow create: if validEdit();
       allow update: if validEdit() || (isAdmin() && request.resource.data.review_status == 'rejected'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review_status']));
-      allow delete: if councilOwns(get(councilPath(id)).data) || (isAdmin() &&
+      allow delete: if companyTookDown(councilPath(id)) || councilOwns(get(councilPath(id)).data) || (isAdmin() &&
         (!liveApproved(getAfter(councilPath(id)).data) ||
           (getAfter(councilPath(id)).data.diff(resource.data).affectedKeys().hasOnly(['review_status', 'author'])
             && getAfter(councilPath(id)).data.author.diff(resource.data.author).affectedKeys().hasOnly(['verified'])
@@ -1616,7 +1671,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow get: if readableChatRoom(roomId);
         allow list: if bounded() && readableChatRoom(roomId);
-        allow create: if activeVerified() && validChatPost(roomId, messageId, request.resource.data);
+        allow create: if activeVerified() && companyAllows(['rooms']) && validChatPost(roomId, messageId, request.resource.data);
         // Keep the timestamp and author for the thread, while removing the content.
         allow update: if readableChatRoom(roomId)
           && (request.auth.uid == resource.data.author_uid || isAdmin())
@@ -1714,6 +1769,37 @@ service cloud.firestore {
     }
     match /enterprise_orgs/{domain} {
       allow get: if enterpriseActive(domain);
+      // One switch per write, always with its line in the change record. Anyone
+      // on the domain can read the rules, so the site can say what is off.
+      match /settings/{name} {
+        function validMemberRules() {
+          let next = request.resource.data;
+          let before = resource == null ? [] : resource.data.off;
+          let change = getAfter(/databases/$(database)/documents/enterprise_orgs/$(domain)/rule_changes/$(next.change)).data;
+          return next.keys().hasOnly(['off', 'change', 'updated_at'])
+            && next.updated_at == request.time
+            && next.off is list && next.off.size() == next.off.toSet().size()
+            && next.off.hasOnly(['browse', 'save', 'public', 'friends', 'comment', 'vote', 'follow',
+              'rooms', 'profile', 'stacks', 'connector', 'library_add'])
+            && change.at == request.time && change.by == request.auth.uid
+            && next.off.toSet() == (change.allowed
+              ? before.toSet().difference([change.rule].toSet())
+              : before.toSet().union([change.rule].toSet()))
+            && next.off.size() != before.size();
+        }
+        allow get: if name == 'member_rules' && enterpriseEmail(domain);
+        allow create, update: if name == 'member_rules' && enterpriseAdmin(domain) && validMemberRules();
+      }
+      match /rule_changes/{id} {
+        allow list: if enterpriseAdmin(domain) && bounded();
+        allow create: if enterpriseAdmin(domain)
+          && request.resource.data.keys().hasOnly(['rule', 'allowed', 'by', 'email', 'at'])
+          && request.resource.data.rule is string && request.resource.data.allowed is bool
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.at == request.time
+          && getAfter(companyRulesPath(domain)).data.change == id;
+      }
       match /members/{uid} {
         allow get: if enterpriseEmail(domain) && (request.auth.uid == uid || enterpriseAdmin(domain));
         allow list: if enterpriseAdmin(domain) && bounded();
@@ -1751,6 +1837,7 @@ service cloud.firestore {
         allow get: if enterpriseActive(domain);
         allow list: if enterpriseActive(domain) && bounded();
         allow create: if enterpriseActive(domain) && validEnterpriseItem()
+          && companyAllows(['library_add'])
           && request.resource.data.owner == request.auth.uid
           && request.resource.data.creator == request.auth.token.email
           && request.resource.data.createdAt == request.time;

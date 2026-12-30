@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -56,7 +58,7 @@ import {
   TeamCards,
   textAction,
 } from '@/components/enterprise/workspaceParts'
-import { BookOpen, Users } from 'lucide-react'
+import { BookOpen, SlidersHorizontal, Users } from 'lucide-react'
 import RequestDemo from '@/components/RequestDemo'
 import {
   DNS_LABEL,
@@ -65,6 +67,11 @@ import {
   isPersonalEmailDomain,
 } from '@/lib/enterpriseVerification'
 import { getFirebaseServices } from '@/lib/firebase'
+import { useCompanyOff } from '@/lib/companyLimits'
+import { CompanyOffNote } from '@/components/company/CompanyOff'
+
+// Only administrators ever load it.
+const MemberRules = lazy(() => import('@/components/enterprise/MemberRules'))
 
 const sampleLibrary = [
   { name: 'Board Memo Editor', kind: 'skill', label: 'Skill' },
@@ -394,11 +401,12 @@ function VerifiedSession({ children }: { children: ReactNode }) {
 }
 
 /** The screens of a company workspace: `/enterprise?workspace=<view>`. */
-type WorkspaceView = 'home' | 'library' | 'access'
+type WorkspaceView = 'home' | 'library' | 'access' | 'rules'
 type WorkspaceInfo = { uid: string; name: string; admin: boolean }
 
 const libraryPath = '/enterprise?workspace=library'
 const accessPath = '/enterprise?workspace=access'
+const rulesPath = '/enterprise?workspace=rules'
 
 export default function EnterprisePage() {
   const auth = useAuth()
@@ -409,7 +417,9 @@ export default function EnterprisePage() {
   const info = loadedInfo?.uid === user?.uid ? loadedInfo : undefined
   const asked = params.get('workspace')
   const view: WorkspaceView =
-    asked === 'library' || asked === 'access' ? asked : 'home'
+    asked === 'library' || asked === 'access' || asked === 'rules'
+      ? asked
+      : 'home'
 
   // The router treats a new query string as the same page, so moving between
   // the workspace screens has to announce the new heading here.
@@ -515,12 +525,17 @@ export default function EnterprisePage() {
           ? 'Company library'
           : view === 'access'
             ? 'Employee access'
-            : info
-              ? `${info.name} workspace`
-              : 'Your workspace'
+            : view === 'rules'
+              ? 'Member rules'
+              : info
+                ? `${info.name} workspace`
+                : 'Your workspace'
     const inside = workspace && view !== 'home' && info?.admin
     return (
-      <PageShell title={title} wide={workspace && view !== 'access'}>
+      <PageShell
+        title={title}
+        wide={workspace && (view === 'home' || view === 'library')}
+      >
         <Link
           className={textAction}
           to={inside ? '/enterprise?workspace' : '/enterprise'}
@@ -1069,6 +1084,7 @@ function Repository({
   const [members, setMembers] = useState<Array<DocumentData & { id: string }>>(
     [],
   )
+  const addOff = useCompanyOff('library_add')
   const [company, setCompany] = useState(domain)
   const [inviteEmail, setInviteEmail] = useState('')
   const [search, setSearch] = useState('')
@@ -1185,7 +1201,7 @@ function Repository({
     return (
       <>
         <p className="mb-6 text-base text-fg-muted">What do you want to do?</p>
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           <Door
             to={libraryPath}
             title="Company library"
@@ -1224,8 +1240,36 @@ function Repository({
               ? `, plus ${count(requests.length, 'request', 'requests')} to join.`
               : ' can use this workspace.'}
           </Door>
+          <Door
+            to={rulesPath}
+            title="Member rules"
+            icon={
+              <SlidersHorizontal
+                className="size-12 md:size-16"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            }
+            className="bg-surface text-fg"
+          >
+            Choose what members can and can’t do.
+          </Door>
         </div>
       </>
+    )
+
+  if (view === 'rules' && admin)
+    return (
+      <Suspense fallback={<p role="status">Loading the rules…</p>}>
+        <MemberRules
+          domain={domain}
+          uid={uid}
+          email={email}
+          members={members
+            .filter((member) => member.role === 'member')
+            .map(({ id, email }) => ({ id, email: String(email) }))}
+        />
+      </Suspense>
     )
 
   const words = search.toLowerCase()
@@ -1326,6 +1370,8 @@ function Repository({
             Cancel
           </button>
         </form>
+      ) : addOff && !demo ? (
+        <CompanyOffNote />
       ) : (
         <button
           type="button"

@@ -1,3 +1,5 @@
+import { CompanyOffNote } from '@/components/company/CompanyOff'
+import { useCompanyOff } from '@/lib/companyLimits'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Send, Share2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -55,6 +57,7 @@ export function ChatComposer({
   catalog: ReadonlyMap<string, HomeItem> | null
 }) {
   const { user } = useAuth()
+  const postingOff = useCompanyOff('rooms')
   const [state, setState] = useState<PostingState>({})
   const [text, setText] = useState('')
   const [now, setNow] = useState(() => Date.now())
@@ -127,6 +130,7 @@ export function ChatComposer({
         This room is archived. You can still read its messages.
       </p>
     )
+  if (postingOff) return <CompanyOffNote />
   if (!user?.emailVerified)
     return (
       <p className="rounded-xl bg-surface-2 px-4 py-3">
