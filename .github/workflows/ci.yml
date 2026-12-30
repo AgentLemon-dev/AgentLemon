@@ -49,32 +49,66 @@ jobs:
 
       - run: npm ci
 
+      # A rebuild of the catalog runs code that main already tested. When this
+      # exact commit has passed every check below, the rebuild skips them, so a
+      # new item reaches signed-out visitors sooner. The marker is written only
+      # after all checks passed, in a run on main; a pull request cannot write a
+      # cache that main reads. No marker means the checks run. A push always
+      # runs them.
+      - name: Look for a passed check of this exact commit
+        id: tested
+        if: github.ref == 'refs/heads/main' && env.EXPORT_RUN_IS_SCHEDULED == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: tests-passed.txt
+          key: tests-passed-${{ github.sha }}
+          lookup-only: true
+
       - name: Lint
+        if: steps.tested.outputs.cache-hit != 'true'
         run: npm run lint
 
       - name: Check formatting
+        if: steps.tested.outputs.cache-hit != 'true'
         run: npm run format:check
 
       # The catalog is built from the seed file here. Credentials are not
       # present yet, so the exporter cannot reach Firestore by accident.
       - name: Build
+        if: steps.tested.outputs.cache-hit != 'true'
         run: npm run build
         env:
           AGENTLEMON_CATALOG_SOURCE: seed
 
       - name: Test
+        if: steps.tested.outputs.cache-hit != 'true'
         run: npm test
 
       - name: Check standalone package and committed tarball
+        if: steps.tested.outputs.cache-hit != 'true'
         run: npm run test:package
 
       - uses: actions/setup-java@v4
+        if: steps.tested.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Test Firestore rules and transactions
+        if: steps.tested.outputs.cache-hit != 'true'
         run: npm run test:firestore
+
+      - name: Note that this commit passed
+        if: github.ref == 'refs/heads/main' && steps.tested.outputs.cache-hit != 'true'
+        run: echo "$GITHUB_SHA" > tests-passed.txt
+
+      - name: Save the note for later rebuilds
+        if: github.ref == 'refs/heads/main' && steps.tested.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: tests-passed.txt
+          key: tests-passed-${{ github.sha }}
 
       # Deploy only from main, and only once the owner has added the secret.
       - name: Check for deploy credentials

@@ -93,11 +93,26 @@ export function usePublicStacks(
     return friendKeys && new Set([...publicKeys, ...friendKeys])
   }, [publicKeys, friendKeys, privacy, isPrivate])
 
-  const write = useCallback(async (next: PublicStack[]) => {
-    const api = await import('@/services/profileStacks')
-    await api.saveProfileStacks(next)
-    setPublished(next)
-  }, [])
+  const write = useCallback(
+    async (next: PublicStack[]) => {
+      const api = await import('@/services/profileStacks')
+      await api.saveProfileStacks(next)
+      // A name people have not seen yet is checked now, not at the next timer.
+      if (
+        next.some(
+          (entry) =>
+            !published?.some(
+              (old) => old.id === entry.id && old.name === entry.name,
+            ),
+        )
+      )
+        void import('@/services/wakeJobs').then((jobs) =>
+          jobs.wakeJobs({ kind: 'stack' }),
+        )
+      setPublished(next)
+    },
+    [published],
+  )
 
   /** What the public copy of every published stack should say now. */
   const wanted = useMemo(() => {

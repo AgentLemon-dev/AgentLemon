@@ -53,8 +53,9 @@ button in the same list.
   its account. These rules look the freeze up. That costs one billed read per
   such write, and nothing on reads.
 - **Within about two minutes, by a job:** `scripts/freezeSync.ts` runs in its
-  own workflow, `account-freeze.yml`, which the same Cloudflare timer starts
-  every minute. It disables the person's sign-in, revokes their refresh tokens
+  own workflow, `account-freeze.yml`. The Freeze and Unfreeze buttons start it
+  at once through the connector (`packages/connector/src/wake.ts`), and the same
+  Cloudflare timer starts it every 10 minutes in case that start failed. It disables the person's sign-in, revokes their refresh tokens
   and marks the account with the custom claim `frozen`. Unfreeze re-enables the
   account on its next run, unless it was already disabled before the freeze.
 - **A failed lock is loud.** Any failed disable or enable fails the run and
@@ -91,8 +92,8 @@ button in the same list.
   seconds, and nothing is stored.
 - The freeze: one extra read per follow, chat post, report, review request and
   delete request. About $0.03 to $0.06 per 100,000, a few cents a month at 100
-  people. The job reads the frozen list once a minute (about 1,440 reads a day
-  when empty, plus about 3,000 a day per frozen account) and pages through the
+  people. The job reads the frozen list every 10 minutes (about 150 reads a day
+  when empty, plus about 300 a day per frozen account) and pages through the
   sign-in list. GitHub Actions minutes are free on a public repository.
 - New permission: **Monitoring Viewer** on the service account. Disabling a
   sign-in, revoking tokens, setting a claim and listing accounts all fall under
