@@ -50,7 +50,9 @@ for (const width of [1440, 375]) {
       name: 'A private secure library for your team’s AI agents and skills',
     })
     const sample = main.getByRole('region', { name: 'Sample company library' })
+    // The landing page does not link to the demo, but its address still works.
     const demo = link('Try a demo workspace')
+    const visitDemo = () => page.goto(preview + '/enterprise?demo')
     const tour = link('Take a quick tour')
     const back = link('Back to Enterprise Beta')
     const open = link('Open your workspace')
@@ -84,7 +86,7 @@ for (const width of [1440, 375]) {
         return phone ? card.top >= box.bottom : card.left >= box.right
       }, width === 375)
       assert.ok(beside)
-      await demo.waitFor()
+      assert.equal(await demo.count(), 0)
       await tour.waitFor()
       const walkthrough = button('Book a walkthrough')
       await walkthrough.click()
@@ -110,10 +112,9 @@ for (const width of [1440, 375]) {
     const card = await notice.boundingBox()
     for (const action of [
       tour,
-      demo,
       button('Book a walkthrough'),
       link('Register your company'),
-      button('Employee sign in'),
+      button('Already registered? Sign in'),
     ]) {
       const box = await action.boundingBox()
       assert.ok(
@@ -152,19 +153,29 @@ for (const width of [1440, 375]) {
       .getByRole('button', { name: 'Close', exact: true })
       .click()
     await back.click()
-    await demo.click()
+    await visitDemo()
     await main.getByRole('heading', { name: 'Enterprise Demo' }).waitFor()
     await button('Create an account').waitFor()
     await back.click()
-    await button('Employee sign in').click()
+    // Signing in from the landing page leads to the workspace page, which
+    // explains itself if the sign-in window is closed.
+    await button('Already registered? Sign in').click()
     const auth = page.getByRole('dialog', { name: 'Sign in to AgentLemon' })
+    await auth.getByRole('button', { name: 'Close', exact: true }).click()
+    await heading('Sign in to your workspace').waitFor()
+    await link('Register your company').waitFor()
+    await button('Create an account').waitFor()
+    await button('Sign in').click()
     await auth.getByLabel('Email', { exact: true }).fill(email)
     await auth.getByLabel('Password', { exact: true }).fill(password)
     await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
 
+    await heading('Your workspace').waitFor()
+    await button('Send verification email').waitFor()
+    await back.click()
     await button('Send verification email').waitFor()
     await checkLanding()
-    assert.equal(await button('Employee sign in').count(), 0)
+    assert.equal(await button('Already registered? Sign in').count(), 0)
     assert.equal(await open.count(), 0)
     await Promise.all([
       page.waitForResponse(
@@ -173,7 +184,7 @@ for (const width of [1440, 375]) {
       ),
       button('Send verification email').click(),
     ])
-    await demo.click()
+    await visitDemo()
     await button('Send verification email').waitFor()
     await back.click()
     await accounts.updateUser(uid, { emailVerified: true })
@@ -181,6 +192,13 @@ for (const width of [1440, 375]) {
     await join.waitFor()
     await checkLanding()
     // A new company has no workspace to join, and is told what to do instead.
+    await join.click()
+    await main
+      .getByText(/find a workspace for .*Register your company/)
+      .waitFor()
+    // The workspace page tells them the same.
+    await page.goto(preview + '/enterprise?workspace')
+    await main.getByText(/not in a company workspace yet/).waitFor()
     await join.click()
     await main
       .getByText(/find a workspace for .*Register your company/)
@@ -227,6 +245,14 @@ for (const width of [1440, 375]) {
     await back.click()
     await pending.waitFor()
     assert.equal((await request.get()).data().email, email)
+    // The workspace page can ask to join too, and shows the wait.
+    await request.delete()
+    await page.goto(preview + '/enterprise?workspace')
+    await join.click()
+    await pending.waitFor()
+    assert.equal((await request.get()).data().email, email)
+    await back.click()
+    await pending.waitFor()
 
     let release
     const hold = new Promise((resolve) => {
@@ -239,8 +265,7 @@ for (const width of [1440, 375]) {
     await page.reload({ waitUntil: 'domcontentloaded' })
     try {
       await main.getByText('Restoring session…').waitFor()
-      assert.equal(await button('Employee sign in').count(), 0)
-      assert.equal(await demo.count(), 0)
+      assert.equal(await button('Already registered? Sign in').count(), 0)
       assert.equal(await open.count(), 0)
     } finally {
       release()
@@ -372,7 +397,7 @@ for (const width of [1440, 375]) {
     await checkLanding()
     assert.equal(await open.count(), 0)
 
-    await demo.click()
+    await visitDemo()
     await main
       .getByText(domain + ' · Enterprise Demo · Administrator')
       .waitFor()
@@ -476,6 +501,13 @@ test('A personal email is told to use a work email for the demo', async (t) => {
   for (const name of ['Open workspace', 'Back to my demo'])
     assert.equal(await main.getByRole('button', { name }).count(), 0)
   // The landing page still offers registration, and says how to do it.
+  await main.getByRole('link', { name: 'Back to Enterprise Beta' }).click()
+  await main
+    .getByRole('button', { name: 'Already registered? Sign in' })
+    .click()
+  await main
+    .getByText(/personal email. To open your company’s workspace, sign out/)
+    .waitFor()
   await main.getByRole('link', { name: 'Back to Enterprise Beta' }).click()
   await main.getByRole('link', { name: 'Register your company' }).click()
   await main.getByText(/which is a personal email/).waitFor()
@@ -584,8 +616,7 @@ for (const width of [1440, 375]) {
       .click()
     assert.ok(await book.evaluate((el) => el === document.activeElement))
     assert.deepEqual(problems, [])
-    await link('Try a demo workspace').click()
-    await title('Enterprise Demo').waitFor()
+    assert.equal(await link('Try a demo workspace').count(), 0)
     await page.goto(preview + '/enterprise?tour=unknown')
     await link('Leave the tour').click()
     await link('Take a quick tour').waitFor()

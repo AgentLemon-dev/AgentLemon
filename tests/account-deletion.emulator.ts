@@ -13,10 +13,22 @@ import {
   Timestamp,
   type Firestore,
 } from 'firebase-admin/firestore'
-import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore'
 import { emailHash, eraseAccount } from '../scripts/accountErasure'
 import { processDeletions } from '../scripts/processAccountDeletions'
 import { purgeDeleted } from '../scripts/purgeDeleted'
+import {
+  MAX_DELETED_ITEMS,
+  MAX_LEFTOVERS,
+  weeklyCleanup,
+} from '../scripts/weeklyCleanup'
 
 const ME = 'me-uid'
 const OTHER = 'other-uid'
@@ -668,5 +680,155 @@ test('rules: one recent request per person; a deleted comment loses its words', 
     await assertSucceeds(updateDoc(comment, { deleted: true, body: '' }))
   } finally {
     await env.cleanup()
+  }
+})
+
+test('erased account ids are listed, and a restored copy is erased again', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-list' }, 'list')
+  const db = getFirestore(app)
+  const auth = getAuth(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  const listed = db.doc('deleted_accounts/p1')
+  try {
+    process.env.GCLOUD_PROJECT = 'demo-agentlemon-list'
+    await auth.createUser({ uid: 'p1', email: 'p1@example.com' })
+    await put('users/p1', { handle: 'p1-handle' })
+    await put('account_deletions/p1', { requested_at: Timestamp.now() })
+
+    await processDeletions(db, auth, { dryRun: true })
+    assert.equal((await listed.get()).exists, false)
+
+    const t0 = Date.now()
+    await processDeletions(db, auth, { now: () => t0 })
+    // The id is the only thing kept: the document has no fields.
+    assert.deepEqual((await listed.get()).data(), {})
+    await processDeletions(db, auth, { now: () => t0 + 66 * 60_000 })
+    assert.ok((await listed.get()).exists)
+    await assert.rejects(auth.getUser('p1'))
+
+    // What a restore brings back: the data, a disabled sign-in, a new request,
+    // and, from an older backup, a freeze that had since been lifted.
+    await auth.createUser({
+      uid: 'p1',
+      email: 'p1@example.com',
+      disabled: true,
+    })
+    await put('users/p1', { handle: 'p1-handle' })
+    await put('skills/p1-skill', live('p1'))
+    await put('frozen_accounts/p1')
+    await put('account_deletions/p1', { requested_at: Timestamp.now() })
+    const t1 = t0 + 100 * 60_000
+    const first = await processDeletions(db, auth, { now: () => t1 })
+    assert.equal(first.erased, 1)
+    const last = await processDeletions(db, auth, {
+      now: () => t1 + 66 * 60_000,
+    })
+    assert.equal(last.finished, 1)
+    assert.equal(await exists(db, 'users/p1'), false)
+    assert.equal(await exists(db, 'skills/p1-skill'), false)
+    await assert.rejects(auth.getUser('p1'))
+
+    // A frozen account that was never deleted still waits.
+    await auth.createUser({ uid: 'p2' })
+    await put('users/p2')
+    await put('frozen_accounts/p2')
+    await put('account_deletions/p2', { requested_at: Timestamp.now() })
+    await processDeletions(db, auth, { now: () => t1 })
+    assert.ok(await exists(db, 'users/p2'))
+    assert.equal(await exists(db, 'deleted_accounts/p2'), false)
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('browsers cannot read or write the list of deleted accounts', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-agentlemon-listrules',
+    firestore: { rules: await readFile('firestore.rules', 'utf8') },
+  })
+  try {
+    const db = env.authenticatedContext('p1').firestore()
+    await assertFails(getDoc(doc(db, 'deleted_accounts/p1')))
+    await assertFails(setDoc(doc(db, 'deleted_accounts/p1'), {}))
+    await assertFails(deleteDoc(doc(db, 'deleted_accounts/p1')))
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('the weekly cleanup deletes a normal amount and stops at an unusual one', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-weekly' }, 'weekly')
+  const db = getFirestore(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  try {
+    await put('skill_versions/gone@1.0.0', { owner_uid: 'a' })
+    // A practice run counts and keeps.
+    const dry = await weeklyCleanup(db, { dryRun: true })
+    assert.deepEqual(dry, { found: { skill_versions: 1 }, stopped: false })
+    assert.ok(await exists(db, 'skill_versions/gone@1.0.0'))
+    assert.equal((await weeklyCleanup(db)).stopped, false)
+    assert.equal(await exists(db, 'skill_versions/gone@1.0.0'), false)
+
+    for (let i = 0; i <= MAX_LEFTOVERS; i++)
+      await put(`skill_versions/gone${i}@1.0.0`, { owner_uid: 'a' })
+    assert.equal((await weeklyCleanup(db)).stopped, true)
+    assert.ok(await exists(db, 'skill_versions/gone0@1.0.0'))
+    await purgeDeleted(db, { apply: true })
+
+    for (let i = 0; i <= MAX_DELETED_ITEMS; i++)
+      await put(`councils/ghost${i}/votes/x`)
+    assert.equal((await weeklyCleanup(db)).stopped, true)
+    assert.ok(await exists(db, 'councils/ghost0/votes/x'))
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('versions of starter items are never swept', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-starter' }, 'starter')
+  const db = getFirestore(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  try {
+    await put('official_account/current', { uid: 'official' })
+    // Half way through the move, in both directions, and a seed version alone.
+    await put('agents/moved', live('official'))
+    await put('agent_versions/moved@1.0.0', { owner_uid: 'agentforge' })
+    await put('agents/undone', live('agentforge'))
+    await put('agent_versions/undone@2.0.0', { owner_uid: 'official' })
+    await put('skill_versions/seed@1.0.0', { owner_uid: 'agentforge' })
+    assert.deepEqual(await purgeDeleted(db, { apply: true }), {})
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('the sweep keeps holds, and never removes an item published while it runs', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-holds' }, 'holds')
+  const db = getFirestore(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  try {
+    // Deleted by its owner while held: the hold and its reports stay.
+    await put('moderation_holds/skill_held', { owner_uid: 'a' })
+    await put('skills/held/reports/x')
+    await put('skills/held/votes/x')
+    await purgeDeleted(db, { apply: true })
+    assert.ok(await exists(db, 'moderation_holds/skill_held'))
+    assert.ok(await exists(db, 'skills/held/reports/x'))
+    assert.equal(await exists(db, 'skills/held/votes/x'), false)
+    assert.deepEqual(await purgeDeleted(db, { apply: true }), {})
+
+    // Published at a ghost's address just as its leftovers are being removed.
+    await put('skills/back/votes/x')
+    const real = db.recursiveDelete.bind(db)
+    ;(db as unknown as { recursiveDelete: unknown }).recursiveDelete = async (
+      ref: FirebaseFirestore.CollectionReference,
+    ) => {
+      await put('skills/back', live('b'))
+      return real(ref)
+    }
+    await purgeDeleted(db, { apply: true })
+    assert.ok(await exists(db, 'skills/back'))
+  } finally {
+    await deleteApp(app)
   }
 })

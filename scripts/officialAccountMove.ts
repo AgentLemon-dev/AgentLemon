@@ -2,8 +2,12 @@
 // owner to the official AgentLemon account, so they can be edited on the site.
 // See docs/OFFICIAL_ACCOUNT.md. Nothing here runs on its own.
 //
-//   tsx scripts/officialAccountMove.ts --uid <uid>           counts only
-//   tsx scripts/officialAccountMove.ts --uid <uid> --apply   move, in three steps
+//   tsx scripts/officialAccountMove.ts           counts only
+//   tsx scripts/officialAccountMove.ts --apply   move, in three steps
+//
+// The account is whoever the setting names, or before that whoever holds the
+// username agentlemonhq. `--uid <uid>` names it instead. The workflow
+// .github/workflows/official-account.yml runs both commands.
 //
 // Counts only is the default. It stops (exit 1, nothing written) when anything
 // is off. Every step can be run again: it finds what is already done. Admin
@@ -293,7 +297,7 @@ export async function planMove(
         )
     } else {
       plan.problems.push(
-        `${label}: its address is held by someone else (${String(data?.owner_uid)}). Nothing is changed for it.`,
+        `${label}: its address is held by someone else. Nothing is changed for it.`,
       )
       continue
     }
@@ -330,7 +334,7 @@ export async function planMove(
       } else if (owner === uid) bump(plan, `${kind} versions already moved`)
       else
         plan.problems.push(
-          `${label}: version ${doc.id} belongs to someone else (${String(owner)}).`,
+          `${label}: version ${doc.id} belongs to someone else.`,
         )
     }
     // A record already moved keeps the versions the account has published.
@@ -549,6 +553,20 @@ function option(name: string) {
   return at > 0 ? process.argv[at + 1] : undefined
 }
 
+/** The account to act on: the one given, the setting's, or agentlemonhq's. */
+export async function resolveUid(db: Firestore, given?: string) {
+  const uid =
+    given ||
+    (await db.doc(SETTING_PATH).get()).get('uid') ||
+    (await db.doc(`handles/${INTERIM_HANDLE}`).get()).get('uid')
+  if (typeof uid !== 'string' || !uid)
+    throw new Error(
+      `No account has the username ${INTERIM_HANDLE} yet. Sign up, take that username, then run this again.`,
+    )
+  if (uid.includes('/')) throw new Error('That is not an account id.')
+  return uid
+}
+
 export function describe(plan: Plan): string {
   const rows = Object.entries(plan.counts).sort(([a], [b]) =>
     a.localeCompare(b),
@@ -576,10 +594,11 @@ export async function openDb(): Promise<Firestore> {
 }
 
 async function main() {
-  const uid = option('uid') ?? process.env.OFFICIAL_ACCOUNT_UID
-  if (!uid || uid.includes('/'))
-    throw new Error('Give the account id with --uid.')
   const db = await openDb()
+  const uid = await resolveUid(
+    db,
+    option('uid') ?? process.env.OFFICIAL_ACCOUNT_UID,
+  )
   const seeds = await loadSeeds()
   const plan = await planMove(db, seeds, uid)
   const email = process.env.OFFICIAL_ACCOUNT_EMAIL

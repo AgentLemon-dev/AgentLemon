@@ -9,6 +9,7 @@
 import { pathToFileURL } from 'node:url'
 import { type Firestore } from 'firebase-admin/firestore'
 import { ITEM_COLLECTIONS, VERSIONS, type Report } from './accountErasure'
+import { readOfficial, SEED_OWNER } from './officialAccount'
 
 const itemRef = (db: Firestore, collection: string, id: string) =>
   db.doc(`${collection}/${id}`)
@@ -33,14 +34,30 @@ export async function purgeDeleted(
       if (snap.exists)
         owners.set(`${collection}/${ref.id}`, snap.get('owner_uid'))
       else {
-        // A ghost: no document, but comments, votes or reports still hang under it.
+        // A ghost: no document, but comments, votes or reports still hang
+        // under it. The reports of a held address stay with the hold, so
+        // deleting and republishing cannot clear it.
+        const hold = `moderation_holds/${KIND[collection]}_${ref.id}`
+        const held = (await db.doc(hold).get()).exists
+        const subs = (await ref.listCollections()).filter(
+          (sub) => !(held && sub.id === 'reports'),
+        )
+        if (subs.length === 0) continue
         bump(`${collection} subcollections of deleted items`)
-        // Look again just before deleting: an item published a moment ago is not a ghost.
+        // Look again just before deleting: an item published a moment ago is
+        // not a ghost. Only what hangs under it goes, never its own document.
         if (options.apply && !(await ref.get()).exists)
-          await db.recursiveDelete(ref)
+          for (const sub of subs) await db.recursiveDelete(sub)
       }
     }
   }
+
+  // Starter items change owner by hand (docs/OFFICIAL_ACCOUNT.md), in several
+  // steps, so their versions can differ from the item for a while. Never ours
+  // to delete.
+  const official = (await readOfficial(db))?.uid
+  const starter = (uid: unknown) =>
+    uid === SEED_OWNER || (official !== undefined && uid === official)
 
   // Old version snapshots of an item that is gone, or that someone else now
   // owns. The decision is made again inside a transaction right before the
@@ -58,8 +75,11 @@ export async function purgeDeleted(
           tx.get(itemRef),
         ])
         if (!version.exists) return false
-        if (item.exists && item.get('owner_uid') === version.get('owner_uid'))
-          return false
+        if (version.get('owner_uid') === SEED_OWNER) return false
+        if (item.exists) {
+          const [now, then] = [item.get('owner_uid'), version.get('owner_uid')]
+          if (now === then || starter(now)) return false
+        }
         if (options.apply) tx.delete(ref)
         return true
       })
@@ -67,12 +87,9 @@ export async function purgeDeleted(
     }
   }
 
-  // Review notes, requests and holds for items that no longer exist.
-  for (const name of [
-    'safety_reviews',
-    'review_requests',
-    'moderation_holds',
-  ]) {
+  // Review notes and requests for items that no longer exist. Holds are kept:
+  // an address held for reports stays held if something is published there.
+  for (const name of ['safety_reviews', 'review_requests']) {
     for (const ref of await db.collection(name).listDocuments()) {
       const [kind, ...rest] = ref.id.split('_')
       const collection = ITEM_COLLECTIONS.find((c) => KIND[c] === kind)
