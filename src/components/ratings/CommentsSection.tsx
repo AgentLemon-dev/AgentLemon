@@ -20,6 +20,7 @@ import {
   commentAuthorUid,
   useWithoutBlockedComments,
 } from '@/components/blocks/useWithoutBlockedComments'
+import { ConfirmEmailPrompt } from '@/components/auth/ConfirmEmailPrompt'
 import { ReportDialog } from './ReportDialog'
 import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 
@@ -36,7 +37,7 @@ export function CommentsSection({
   initialComments,
   authorUid,
 }: CommentsSectionProps) {
-  const { status, user, openSignIn } = useAuth()
+  const { status, user, openSignIn, emailConfirmed } = useAuth()
   const uid = status === 'signed-in' && user ? user.uid : null
 
   const [allComments, setComments] = useState<RatingComment[]>(initialComments)
@@ -50,6 +51,7 @@ export function CommentsSection({
   const [body, setBody] = useState('')
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [askConfirm, setAskConfirm] = useState(false)
   const [postError, setPostError] = useState<string | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
   // 'loading' until the user's profile is known. Comments are posted under the
@@ -145,6 +147,10 @@ export function CommentsSection({
     setPostError(null)
 
     try {
+      const confirmed = await emailConfirmed()
+      setAskConfirm(!confirmed)
+      if (!confirmed) return
+
       const [{ getFirebaseServices }, { getDoc, doc }] = await Promise.all([
         import('@/lib/firebase'),
         import('firebase/firestore'),
@@ -320,6 +326,7 @@ export function CommentsSection({
                 {blockedNotice}
               </p>
             )}
+            {askConfirm && <ConfirmEmailPrompt action="comment" />}
             {postError && (
               <p className="text-xs text-fg" role="alert">
                 {postError}

@@ -8,12 +8,11 @@ import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { usePulled } from '@/lib/pulledList'
 import { displayAuthorHandle } from '@/lib/authorBranding'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { InstallDialog } from '@/components/detail/InstallDialog'
 import { councilInstallText } from '@/lib/installText'
 import { useAuth } from '@/auth/AuthProvider'
 import { useOfficialUid } from '@/lib/useOfficialUid'
-import { CouncilEditor } from '@/components/councils/CouncilEditor'
 import {
   ItemNeeds,
   usePublishingReview,
@@ -45,6 +44,13 @@ import {
 } from '@/lib/reservedIds'
 import { suggestCouncilId } from '@/lib/councilBuilder'
 import { moveItemAddress } from '@/services/moveSkillAddress'
+
+// Only an owner opens the editor, and it brings the Firestore code with it.
+const CouncilEditor = lazy(() =>
+  import('@/components/councils/CouncilEditor').then((module) => ({
+    default: module.CouncilEditor,
+  })),
+)
 
 type View = {
   council: CouncilManifest
@@ -537,15 +543,17 @@ export default function CouncilPage() {
               </p>
             )}
             {editing && (
-              <CouncilEditor
-                key={(edit ?? owned).stats.updated_at}
-                record={edit ?? owned}
-                done={(message) => {
-                  setEditing(false)
-                  setNotice(message)
-                  setRevision((current) => current + 1)
-                }}
-              />
+              <Suspense fallback={<p role="status">Loading the editor…</p>}>
+                <CouncilEditor
+                  key={(edit ?? owned).stats.updated_at}
+                  record={edit ?? owned}
+                  done={(message) => {
+                    setEditing(false)
+                    setNotice(message)
+                    setRevision((current) => current + 1)
+                  }}
+                />
+              </Suspense>
             )}
           </div>
         )}
