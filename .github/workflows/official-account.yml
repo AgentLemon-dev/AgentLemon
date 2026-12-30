@@ -1,0 +1,82 @@
+name: Official account move
+
+# Hands the 97 starter items to the official AgentLemon account, or back
+# (docs/OFFICIAL_ACCOUNT.md). Started by hand only, from main. The default only
+# counts and writes nothing. Changing anything needs the action AND the same
+# word typed in the confirm box.
+# The repository is public, so are the logs: the scripts print counts and
+# starter item names, never an email or another person's account id.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'count and count-undo write nothing'
+        type: choice
+        options: [count, move, count-undo, undo]
+        default: count
+      confirm:
+        description: 'To change live data, type move or undo again'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: official-account
+  cancel-in-progress: false
+
+env:
+  FIREBASE_PROJECT: agentforge-b10db
+
+jobs:
+  run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the confirmation
+        env:
+          ACTION: ${{ inputs.action }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          case "$ACTION" in
+            move|undo)
+              if [ "$CONFIRM" != "$ACTION" ]; then
+                echo "::error::Type $ACTION in the confirm box. Nothing was changed."
+                exit 1
+              fi ;;
+          esac
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check for credentials
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set."
+            exit 1
+          fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Run
+        env:
+          ACTION: ${{ inputs.action }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+          AGENTLEMON_CATALOG_SOURCE: firestore
+          # A secret, so the logs mask it. Counting works without it.
+          OFFICIAL_ACCOUNT_EMAIL: ${{ secrets.OFFICIAL_ACCOUNT_EMAIL }}
+        run: |
+          case "$ACTION" in
+            count) npx tsx scripts/officialAccountMove.ts ;;
+            move) npx tsx scripts/officialAccountMove.ts --apply ;;
+            count-undo) npx tsx scripts/officialAccountUndo.ts ;;
+            undo) npx tsx scripts/officialAccountUndo.ts --apply --check-export ;;
+          esac
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
