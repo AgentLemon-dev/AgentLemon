@@ -2,7 +2,8 @@
  * Starts a job the moment there is work for it, so the timer in worker.ts can
  * run less often (docs/SAFETY_REVIEW.md). The site calls `POST /wake` right
  * after an author makes an item public, someone shares or renames a public
- * stack, or an admin changes a freeze.
+ * stack, an admin changes a freeze, or anyone sends an intimate image removal
+ * request, signed in or not.
  *
  * It decides nothing about the item: the job still finds, checks and publishes
  * it exactly as a timed run does. The caller's own sign-in reads the record, so
@@ -11,7 +12,7 @@
  * stored, and neither the sign-in nor the record is logged. If any of this
  * fails, the timer picks the work up.
  */
-import { dispatch } from './exportTrigger'
+import { dispatch, triggerRemovalForm } from './exportTrigger'
 import type { ExportTriggerEnv } from './exportTrigger'
 import { firestore } from './firebase'
 import type { Fetch } from './firebase'
@@ -93,6 +94,36 @@ export function createWake(options: WakeOptions = {}) {
     return true
   }
 
+  /**
+   * An intimate image removal request was sent, maybe by someone signed out. The
+   * security rules update the sender's hourly count only together with a real
+   * request, and let the sender read it, so a fresh count proves there is one.
+   * Nothing about the request is read or passed on.
+   */
+  async function removal(
+    env: ExportTriggerEnv,
+    token: string | null,
+    uid: string,
+  ): Promise<boolean> {
+    const path = `content_report_rate_limits/${uid}_intimate`
+    const found = await firestore(fetcher, token, options.project).getFields(
+      path,
+      ['count'],
+    )
+    if (!found || now() - Date.parse(found.updateTime) >= FRESH_MS) return false
+    const change = `${path}@${found.updateTime}`
+    if (started.has(change)) return false
+    if (started.size >= REMEMBERED) started.clear()
+    started.add(change)
+    try {
+      return await triggerRemovalForm(env, fetcher, now())
+    } catch (error) {
+      // May be asked for again.
+      started.delete(change)
+      throw error
+    }
+  }
+
   return async function wake(
     request: Request,
     env: ExportTriggerEnv,
@@ -106,13 +137,23 @@ export function createWake(options: WakeOptions = {}) {
     const token = /^Bearer ([\w.-]{1,8192})$/.exec(
       request.headers.get('Authorization') ?? '',
     )?.[1]
-    if (!token) return answer(401)
     let input: { kind?: unknown; id?: unknown } | null
     try {
       input = JSON.parse(await boundedText(request.body, 1024))
     } catch {
       return answer(400)
     }
+    if (input?.kind === 'removal') {
+      const uid = token ? claims(token)?.uid : 'anonymous'
+      if (!uid) return answer(401)
+      try {
+        return answer(200, await removal(env, token ?? null, uid))
+      } catch {
+        // The site tries again, and the timer covers it.
+        return answer(502)
+      }
+    }
+    if (!token) return answer(401)
     const caller = claims(token)
     if (!caller) return answer(401)
     const { uid } = caller

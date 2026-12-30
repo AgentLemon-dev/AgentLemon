@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
   triggerExport,
+  triggerRemovalTimer,
   triggerReviews,
   type ExportTriggerEnv,
 } from '../packages/connector/src/exportTrigger'
@@ -223,9 +224,65 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
         inputs: { dry_run: 'false', sweep: 'false' },
       })
     }
+
+    // Every third hour, on the hour, the private repository checks for
+    // removal requests.
+    const removals = async (hour: number, minute: number) => {
+      calls.length = 0
+      worker.scheduled(
+        {
+          cron: '*/5 * * * *',
+          scheduledTime: Date.UTC(2026, 11, 17, hour, minute),
+        } as ScheduledController,
+        { ...env, GITHUB_PRIVATE_REPO: 'o/private' },
+        ctx,
+      )
+      await Promise.all(pending)
+      return calls.filter((c) => c.url.includes('/o/private/'))
+    }
+    const day = []
+    for (let hour = 0; hour < 24; hour++)
+      if ((await removals(hour, 0)).length) day.push(hour)
+    assert.deepEqual(day, [0, 3, 6, 9, 12, 15, 18, 21])
+    assert.equal((await removals(3, 5)).length, 0)
+    const [check] = await removals(3, 0)
+    assert.match(check.url, /\/workflows\/removal-requests\.yml\/dispatches$/)
+    assert.deepEqual(JSON.parse(String(check.init.body)), {
+      ref: 'main',
+      inputs: { from: 'timer' },
+    })
   } finally {
     globalThis.fetch = original
   }
+})
+
+test('the removal request timer tries three times', async () => {
+  const run = async (answers: number[]) => {
+    const waits: number[] = []
+    let ok = false
+    const { calls, fetcher } = recorder(
+      () => new Response(null, { status: answers.shift() }),
+    )
+    await captureErrors(async () => {
+      ok = await triggerRemovalTimer(
+        { ...env, GITHUB_PRIVATE_REPO: 'o/private' },
+        fetcher,
+        async (ms) => void waits.push(ms),
+      )
+    })
+    return { ok, tries: calls.length, waits }
+  }
+  assert.deepEqual(await run([204]), { ok: true, tries: 1, waits: [] })
+  assert.deepEqual(await run([500, 204]), {
+    ok: true,
+    tries: 2,
+    waits: [20_000],
+  })
+  assert.deepEqual(await run([500, 500, 500]), {
+    ok: false,
+    tries: 3,
+    waits: [20_000, 60_000],
+  })
 })
 
 test('wrangler.toml has the two crons and no bindings', async () => {
@@ -253,7 +310,10 @@ test('wrangler.toml has the two crons and no bindings', async () => {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean),
-    ['GITHUB_REPO = "AgentLemon-dev/AgentLemon"'],
+    [
+      'GITHUB_REPO = "AgentLemon-dev/AgentLemon"',
+      'GITHUB_PRIVATE_REPO = "AgentLemon-dev/AgentLemon-backups"',
+    ],
   )
   // A token must never be committed.
   assert.doesNotMatch(settings, /GITHUB_DISPATCH_TOKEN|ghp_|github_pat_/)

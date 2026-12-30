@@ -80,7 +80,12 @@ export class FirestoreError extends Error {
   }
 }
 
-export function firestore(fetcher: Fetch, idToken: string, project = PROJECT) {
+/** `idToken` null reads as a signed-out visitor, for records anyone may read. */
+export function firestore(
+  fetcher: Fetch,
+  idToken: string | null,
+  project = PROJECT,
+) {
   const root = `projects/${project}/databases/(default)/documents`
   const url = `${FIRESTORE_ORIGIN}/v1/${root}`
 
@@ -88,7 +93,7 @@ export function firestore(fetcher: Fetch, idToken: string, project = PROJECT) {
     const response = await fetcher(url + suffix, {
       method: body ? 'POST' : 'GET',
       headers: {
-        Authorization: `Bearer ${idToken}`,
+        ...(idToken !== null && { Authorization: `Bearer ${idToken}` }),
         ...(body && { 'Content-Type': 'application/json' }),
       },
       redirect: 'manual',

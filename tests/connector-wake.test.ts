@@ -9,6 +9,7 @@ import {
   HOURLY_STARTS,
   WAKE_PATH,
 } from '../packages/connector/src/wake'
+import { REMOVAL_STARTS_A_DAY } from '../packages/connector/src/exportTrigger'
 import { runUntilClear, type Summary } from '../scripts/safetyReview'
 import { TRY_AFTER_MS, tryAFewTimes } from '../src/services/wakeJobs'
 
@@ -303,4 +304,107 @@ test('the site tries a failed start twice more, then leaves it to the timer', as
     tries: 3,
     waits: [5000, 30000],
   })
+})
+
+/** The report form's hourly count, which changes only with a real request. */
+const POOL = 'content_report_rate_limits/anonymous_intimate'
+function removals(options: { runs?: string[]; github?: number } = {}) {
+  const docs: Record<string, object | null> = {
+    [POOL]: { updateTime: new Date(NOW - 1000).toISOString() },
+  }
+  const asked: { url: string; auth?: string; body?: unknown }[] = []
+  const wake = createWake({
+    now: () => NOW,
+    fetcher: async (url, init) => {
+      const auth = (init?.headers as Record<string, string>).Authorization
+      asked.push({ url, auth, body: init?.body && JSON.parse(`${init.body}`) })
+      if (url.endsWith('/dispatches'))
+        return new Response(null, { status: options.github ?? 204 })
+      if (url.startsWith('https://api.github.com/'))
+        return Response.json({
+          workflow_runs: (options.runs ?? []).map((from) => ({
+            display_title: `Removal requests (${from})`,
+          })),
+        })
+      const doc = docs[new URL(url).pathname.split('/documents/')[1]]
+      return Response.json(doc ?? {}, {
+        status: doc ? 200 : doc === null ? 403 : 404,
+      })
+    },
+  })
+  const post = async (token?: string) => {
+    const response = await wake(
+      new Request(`https://connector.test${WAKE_PATH}`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: '{"kind":"removal"}',
+      }),
+      { ...env, GITHUB_PRIVATE_REPO: 'o/private' },
+    )
+    const { woken } = (await response.json()) as { woken: boolean }
+    return [response.status, woken]
+  }
+  const starts = () => asked.filter(({ url }) => url.endsWith('/dispatches'))
+  return { docs, asked, post, starts }
+}
+
+test('a removal request sent signed out starts the private check once', async () => {
+  const t = removals()
+  assert.deepEqual(await t.post(), [200, true])
+  assert.deepEqual(await t.post(), [200, false])
+  assert.equal(t.starts().length, 1)
+  assert.match(
+    t.starts()[0].url,
+    /\/repos\/o\/private\/.*removal-requests\.yml/,
+  )
+  assert.deepEqual(t.starts()[0].body, {
+    ref: 'main',
+    inputs: { from: 'form' },
+  })
+  // Firestore is read as a visitor, and never sees the GitHub token.
+  assert.equal(t.asked[0].auth, undefined)
+})
+
+test('a signed-in sender is checked by their own count', async () => {
+  const t = removals()
+  assert.deepEqual(await t.post(jwt('alice')), [200, false])
+  t.docs['content_report_rate_limits/alice_intimate'] = t.docs[POOL]
+  assert.deepEqual(await t.post(jwt('alice')), [200, true])
+  assert.deepEqual(await t.post('junk'), [401, false])
+})
+
+test('without a fresh request nothing reaches GitHub', async () => {
+  for (const doc of [
+    undefined,
+    null,
+    { updateTime: new Date(NOW - FRESH_MS).toISOString() },
+  ]) {
+    const t = removals()
+    if (doc === undefined) delete t.docs[POOL]
+    else t.docs[POOL] = doc
+    assert.equal((await t.post())[1], false)
+    assert.ok(t.asked.every(({ url }) => !url.includes('api.github.com')))
+  }
+})
+
+test('a flood of requests stops at the daily cap; timer runs do not count', async () => {
+  const form = Array<string>(REMOVAL_STARTS_A_DAY).fill('form')
+  const full = removals({ runs: form })
+  assert.deepEqual(await full.post(), [200, false])
+  assert.equal(full.starts().length, 0)
+  const room = removals({ runs: [...form.slice(1), 'timer', 'hand', 'timer'] })
+  assert.deepEqual(await room.post(), [200, true])
+})
+
+test('a removal start GitHub refused can be asked for again', async () => {
+  const t = removals({ github: 403 })
+  const original = console.error
+  console.error = () => {}
+  try {
+    assert.deepEqual(await t.post(), [502, false])
+    await t.post()
+  } finally {
+    console.error = original
+  }
+  assert.equal(t.starts().length, 2)
 })

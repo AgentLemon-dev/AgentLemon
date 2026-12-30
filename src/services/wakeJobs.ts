@@ -3,7 +3,7 @@ import { CONNECTOR_ORIGIN } from './connectorConfig'
 
 type Work =
   | { kind: 'agent' | 'skill' | 'council'; id: string }
-  | { kind: 'freeze' | 'stack' }
+  | { kind: 'freeze' | 'stack' | 'removal' }
 
 /**
  * Waits before each try. The connector accepts a save for two minutes, and one
@@ -34,8 +34,9 @@ export function wakeJobs(work: Work): void {
   void tryAFewTimes(async () => {
     const { getFirebaseServices } = await import('../lib/firebase')
     const token = await getFirebaseServices().auth.currentUser?.getIdToken()
-    // Signed out since the save: another try cannot help.
-    if (!token) return true
+    // Signed out since the save: another try cannot help. Only a removal
+    // request can come from someone who is signed out.
+    if (!token && work.kind !== 'removal') return true
     const response = await fetch(`${CONNECTOR_ORIGIN}/wake`, {
       method: 'POST',
       credentials: 'omit',
@@ -43,7 +44,7 @@ export function wakeJobs(work: Work): void {
       // Survives leaving the page right after saving.
       keepalive: true,
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...(token && { Authorization: `Bearer ${token}` }),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(work),
@@ -59,4 +60,9 @@ export function wakeReview(
   visibility: string,
 ): void {
   if (visibility === 'public') wakeJobs({ kind, id })
+}
+
+/** After an intimate image report is saved: emails the owners now. */
+export function wakeRemovalRequest(): void {
+  wakeJobs({ kind: 'removal' })
 }
