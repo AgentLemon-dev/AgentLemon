@@ -90,14 +90,21 @@ export async function listToRecheck(db: Firestore): Promise<Candidate[]> {
   }
   for (const key of keys) {
     const at = parseKey(key)
-    const data = at
-      ? (await db.doc(`${COLLECTIONS[at.kind]}/${at.id}`).get()).data()
-      : undefined
+    const verdict = await db.doc(`safety_reviews/${key}`).get()
+    const unread =
+      !verdict.exists ||
+      (verdict.get('state') === 'approved' && !verdict.get('model'))
+    // The normal queue has it, or already gave it a verdict of its own.
+    if (!at || !unread) {
+      await ref.update({ keys: FieldValue.arrayRemove(key) })
+      continue
+    }
+    const data = (await db.doc(`${COLLECTIONS[at.kind]}/${at.id}`).get()).data()
+    const inSource = data?.owner_uid === SEED_OWNER
     if (
-      at &&
       data?.visibility === 'public' &&
       data.review_status === 'approved' &&
-      data.owner_uid !== SEED_OWNER
+      !inSource
     )
       return [
         {
@@ -108,17 +115,13 @@ export async function listToRecheck(db: Firestore): Promise<Candidate[]> {
           recheck: true,
         },
       ]
-    // Hidden or private: take the badge off and queue it, so it cannot come
-    // back Verified without being read. Deleted, or still kept in the source:
-    // nothing to read.
-    if (at && data && data.owner_uid !== SEED_OWNER)
-      await requeueStale(
-        db,
-        key,
-        at.kind,
-        at.id,
-        contentHash(reviewText(at.kind, data as ReviewRecord)),
-      )
+    // Hidden, private or deleted: drop the badge and the unread verdict, so it
+    // cannot come back Verified without being read. When it is public again,
+    // publishing it or the export puts it in the queue.
+    if (!inSource) {
+      await recordVerdict(db, key, 'queued')
+      if (verdict.exists) await verdict.ref.delete()
+    }
     await ref.update({ keys: FieldValue.arrayRemove(key) })
   }
   return []

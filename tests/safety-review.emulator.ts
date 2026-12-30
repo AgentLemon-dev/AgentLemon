@@ -25,6 +25,7 @@ import {
   finishRequest,
   listToRecheck,
   listToVerify,
+  queueUnreviewed,
   readVerification,
   recordVerdict,
 } from '../scripts/reviewQueue'
@@ -365,9 +366,33 @@ test('the recheck finds Verified items no model has read, once, one per run', as
     await add('read', { state: 'approved', model: 'm' })
     await add('gone', null, { visibility: 'private' })
     await add('in-source', null, { owner_uid: 'agentforge' })
+    await add(
+      'hidden',
+      { state: 'approved', model: null },
+      {
+        review_status: 'pending',
+      },
+    )
+    await add('edited', null)
+    await add('harmful', null)
 
-    // One at a time. A hidden item is not read now, but loses its badge and
-    // waits for the check, so restoring it never brings back an unread badge.
+    // The first run collects the list. After it, the normal queue gives two of
+    // the items a verdict of their own.
+    await listToRecheck(admin)
+    const own = async (id: string, review: Record<string, unknown>) => {
+      const key = `agent_${id}`
+      await admin
+        .doc(`safety_reviews/${key}`)
+        .set({ kind: 'agent', item_id: id, ...review })
+      await recordVerdict(admin, key, String(review.state), 'h2')
+    }
+    await own('edited', { state: 'approved', model: 'm' })
+    const reasons = [{ quote: 'q', why: 'w', fix: 'f' }]
+    await own('harmful', { state: 'rejected', model: 'm', reasons })
+    await admin.doc('agents/harmful').update({ review_status: 'rejected' })
+
+    // One at a time. A hidden item is not read now, but loses its badge and its
+    // unread verdict, so restoring it never brings back an unread badge.
     const seen: string[] = []
     for (let i = 0; i < 6; i++) {
       const [next] = await listToRecheck(admin)
@@ -381,7 +406,29 @@ test('the recheck finds Verified items no model has read, once, one per run', as
     assert.ok(!verified.includes('agent_gone'))
     assert.ok(verified.includes('agent_starter'))
     assert.ok(verified.includes('agent_in-source'))
+    assert.ok(!verified.includes('agent_hidden'))
+    assert.equal(
+      (await admin.doc('safety_reviews/agent_hidden').get()).exists,
+      false,
+    )
+    // Nothing hidden sits in the queue, costing reads on every run.
+    assert.equal(
+      (
+        await admin
+          .collection('safety_reviews')
+          .where('state', '==', 'queued')
+          .get()
+      ).size,
+      0,
+    )
+    // A verdict the normal queue gave is left alone, reasons included.
+    const harmful = await admin.doc('safety_reviews/agent_harmful').get()
+    assert.equal(harmful.get('state'), 'rejected')
+    assert.deepEqual(harmful.get('reasons'), reasons)
+    assert.ok(verified.includes('agent_edited'))
+    // Public again: the export finds no verdict and queues it.
     await admin.doc('agents/gone').update({ visibility: 'public' })
+    await queueUnreviewed(admin, [['agent_gone', 'a'.repeat(64)]])
     assert.deepEqual(
       (await listToVerify(admin)).map((c) => c.id),
       ['gone'],
