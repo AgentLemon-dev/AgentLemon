@@ -285,6 +285,74 @@ for (const width of [1440, 375]) {
     await shot(page, `${width}-15-delete-requested`)
     assert.equal((await agreementRef.get()).exists, false)
 
+    // 5b. The accept box must answer "Delete my account instead" for everyone:
+    // a member deletes right there; the official account and admins, which
+    // cannot be erased from the site, are told so instead of seeing nothing.
+    for (const kind of ['member', 'official', 'admin']) {
+      const who = `${kind}-gate-${width}-${stamp}@example.com`
+      const user = await accounts.createUser({
+        email: who,
+        password,
+        emailVerified: true,
+      })
+      if (kind === 'official')
+        await db.doc('official_account/current').set({ uid: user.uid })
+      if (kind === 'admin') await db.doc(`admins/${user.uid}`).set({})
+      const context = await browser.newContext({ viewport: { width, height } })
+      const tab = await context.newPage()
+      await tab.addInitScript(() =>
+        localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+      )
+      await tab.goto(`${preview}/skills/new`, { waitUntil: 'load' })
+      const form = tab
+        .getByRole('dialog')
+        .filter({ has: tab.getByRole('checkbox') })
+      await form.getByLabel('Email').fill(who)
+      await form.getByLabel('Password', { exact: true }).fill(password)
+      await form.getByRole('checkbox').check()
+      await form.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await form.waitFor({ state: 'hidden' })
+      const agreement = db.doc(`users/${user.uid}/private/terms_agreement`)
+      for (let i = 0; i < 40 && !(await agreement.get()).exists; i++)
+        await tab.waitForTimeout(250)
+      await agreement.delete()
+      await tab.evaluate(
+        (id) => localStorage.removeItem(`agentlemon.terms-ok.${id}`),
+        user.uid,
+      )
+      await tab.reload({ waitUntil: 'load' })
+      const box = tab
+        .locator('dialog')
+        .filter({ hasText: 'Agree and continue' })
+      await box
+        .getByRole('button', { name: 'Delete my account instead' })
+        .click()
+      if (kind === 'member') {
+        await box
+          .getByRole('button', { name: 'Delete my account', exact: true })
+          .click()
+        await box.getByRole('textbox').fill('DELETE')
+        await box
+          .getByRole('button', { name: 'Delete my account for good' })
+          .click()
+        await box.waitFor({ state: 'hidden' })
+        assert.ok((await db.doc(`account_deletions/${user.uid}`).get()).exists)
+      } else {
+        await box.getByText(/can’t be deleted from here/).waitFor()
+        await box
+          .getByText(/can’t be deleted from here/)
+          .scrollIntoViewIfNeeded()
+        await shot(tab, `${width}-20-cannot-delete-${kind}`)
+        assert.ok(await box.isVisible())
+        assert.equal(
+          (await db.doc(`account_deletions/${user.uid}`).get()).exists,
+          false,
+        )
+      }
+      await context.close()
+      if (kind === 'official') await db.doc('official_account/current').delete()
+    }
+
     // 6. A signed-out visitor reports content and gets a number.
     const guest = await browser.newPage({ viewport: { width, height } })
     await guest.addInitScript(() =>

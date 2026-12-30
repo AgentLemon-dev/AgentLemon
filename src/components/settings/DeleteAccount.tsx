@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import {
   CONFIRM_WORD,
@@ -21,6 +21,7 @@ type Phase = 'idle' | 'confirming' | 'working'
 export function DeleteAccount({
   onRequested,
   signInAgain,
+  unavailable,
 }: {
   /** Called once the request is in, just before signing out. */
   onRequested?: () => void
@@ -29,6 +30,11 @@ export function DeleteAccount({
    * ask them to. Without it, "sign in again" means the normal way.
    */
   signInAgain?: () => void
+  /**
+   * Shown for an account that cannot be erased from here, where someone asked
+   * to delete and must get an answer. Without it the block stays hidden.
+   */
+  unavailable?: ReactNode
 } = {}) {
   const { user, signOut } = useAuth()
   const [phase, setPhase] = useState<Phase>('idle')
@@ -52,8 +58,14 @@ export function DeleteAccount({
       active = false
     }
   }, [uid])
-  if (!user || admin !== false || officialUid === undefined) return null
-  if (officialUid === user.uid) return null
+  if (!user) return null
+  if (admin === null || officialUid === undefined)
+    return unavailable ? (
+      <p role="status" className="mt-4 text-sm text-fg-muted">
+        Checking this account…
+      </p>
+    ) : null
+  if (admin || officialUid === user.uid) return <>{unavailable}</>
 
   const fresh = signedInRecently(user.signedInAt)
 
