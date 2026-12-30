@@ -21,6 +21,8 @@ const app = initializeApp({ projectId: 'demo-agentlemon' })
 const accounts = getAuth(app)
 const db = getFirestore(app)
 const password = 'a-practice-password'
+// LAUNCH_DATE in src/lib/legalVersion.ts, once for each document.
+const AGREED = '2026-12-30+2026-12-30'
 const AGREEMENT =
   /I'm 13 or older, I agree to the Terms of Service, and I've read the Privacy Policy\./
 
@@ -91,7 +93,7 @@ for (const width of [1440, 375]) {
     }
     assert.ok(record.exists, 'agreement record was written')
     assert.equal(record.get('terms_schema_version'), 1)
-    assert.equal(record.get('version'), 'draft+draft')
+    assert.equal(record.get('version'), AGREED)
     assert.ok(
       Math.abs(record.get('agreed_at').toMillis() - Date.now()) < 60_000,
       'agreed_at is the server time',
@@ -173,7 +175,7 @@ for (const width of [1440, 375]) {
     // An older version on record: told it changed.
     await agreementRef.set({
       terms_schema_version: 1,
-      version: 'older+draft',
+      version: 'older+older',
       agreed_at: FieldValue.serverTimestamp(),
     })
     await forget()
@@ -195,7 +197,7 @@ for (const width of [1440, 375]) {
     await gate.getByRole('checkbox', { name: AGREEMENT }).check()
     await gate.getByRole('button', { name: 'Agree and continue' }).click()
     await gate.waitFor({ state: 'hidden' })
-    await expectStored('draft+draft')
+    await expectStored(AGREED)
     await page.reload({ waitUntil: 'load' })
     await page.waitForTimeout(1500)
     assert.equal(await gate.count(), 0)
@@ -378,7 +380,7 @@ for (const width of [1440, 375]) {
     await db.doc(`admins/${admin.uid}`).set({})
     await db.doc(`users/${admin.uid}/private/terms_agreement`).set({
       terms_schema_version: 1,
-      version: 'draft+draft',
+      version: AGREED,
       agreed_at: FieldValue.serverTimestamp(),
     })
     const desk = await browser.newPage({ viewport: { width, height } })

@@ -260,6 +260,9 @@ export function accountFixture(
     display_name: { stringValue: 'Alice' },
   }
   const client = connectorClient({
+    // Account tests are about people who have accepted the Terms; the tests of
+    // the refusal pass their own value.
+    termsVersion: null,
     ...options,
     now: () => time,
     random: (length) =>

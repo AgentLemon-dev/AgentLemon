@@ -15,6 +15,14 @@ const TEXT: Record<LegalKind, string> = {
   privacy: PRIVACY_TEXT,
 }
 
+/** '2026-12-30' is shown as December 30, 2026. */
+const effective = LAUNCH_DATE
+  ? new Date(`${LAUNCH_DATE}T00:00:00Z`).toLocaleDateString('en-US', {
+      dateStyle: 'long',
+      timeZone: 'UTC',
+    })
+  : 'to be set on launch day'
+
 const linkClass = 'underline underline-offset-2 hover:text-accent-fg'
 
 /** **bold** and [text](https://…), which is all the documents use. */
@@ -109,9 +117,7 @@ export function LegalDocument({ kind }: { kind: LegalKind }) {
   return (
     <>
       <p data-testid="legal-version">
-        <strong>
-          Effective date: {LAUNCH_DATE ?? 'to be set on launch day'}
-        </strong>
+        <strong>Effective date: {effective}</strong>
       </p>
       {TEXT[kind].trim().split('\n\n').map(block)}
     </>

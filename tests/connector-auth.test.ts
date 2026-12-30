@@ -903,3 +903,19 @@ test('a company that turned AI app connections off gets a clear answer, not a cr
     /your company may have this turned off/,
   )
 })
+
+test('the live connector requires acceptance of the live wording', async () => {
+  const client = accountFixture(true, { termsVersion: undefined })
+  const { access_token } = await client.connect()
+  const ask = () =>
+    client.send(rpc('account_status'), '/account/mcp', access_token)
+  await assert.rejects(toolBody(await ask()), /need your acceptance/)
+  client.documents.set(
+    'projects/agentforge-b10db/databases/(default)/documents/users/alice/private/terms_agreement',
+    {
+      fields: { version: { stringValue: '2026-12-30+2026-12-30' } },
+      updateTime: '2026-12-30T00:00:00Z',
+    },
+  )
+  await toolBody(await ask())
+})

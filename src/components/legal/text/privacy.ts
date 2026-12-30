@@ -38,7 +38,7 @@ When the site says that Agent Lemon reviews an item, this check is part of that 
 
 **What you make and save.** We store the agents, skills, councils and stacks you create or upload, and your categories and settings. When you save someone else’s item, we store your copy and a private note of where it came from, with the item’s name and its author’s username, so we can tell you when the original changes. When you give an agent or skill a thumbs up, we add it to your Liked list. If you used Bookmarks before the Liked list replaced it, we still store your old list until you delete your account. If you answer the optional questions about how you use AI, we store those answers.
 
-**Images you upload.** We store your profile picture, your banner and any pictures you add to items. We also store any details saved inside the image file, which can include where and when a photo was taken. We may check images automatically before they show, and an outside service, such as Google, may do that for us. An image that’s rejected won’t be posted.
+**Images you upload.** We store your profile picture, your banner and any pictures you add to items. We remove the details saved inside the image file, which can include where and when a photo was taken. We may check images automatically before they show, and an outside service, such as Google, may do that for us. An image that’s rejected won’t be posted.
 
 **What you do with other people.** We store who you follow and who follows you, people you block, your thumbs up or down, your comments and your messages in Rooms.
 

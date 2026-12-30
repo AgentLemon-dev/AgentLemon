@@ -9,7 +9,7 @@
  * versions read `draft`, the main build refuses to deploy and connected apps
  * are not checked.
  */
-export const LAUNCH_DATE: string | null = null
+export const LAUNCH_DATE: string | null = '2026-12-30'
 
 /**
  * Which wording is live, one per document. After launch, change the one whose
