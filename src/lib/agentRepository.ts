@@ -1,14 +1,21 @@
 import type { AgentManifest } from '../types/agent'
 
-// The seed agents (about 150 kB) and the JSON Schema checker (Ajv, about
-// 290 kB) load with the first catalog read, not with the startup bundle that
-// every page waits for.
+// The seed agents (about 150 kB) load only when the catalog cannot be read, and
+// the manifest schema with the first catalog read, not with the startup bundle
+// that every page waits for.
 const seedAgents = () =>
   import('../data/seedAgents').then(({ SEED_AGENTS }) =>
     structuredClone([...SEED_AGENTS]),
   )
+// Shape, public visibility and unique ids. Compiling every agent's JSON Schemas
+// as well froze phones for about half a second. The export already does that to
+// each agent before it can enter catalog.json (validateCatalog in
+// scripts/export-catalog.ts), and agents that do not come from that file (live
+// records, saves, the studio) are still checked in full by validateManifest.ts.
 const catalogCheck = () =>
-  import('./validateManifest').then(({ validateCatalog }) => validateCatalog)
+  import('./manifestSchema').then(
+    ({ parsePublicCatalog }) => parsePublicCatalog,
+  )
 
 /**
  * Data-access contract for the catalog. The UI depends only on this interface,
@@ -53,12 +60,12 @@ export function createFirestoreAgentRepository(): AgentRepository {
     if (!pending) {
       pending = (async () => {
         try {
-          const [response, validateCatalog] = await Promise.all([
+          const [response, parseCatalog] = await Promise.all([
             fetch('/catalog.json', { signal: AbortSignal.timeout(5000) }),
             catalogCheck(),
           ])
           if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)
-          cached = validateCatalog(await response.json())
+          cached = parseCatalog(await response.json())
           freshAt = Date.now()
         } catch {
           // Network, SPA rewrite, or invalid snapshot: preserve the last valid data.
