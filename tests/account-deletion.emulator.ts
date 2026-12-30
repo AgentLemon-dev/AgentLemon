@@ -24,6 +24,11 @@ import {
 import { emailHash, eraseAccount } from '../scripts/accountErasure'
 import { processDeletions } from '../scripts/processAccountDeletions'
 import { purgeDeleted } from '../scripts/purgeDeleted'
+import {
+  MAX_DELETED_ITEMS,
+  MAX_LEFTOVERS,
+  weeklyCleanup,
+} from '../scripts/weeklyCleanup'
 
 const ME = 'me-uid'
 const OTHER = 'other-uid'
@@ -748,5 +753,82 @@ test('browsers cannot read or write the list of deleted accounts', async () => {
     await assertFails(deleteDoc(doc(db, 'deleted_accounts/p1')))
   } finally {
     await env.cleanup()
+  }
+})
+
+test('the weekly cleanup deletes a normal amount and stops at an unusual one', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-weekly' }, 'weekly')
+  const db = getFirestore(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  try {
+    await put('skill_versions/gone@1.0.0', { owner_uid: 'a' })
+    // A practice run counts and keeps.
+    const dry = await weeklyCleanup(db, { dryRun: true })
+    assert.deepEqual(dry, { found: { skill_versions: 1 }, stopped: false })
+    assert.ok(await exists(db, 'skill_versions/gone@1.0.0'))
+    assert.equal((await weeklyCleanup(db)).stopped, false)
+    assert.equal(await exists(db, 'skill_versions/gone@1.0.0'), false)
+
+    for (let i = 0; i <= MAX_LEFTOVERS; i++)
+      await put(`skill_versions/gone${i}@1.0.0`, { owner_uid: 'a' })
+    assert.equal((await weeklyCleanup(db)).stopped, true)
+    assert.ok(await exists(db, 'skill_versions/gone0@1.0.0'))
+    await purgeDeleted(db, { apply: true })
+
+    for (let i = 0; i <= MAX_DELETED_ITEMS; i++)
+      await put(`councils/ghost${i}/votes/x`)
+    assert.equal((await weeklyCleanup(db)).stopped, true)
+    assert.ok(await exists(db, 'councils/ghost0/votes/x'))
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('versions of starter items are never swept', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-starter' }, 'starter')
+  const db = getFirestore(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  try {
+    await put('official_account/current', { uid: 'official' })
+    // Half way through the move, in both directions, and a seed version alone.
+    await put('agents/moved', live('official'))
+    await put('agent_versions/moved@1.0.0', { owner_uid: 'agentforge' })
+    await put('agents/undone', live('agentforge'))
+    await put('agent_versions/undone@2.0.0', { owner_uid: 'official' })
+    await put('skill_versions/seed@1.0.0', { owner_uid: 'agentforge' })
+    assert.deepEqual(await purgeDeleted(db, { apply: true }), {})
+  } finally {
+    await deleteApp(app)
+  }
+})
+
+test('the sweep keeps holds, and never removes an item published while it runs', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-holds' }, 'holds')
+  const db = getFirestore(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  try {
+    // Deleted by its owner while held: the hold and its reports stay.
+    await put('moderation_holds/skill_held', { owner_uid: 'a' })
+    await put('skills/held/reports/x')
+    await put('skills/held/votes/x')
+    await purgeDeleted(db, { apply: true })
+    assert.ok(await exists(db, 'moderation_holds/skill_held'))
+    assert.ok(await exists(db, 'skills/held/reports/x'))
+    assert.equal(await exists(db, 'skills/held/votes/x'), false)
+    assert.deepEqual(await purgeDeleted(db, { apply: true }), {})
+
+    // Published at a ghost's address just as its leftovers are being removed.
+    await put('skills/back/votes/x')
+    const real = db.recursiveDelete.bind(db)
+    ;(db as unknown as { recursiveDelete: unknown }).recursiveDelete = async (
+      ref: FirebaseFirestore.CollectionReference,
+    ) => {
+      await put('skills/back', live('b'))
+      return real(ref)
+    }
+    await purgeDeleted(db, { apply: true })
+    assert.ok(await exists(db, 'skills/back'))
+  } finally {
+    await deleteApp(app)
   }
 })
