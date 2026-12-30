@@ -10,6 +10,7 @@ import {
 } from 'react'
 import {
   Bytes,
+  deleteField,
   collection,
   doc,
   getDocFromServer,
@@ -82,10 +83,8 @@ const sampleLibrary = [
 const hasPersonalEmail = (user: { email: string } | null) =>
   isPersonalEmailDomain(user?.email.split('@')[1] ?? '')
 
-function EnterpriseLanding({ children }: { children?: ReactNode }) {
+function EnterpriseLanding() {
   const auth = useAuth()
-  const signedOut = auth.status === 'signed-out'
-  const personal = hasPersonalEmail(auth.user)
   const walkthrough = useRef<HTMLButtonElement>(null)
   const [walkthroughOpen, setWalkthroughOpen] = useState(false)
 
@@ -115,29 +114,16 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
               your team builds.
             </p>
 
-            {signedOut ? <StartActions /> : children}
-
-            <div
-              className={cn(
-                'flex flex-wrap gap-x-6',
-                (signedOut || personal) && '-mt-5',
-              )}
+            <StartActions />
+            <button
+              ref={walkthrough}
+              type="button"
+              className={textAction}
+              aria-haspopup="dialog"
+              onClick={() => setWalkthroughOpen(true)}
             >
-              {auth.user && !personal && (
-                <Link className={textAction} to="/enterprise?tour">
-                  Take a quick tour
-                </Link>
-              )}
-              <button
-                ref={walkthrough}
-                type="button"
-                className={textAction}
-                aria-haspopup="dialog"
-                onClick={() => setWalkthroughOpen(true)}
-              >
-                Book a walkthrough
-              </button>
-            </div>
+              Book a walkthrough
+            </button>
           </div>
 
           <section
@@ -182,39 +168,35 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
 
 const workspacePath = '/enterprise?workspace'
 
-/** The ways to start, for anyone not yet signed in with a work email. */
+/** The ways to start: the same for every visitor, whatever their account. */
 function StartActions() {
   const auth = useAuth()
   const { go } = useRoute()
+  const outlined = cn(secondaryButtonClass, 'border border-line')
   return (
-    <div className="mt-1">
-      <div className="flex flex-wrap gap-3">
-        <Link to="/enterprise?tour" className={primaryButtonClass}>
-          Take a quick tour
-          <ArrowIcon />
-        </Link>
-        <Link
-          to="/enterprise?setup"
-          className={cn(secondaryButtonClass, 'border border-line')}
-        >
-          Register your company
-        </Link>
-      </div>
+    <div className="mt-1 grid w-full max-w-md gap-3 sm:grid-cols-2">
+      <Link
+        to="/enterprise?tour"
+        className={cn(primaryButtonClass, 'sm:col-span-2')}
+      >
+        Take a quick tour
+        <ArrowIcon />
+      </Link>
+      <Link to="/enterprise?setup" className={outlined}>
+        Register your company
+      </Link>
       <button
         type="button"
-        className="group mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg"
+        className={outlined}
         onClick={() => {
           // The sign-in window opens over the workspace page, so signing in
           // leads straight there.
           go(workspacePath)
-          if (!auth.user)
+          if (auth.status === 'signed-out')
             auth.openSignIn({ reason: 'Sign in using your company email.' })
         }}
       >
-        Already registered?{' '}
-        <span className="font-semibold text-fg underline underline-offset-4 group-hover:text-accent-fg">
-          Sign in
-        </span>
+        Open your workspace
       </button>
     </div>
   )
@@ -492,17 +474,13 @@ export default function EnterprisePage() {
   }
 
   const workspace = params.has('workspace')
+  if (!setup && !workspace) return <EnterpriseLanding />
+
   let actions: ReactNode
   if (auth.status === 'restoring') actions = restoring
-  else if (!user)
-    actions = setup ? <SetupSignIn /> : workspace && <WorkspaceSignIn />
+  else if (!user) actions = workspace ? <WorkspaceSignIn /> : <SetupSignIn />
   else if (hasPersonalEmail(user))
-    actions =
-      setup || workspace ? (
-        <PersonalEmail email={user.email} setup={setup} />
-      ) : (
-        <StartActions />
-      )
+    actions = <PersonalEmail email={user.email} setup={!workspace} />
   else if (!user.emailVerified) actions = <VerifyEmail />
   else
     actions = (
@@ -511,42 +489,38 @@ export default function EnterprisePage() {
           uid={user.uid}
           email={user.email}
           view={workspace ? view : undefined}
-          setup={setup}
           onInfo={setInfo}
         />
       </VerifiedSession>
     )
-  if (setup || workspace) {
-    const title = !workspace
-      ? 'Company setup'
-      : auth.status === 'signed-out'
-        ? 'Sign in to your workspace'
-        : view === 'library'
-          ? 'Company library'
-          : view === 'access'
-            ? 'Employee access'
-            : view === 'rules'
-              ? 'Member rules'
-              : info
-                ? `${info.name} workspace`
-                : 'Your workspace'
-    const inside = workspace && view !== 'home' && info?.admin
-    return (
-      <PageShell
-        title={title}
-        wide={workspace && (view === 'home' || view === 'library')}
+  const title = !workspace
+    ? 'Company setup'
+    : auth.status === 'signed-out'
+      ? 'Sign in to your workspace'
+      : view === 'library'
+        ? 'Company library'
+        : view === 'access'
+          ? 'Employee access'
+          : view === 'rules'
+            ? 'Member rules'
+            : info
+              ? `${info.name} workspace`
+              : 'Your workspace'
+  const inside = workspace && view !== 'home' && info?.admin
+  return (
+    <PageShell
+      title={title}
+      wide={workspace && (view === 'home' || view === 'library')}
+    >
+      <Link
+        className={textAction}
+        to={inside ? '/enterprise?workspace' : '/enterprise'}
       >
-        <Link
-          className={textAction}
-          to={inside ? '/enterprise?workspace' : '/enterprise'}
-        >
-          {inside ? 'Back to workspace home' : 'Back to Enterprise Beta'}
-        </Link>
-        {actions}
-      </PageShell>
-    )
-  }
-  return <EnterpriseLanding>{actions}</EnterpriseLanding>
+        {inside ? 'Back to workspace home' : 'Back to Enterprise Beta'}
+      </Link>
+      {actions}
+    </PageShell>
+  )
 }
 
 function DemoWorkspace({ uid, email }: { uid: string; email: string }) {
@@ -733,12 +707,10 @@ function Workspace({
   uid,
   email,
   view,
-  setup,
   onInfo,
 }: CompanyAccount & {
-  /** Undefined on the landing page, which only offers the way in. */
+  /** Undefined on the company setup page. */
   view?: WorkspaceView
-  setup: boolean
   onInfo: (info: WorkspaceInfo) => void
 }) {
   const { go } = useRoute()
@@ -779,7 +751,6 @@ function Workspace({
         uid={uid}
         email={email}
         domain={domain}
-        open={setup}
         joining={view !== undefined}
       />
     )
@@ -791,9 +762,17 @@ function Workspace({
     )
   if (!view)
     return (
-      <Link to="/enterprise?workspace" className={primaryButtonClass}>
-        Open your workspace <ArrowIcon />
-      </Link>
+      <section className={panel}>
+        <h2 className="text-2xl font-semibold">
+          Your company is already registered
+        </h2>
+        <p className="text-base break-words">
+          You’re signed in as {email} and you’re in the workspace for {domain}.
+        </p>
+        <Link to={workspacePath} className={primaryButtonClass}>
+          Open your workspace <ArrowIcon />
+        </Link>
+      </section>
     )
   return (
     <Repository
@@ -812,11 +791,9 @@ function CompanySetup({
   uid,
   email,
   domain,
-  open,
   joining,
 }: CompanyAccount & {
   domain: string
-  open: boolean
   /** They came to open a workspace, so asking to join comes first. */
   joining: boolean
 }) {
@@ -918,7 +895,7 @@ function CompanySetup({
         Access requested. Waiting for your company administrator’s approval.
       </p>
     )
-  if (!open && joining && !challenge)
+  if (joining && !challenge)
     return (
       <section className={panel}>
         <h2 className="text-2xl font-semibold">Ask to join your company</h2>
@@ -943,11 +920,11 @@ function CompanySetup({
         {message && <p role="status">{message}</p>}
       </section>
     )
-  if (!open)
+  if (joining)
     return (
       <>
         <Link to="/enterprise?setup" className={primaryButtonClass}>
-          {challenge ? 'Continue company setup' : 'Register your company'}
+          Continue company setup
         </Link>
         <button
           type="button"
@@ -1085,6 +1062,7 @@ function Repository({
     [],
   )
   const addOff = useCompanyOff('library_add')
+  const downloadOff = useCompanyOff('library_download') && !demo
   const [company, setCompany] = useState(domain)
   const [inviteEmail, setInviteEmail] = useState('')
   const [search, setSearch] = useState('')
@@ -1165,27 +1143,31 @@ function Repository({
       )
         throw new Error('Invalid file size')
       const fields = { name: name.trim(), description, category, kind }
-      const attachment = file
-        ? {
-            filename: file.name,
-            file: Bytes.fromUint8Array(
-              new Uint8Array(await file.arrayBuffer()),
-            ),
-          }
-        : {}
-      if (editing)
-        await updateDoc(doc(org, 'items', editing), {
-          ...fields,
-          ...attachment,
-        })
+      const contents = file && {
+        file: Bytes.fromUint8Array(new Uint8Array(await file.arrayBuffer())),
+      }
+      const item = editing
+        ? doc(org, 'items', editing)
+        : doc(collection(org, 'items'))
+      const batch = writeBatch(db)
+      // A demo keeps the file in the item. A workspace keeps it beside it, so
+      // the download switch can cover it (docs/ENTERPRISE.md).
+      const attachment = file &&
+        contents && {
+          filename: file.name,
+          ...(demo ? contents : editing ? { file: deleteField() } : {}),
+        }
+      if (editing) batch.update(item, { ...fields, ...attachment })
       else
-        await setDoc(doc(collection(org, 'items')), {
+        batch.set(item, {
           ...fields,
           ...attachment,
           owner: uid,
           creator: email,
           createdAt: serverTimestamp(),
         })
+      if (contents && !demo) batch.set(doc(org, 'files', item.id), contents)
+      await batch.commit()
       reset()
     })
   }
@@ -1368,7 +1350,7 @@ function Repository({
           </button>
         </form>
       ) : addOff && !demo ? (
-        <CompanyOffNote />
+        <CompanyOffNote about="Adding items" />
       ) : (
         <button
           type="button"
@@ -1386,6 +1368,7 @@ function Repository({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
+      {downloadOff && <CompanyOffNote about="Downloads" />}
       <TeamButtons teams={allTeams} chosen={chosen} onChoose={setTeam} />
       {items.length === 0 ? (
         <p>Nothing here yet. Add the first agent or skill for your team.</p>
@@ -1396,35 +1379,42 @@ function Repository({
         teams={shown}
         actions={(item) => (
           <>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              aria-label={`Download ${item.name}`}
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  const current = (
-                    await getDocFromServer(doc(org, 'items', item.id))
-                  ).data()
-                  if (!current) throw new Error('Not found')
-                  const bytes = Uint8Array.from(
-                    (current.file as Bytes).toUint8Array(),
-                  )
-                  const url = URL.createObjectURL(
-                    new Blob([bytes], {
-                      type: 'application/octet-stream',
-                    }),
-                  )
-                  const link = document.createElement('a')
-                  link.href = url
-                  link.download = current.filename
-                  link.click()
-                  setTimeout(() => URL.revokeObjectURL(url), 1000)
-                })
-              }
-            >
-              Download
-            </button>
+            {!downloadOff && (
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                aria-label={`Download ${item.name}`}
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    const current = (
+                      await getDocFromServer(doc(org, 'items', item.id))
+                    ).data()
+                    if (!current) throw new Error('Not found')
+                    const file =
+                      current.file ??
+                      (
+                        await getDocFromServer(doc(org, 'files', item.id))
+                      ).data()?.file
+                    const bytes = Uint8Array.from(
+                      (file as Bytes).toUint8Array(),
+                    )
+                    const url = URL.createObjectURL(
+                      new Blob([bytes], {
+                        type: 'application/octet-stream',
+                      }),
+                    )
+                    const link = document.createElement('a')
+                    link.href = url
+                    link.download = current.filename
+                    link.click()
+                    setTimeout(() => URL.revokeObjectURL(url), 1000)
+                  })
+                }
+              >
+                Download
+              </button>
+            )}
             {(admin || item.owner === uid) && (
               <>
                 <button
@@ -1449,7 +1439,12 @@ function Repository({
                   disabled={busy}
                   onClick={() => {
                     if (confirm('Delete this private item?'))
-                      void act(() => deleteDoc(doc(org, 'items', item.id)))
+                      void act(async () => {
+                        const batch = writeBatch(db)
+                        batch.delete(doc(org, 'items', item.id))
+                        if (!demo) batch.delete(doc(org, 'files', item.id))
+                        await batch.commit()
+                      })
                   }}
                 >
                   Delete
