@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react'
+import { agentRepository } from '@/lib/agentRepository'
+import { loadPulled } from '@/lib/pulledList'
+import {
+  findPulledNotices,
+  loadDismissedPulled,
+  PULLED_ADVICE,
+  PULLED_NOTICE_TEXT,
+  saveDismissedPulled,
+  type PulledNotice,
+} from '@/lib/pulledNotices'
+import { skillRepository } from '@/lib/skillRepository'
+import { Link } from '@/router/Router'
+
+interface Found {
+  notices: (PulledNotice & { at: string })[]
+  keys: ReadonlySet<string>
+}
+
+async function find(
+  uid: string,
+  pinned: ReadonlySet<string>,
+): Promise<Found | null> {
+  const pulled = await loadPulled()
+  if (pulled.keys.size === 0) return { notices: [], keys: pulled.keys }
+  // Each source stands alone: one failed read must not hide the others.
+  const [liked, copies, skills, agents] = await Promise.all([
+    import('@/services/profileSaves')
+      .then((api) => api.getProfileSaves(uid))
+      .then((saves) => saves?.items ?? [])
+      .catch(() => []),
+    import('@/services/savedCopiesStore')
+      .then(async (api) => (await api.savedCopiesStore()).load())
+      .then((doc) => Object.values(doc.copies))
+      .catch(() => []),
+    skillRepository
+      .listSkills()
+      .then((r) => r.skills)
+      .catch(() => []),
+    agentRepository.listAgents().catch(() => []),
+  ])
+  const names = new Map<string, string>([
+    ...skills.map((s) => [`skill:${s.id}`, s.name] as const),
+    ...agents.map((a) => [`agent:${a.id}`, a.name] as const),
+  ])
+  return {
+    keys: pulled.keys,
+    notices: findPulledNotices(
+      pulled.keys,
+      { liked, pinned, copies },
+      names,
+      loadDismissedPulled(uid, pulled.keys),
+    ).map((notice) => ({ ...notice, at: pulled.updatedAt })),
+  }
+}
+
+/** Removed-as-harmful notices for the bell. `pinned` is null until pins load. */
+export function usePulledNotices(
+  uid: string,
+  pinned: ReadonlySet<string> | null,
+) {
+  const [found, setFound] = useState<Found>({ notices: [], keys: new Set() })
+  useEffect(() => {
+    if (!pinned) return
+    let active = true
+    void find(uid, pinned)
+      .then((next) => active && next && setFound(next))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [uid, pinned])
+  function dismiss(notice: PulledNotice) {
+    const seen = loadDismissedPulled(uid, found.keys)
+    seen.add(notice.key)
+    saveDismissedPulled(uid, seen)
+    setFound((current) => ({
+      ...current,
+      notices: current.notices.filter((entry) => entry.key !== notice.key),
+    }))
+  }
+  return { notices: found.notices, keys: found.keys, dismiss }
+}
+
+export function PulledNoticeRow({
+  notice,
+  onDismiss,
+  onNavigate,
+}: {
+  notice: PulledNotice
+  onDismiss: (notice: PulledNotice) => void
+  onNavigate: () => void
+}) {
+  return (
+    <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface">
+      <p className="[overflow-wrap:anywhere]">
+        <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-danger-text">
+          removed {notice.kind}
+        </span>
+        <span className="font-semibold">{notice.name}</span>
+      </p>
+      <p className="text-sm text-fg-muted">
+        {PULLED_NOTICE_TEXT[notice.how]} {PULLED_ADVICE}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {notice.how === 'copy' && (
+          <Link
+            to="/me"
+            onClick={onNavigate}
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink"
+          >
+            Open My items
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={() => onDismiss(notice)}
+          className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-surface-2 px-3.5 text-[13px] font-semibold"
+        >
+          Dismiss
+        </button>
+      </div>
+    </li>
+  )
+}

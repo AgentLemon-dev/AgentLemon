@@ -8,6 +8,7 @@ import { textLink } from '@/components/studio/parts'
 import { SearchNameLine } from '@/components/seo/SearchNameLine'
 import { useLiveDelta } from '@/lib/liveCatalog'
 import { mergeLive } from '@/lib/liveMerge'
+import { usePulled } from '@/lib/pulledList'
 import { applyItemSeo } from '@/lib/seoTags'
 import { skillRepository, type SkillIndexResult } from '@/lib/skillRepository'
 import { closeDetail, Link, useRoute } from '@/router/Router'
@@ -23,6 +24,7 @@ export default function SkillPage() {
   const id = route.params.id
   const [index, setIndex] = useState<SkillIndexResult | null>(null)
   const blockedUsers = useBlockedUsers()
+  const pulled = usePulled()
 
   useEffect(() => {
     let active = true
@@ -53,6 +55,14 @@ export default function SkillPage() {
       All skills
     </Link>
   )
+
+  if (pulled.has(`skill:${id}`))
+    return (
+      <PageShell title="Skill removed">
+        <p>This was removed as harmful.</p>
+        <p className="mt-4">{back}</p>
+      </PageShell>
+    )
 
   if (!skill)
     return (

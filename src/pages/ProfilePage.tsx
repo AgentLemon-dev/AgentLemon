@@ -29,6 +29,9 @@ import { ProfileTabs, type ProfileTab } from '@/components/profile/ProfileTabs'
 import { secondaryButton } from '@/components/studio/parts'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { agentRepository } from '@/lib/agentRepository'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
+import { useWithoutPulled } from '@/lib/pulledList'
 import type { ProfileDetails } from '@/lib/profileDetails'
 import type { ProfileSaves } from '@/lib/profileSaves'
 import { Link, useRoute } from '@/router/Router'
@@ -89,9 +92,17 @@ export default function ProfilePage() {
     setExtras(null)
   }, [location.key])
 
+  const live = useLiveDelta(catalog !== null)
+  const withoutPulled = useWithoutPulled()
   const profile = useMemo(
-    () => (catalog ? authorProfile(catalog, handle) : null),
-    [catalog, handle],
+    () =>
+      catalog
+        ? authorProfile(
+            withoutPulled('agent', mergeLive(catalog, live?.agents)),
+            handle,
+          )
+        : null,
+    [catalog, handle, live, withoutPulled],
   )
   const me = status === 'signed-in' ? (user?.uid ?? null) : null
   const knownUid = profile?.uid ?? null

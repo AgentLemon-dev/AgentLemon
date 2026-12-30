@@ -5,6 +5,7 @@ import {
   LIVE_LIMIT,
   LIVE_REFRESH_MS,
   liveSince,
+  mergeLive,
   newerThanStatic,
   liveUntil,
   skillIndexEntry,
@@ -136,6 +137,18 @@ export function loadLiveDelta(): Promise<LiveDelta> {
     current = fetchDelta(since).catch(() => EMPTY_DELTA)
   }
   return current
+}
+
+/**
+ * The static list with newer and newly approved items laid over it, for callers
+ * that are not React pages (the bell). Signed-in callers only.
+ */
+export async function latest<K extends 'skills' | 'agents'>(
+  kind: K,
+  base: readonly LiveDelta[K][number][],
+): Promise<LiveDelta[K][number][]> {
+  const delta = await loadLiveDelta()
+  return mergeLive<LiveDelta[K][number]>(base, delta[kind])
 }
 
 /**

@@ -10,6 +10,7 @@ import { cn, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
 import { useLiveDelta } from '@/lib/liveCatalog'
+import { useWithoutPulled } from '@/lib/pulledList'
 import { mergeLive } from '@/lib/liveMerge'
 import { applyItemSeo } from '@/lib/seoTags'
 import { Link, canCloseAgentWithBack, useRoute } from '@/router/Router'
@@ -140,9 +141,10 @@ export default function AgentsPage() {
   }, [go])
 
   const live = useLiveDelta(status === 'ready')
+  const withoutPulled = useWithoutPulled()
   const allAgents = useMemo(
-    () => mergeLive(loaded, live?.agents),
-    [loaded, live],
+    () => withoutPulled('agent', mergeLive(loaded, live?.agents)),
+    [loaded, live, withoutPulled],
   )
   // Filtered after the live items are added, so those are hidden too.
   const withoutBlocked = useWithoutBlocked()

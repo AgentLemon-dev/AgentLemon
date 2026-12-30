@@ -7,6 +7,7 @@ import { HomeSectionHeading, homeWrap } from '@/components/home/HomeSection'
 import { TrendingSection } from '@/components/home/TrendingSection'
 import { ArrowIcon } from '@/components/ui'
 import { useWithoutBlocked } from '@/lib/blockedUsers'
+import { useWithoutPulled } from '@/lib/pulledList'
 import { loadFeatured } from '@/lib/featured'
 import { trendingFrom, type HomeSources } from '@/lib/homeFeed'
 import type { HomeItemKind } from '@/lib/homeFeed'
@@ -116,16 +117,26 @@ export function HomePage() {
     return () => controller.abort()
   }, [])
   const withoutBlocked = useWithoutBlocked()
+  const withoutPulled = useWithoutPulled()
   const trending = useMemo(
     () =>
       sources
         ? trendingFrom({
-            agents: withoutBlocked(sources.agents, (item) => item.author),
-            skills: withoutBlocked(sources.skills, (item) => item.author),
-            councils: withoutBlocked(sources.councils, (item) => item.author),
+            agents: withoutPulled(
+              'agent',
+              withoutBlocked(sources.agents, (item) => item.author),
+            ),
+            skills: withoutPulled(
+              'skill',
+              withoutBlocked(sources.skills, (item) => item.author),
+            ),
+            councils: withoutPulled(
+              'council',
+              withoutBlocked(sources.councils, (item) => item.author),
+            ),
           })
         : null,
-    [sources, withoutBlocked],
+    [sources, withoutBlocked, withoutPulled],
   )
   const [helixStage] = useState(devHelixStage)
 
@@ -133,7 +144,16 @@ export function HomePage() {
     <main className="relative flex-1 overflow-x-clip">
       <Hero helixStage={helixStage} />
       <ExplorePanel />
-      <FeaturedSection featured={featured} />
+      <FeaturedSection
+        featured={
+          featured && {
+            ...featured,
+            items: featured.items.filter(
+              (item) => withoutPulled(item.kind, [item]).length > 0,
+            ),
+          }
+        }
+      />
       <TrendingSection items={trending} />
     </main>
   )

@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { agentRepository } from '@/lib/agentRepository'
 import { formatRelativeTime } from '@/lib/format'
 import { copyText, COPY_CONFIRMATION_MS } from '@/lib/clipboard'
+import { latest } from '@/lib/liveCatalog'
 import { skillRepository } from '@/lib/skillRepository'
 import {
   applyUpdateKeep,
@@ -24,6 +25,7 @@ import {
 } from './BellAlerts'
 import { cn } from '../ui'
 import { ReviewNoticeRow, useReviewNotices } from './ReviewNotices'
+import { PulledNoticeRow, usePulledNotices } from './PulledNotices'
 import { CopyUpdateRow, useCopyUpdates } from './CopyUpdates'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
@@ -40,11 +42,11 @@ async function currentVersions(): Promise<{
   if (skills.state === 'error') return null
   const versions = new Map<PinKey, string>()
   const updated = new Map<PinKey, string>()
-  for (const skill of skills.skills) {
+  for (const skill of await latest('skills', skills.skills)) {
     versions.set(`skill:${skill.id}`, skill.version)
     updated.set(`skill:${skill.id}`, skill.stats.updated_at)
   }
-  for (const agent of agents) {
+  for (const agent of await latest('agents', agents)) {
     versions.set(`agent:${agent.id}`, agent.version)
     updated.set(`agent:${agent.id}`, agent.stats.updated_at)
   }
@@ -65,15 +67,36 @@ export function UpdatesBell() {
   return <BellPanel key={user.uid} uid={user.uid} />
 }
 
+/** An open tab checks again when it is looked at, at most this often. */
+const RECHECK_MS = 5 * 60 * 1000
+
+/** Goes up when the bell is due for another check. */
+function useRecheck(open: boolean) {
+  const [epoch, setEpoch] = useState(0)
+  const checked = useRef(Date.now())
+  useEffect(() => {
+    const due = () => {
+      if (document.hidden || Date.now() - checked.current < RECHECK_MS) return
+      checked.current = Date.now()
+      setEpoch((value) => value + 1)
+    }
+    if (open) due()
+    document.addEventListener('visibilitychange', due)
+    return () => document.removeEventListener('visibilitychange', due)
+  }, [open])
+  return epoch
+}
+
 const pinAlertId = (update: PinUpdate) =>
   `${update.key}@${update.to ?? 'removed'}`
 
 function BellPanel({ uid }: { uid: string }) {
-  const { notices, dismiss } = useReviewNotices(uid)
-  const copies = useCopyUpdates()
+  const [open, setOpen] = useState(false)
+  const epoch = useRecheck(open)
+  const { notices, dismiss } = useReviewNotices(uid, epoch)
+  const copies = useCopyUpdates(epoch)
   const [phase, setPhase] = useState<Phase>('idle')
   const [updates, setUpdates] = useState<PinUpdate[]>([])
-  const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [pinInfo, setPinInfo] = useState<PinInfo | null>(null)
@@ -86,7 +109,7 @@ function BellPanel({ uid }: { uid: string }) {
 
   useEffect(() => {
     let active = true
-    setPhase('loading')
+    if (epoch === 0) setPhase('loading')
     void (async () => {
       try {
         const { stackPinStore } = await import('@/services/stackStore')
@@ -118,7 +141,14 @@ function BellPanel({ uid }: { uid: string }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [epoch])
+
+  const pulled = usePulledNotices(uid, pinInfo?.keys ?? null)
+  // A removed item gets its own notice, not an update offer.
+  const pinUpdates = updates.filter((update) => !pulled.keys.has(update.key))
+  const copyUpdates = copies.updates.filter(
+    (update) => !pulled.keys.has(update.source),
+  )
 
   const close = useCallback(() => {
     setOpen(false)
@@ -163,17 +193,23 @@ function BellPanel({ uid }: { uid: string }) {
   }
 
   const count =
-    updates.length +
-    copies.updates.length +
+    pinUpdates.length +
+    copyUpdates.length +
     extra.alerts.length +
-    notices.length
+    notices.length +
+    pulled.notices.length
   const feed = newestFirst([
-    ...copies.updates.map((update) => ({
+    ...pulled.notices.map((notice) => ({
+      type: 'pulled' as const,
+      at: notice.at,
+      notice,
+    })),
+    ...copyUpdates.map((update) => ({
       type: 'copy' as const,
       at: update.updated,
       update,
     })),
-    ...updates.map((update) => ({
+    ...pinUpdates.map((update) => ({
       type: 'pin' as const,
       at: update.updated ?? extra.pinAt[pinAlertId(update)] ?? '',
       update,
@@ -246,6 +282,15 @@ function BellPanel({ uid }: { uid: string }) {
             ) : (
               <ul className="max-md:space-y-2.5 max-md:p-3">
                 {feed.map((entry) => {
+                  if (entry.type === 'pulled')
+                    return (
+                      <PulledNoticeRow
+                        key={entry.notice.key}
+                        notice={entry.notice}
+                        onDismiss={pulled.dismiss}
+                        onNavigate={() => setOpen(false)}
+                      />
+                    )
                   if (entry.type === 'copy')
                     return (
                       <CopyUpdateRow

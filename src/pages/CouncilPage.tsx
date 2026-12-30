@@ -5,6 +5,7 @@ import { ReportDialog } from '@/components/ratings/ReportDialog'
 import { BlockedItemNotice } from '@/components/blocks/BlockedItemNotice'
 import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
+import { usePulled } from '@/lib/pulledList'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
 import { InstallDialog } from '@/components/detail/InstallDialog'
@@ -69,6 +70,7 @@ export default function CouncilPage() {
   const uid = user?.uid
   const officialUid = useOfficialUid(!!user)
   const blockedUsers = useBlockedUsers()
+  const pulled = usePulled()
   const [view, setView] = useState<View | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -280,6 +282,16 @@ export default function CouncilPage() {
       ' and version ' +
       council.version +
       '. Load each exact member pin and use the coordination instructions for my task.'
+
+  if (view.public && pulled.has(`council:${council.id}`))
+    return (
+      <PageShell
+        title="Council removed"
+        onClose={() => closeDetail(go, account ? '/me' : '/councils')}
+      >
+        <p>This was removed as harmful.</p>
+      </PageShell>
+    )
 
   if (
     view.public &&
