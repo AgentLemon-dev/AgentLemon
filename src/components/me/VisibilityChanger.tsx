@@ -1,3 +1,5 @@
+import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
+import { choicesFor } from '@/lib/privateAccount'
 import { useId, useState } from 'react'
 import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
@@ -26,7 +28,8 @@ export function VisibilityChanger({
     initial,
   )
   const name = useId()
-  const options = VISIBILITY_CHOICES.filter(
+  const isPrivate = useAccountPrivate()
+  const options = choicesFor(VISIBILITY_CHOICES, isPrivate).filter(
     (c) => c.value !== record.visibility,
   )
   const liveApproved =
@@ -60,12 +63,13 @@ export function VisibilityChanger({
         Change who can see {record.name}
       </legend>
       <div className="space-y-2">
-        {options.map(({ value, label, line }) => (
+        {options.map(({ value, label, line, disabled }) => (
           <label key={value} className="flex cursor-pointer gap-2 text-sm">
             <input
               type="radio"
               name={name}
-              checked={choice === value}
+              checked={choice === value && !disabled}
+              disabled={disabled}
               onChange={() => setChoice(value)}
               className="mt-1 size-4 accent-[var(--lm-accent)]"
             />
@@ -93,7 +97,12 @@ export function VisibilityChanger({
         <button
           type="button"
           className={primaryButton}
-          disabled={!choice || busy || shareBlocked}
+          disabled={
+            !choice ||
+            busy ||
+            shareBlocked ||
+            (isPrivate && choice === 'public')
+          }
           onClick={() => choice && onConfirm(choice)}
         >
           {choice === 'private'

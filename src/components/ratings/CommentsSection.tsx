@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { formatRelativeTime } from '@/lib/format'
 import { hasBlockedWord } from '@/lib/blockedWords'
+import { forgetComment } from '@/lib/liveRatings'
 import {
   readProfileMemory,
   rememberProfile,
@@ -13,6 +14,11 @@ import {
   type ItemKind,
   type RatingComment,
 } from '@/services/ratings'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import {
+  commentAuthorUid,
+  useWithoutBlockedComments,
+} from '@/components/blocks/useWithoutBlockedComments'
 import { ReportDialog } from './ReportDialog'
 import { UsernamePrompt } from '@/components/skills/UsernamePrompt'
 
@@ -32,7 +38,14 @@ export function CommentsSection({
   const { status, user, openSignIn } = useAuth()
   const uid = status === 'signed-in' && user ? user.uid : null
 
-  const [comments, setComments] = useState<RatingComment[]>(initialComments)
+  const [allComments, setComments] = useState<RatingComment[]>(initialComments)
+  // Comments by people you blocked stay out of the list and the count.
+  const comments = useWithoutBlockedComments(
+    kind,
+    itemId,
+    allComments,
+    uid !== null,
+  )
   const [body, setBody] = useState('')
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -147,7 +160,10 @@ export function CommentsSection({
         uid,
         handle: ownHandle,
       })
-      setComments((prev) => [...prev, newComment])
+      // The live list may already hold it: the write shows up there at once.
+      setComments((prev) =>
+        prev.some((c) => c.id === newComment.id) ? prev : [...prev, newComment],
+      )
       setBody('')
       setBlockedNotice(null)
     } catch (err) {
@@ -165,6 +181,8 @@ export function CommentsSection({
       const { getFirebaseServices } = await import('@/lib/firebase')
       const { db } = getFirebaseServices()
       await deleteComment(db, kind, itemId, commentId)
+      // Keep it out of the static list for the rest of this tab's life.
+      forgetComment(commentId)
       setComments((prev) => prev.filter((c) => c.id !== commentId))
     } catch {
       alert('Could not delete comment. Try again.')
@@ -216,6 +234,15 @@ export function CommentsSection({
                       >
                         Report
                       </button>
+                    )}
+                    {canReport && (
+                      <BlockPersonButton
+                        handle={comment.author_handle}
+                        resolveUid={() =>
+                          commentAuthorUid(kind, itemId, comment.id)
+                        }
+                        className="hover:underline"
+                      />
                     )}
                   </div>
                 </div>

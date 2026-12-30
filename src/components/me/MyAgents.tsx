@@ -1,3 +1,4 @@
+import { SavedOrigin, useSavedCopy } from './SavedOrigin'
 import { OwnStatus } from '@/components/verification/OwnStatus'
 import { Loader2 } from 'lucide-react'
 import { BlockedFinding } from '@/components/review/BlockedFinding'
@@ -186,6 +187,7 @@ function AgentRow({
     ReturnType<typeof findCouncilUses>
   > | null>(null)
   const blocked = hasBlock(safeLint(record))
+  const { locked } = useSavedCopy('agent', record.id)
   const { reviewBeforeSharing, publishingReview } =
     usePublishingReview<AgentRecord>()
   const memberRef: ItemRef = {
@@ -325,6 +327,7 @@ function AgentRow({
         </span>
       </div>
       <p className="break-all font-mono text-xs text-fg-muted">{record.id}</p>
+      <SavedOrigin kind="agent" id={record.id} />
       <p className="mt-2 line-clamp-3 text-sm text-fg-muted">
         {record.description}
       </p>
@@ -361,7 +364,9 @@ function AgentRow({
         editStatus={edit?.review_status}
         editTo={`/studio?edit=${encodeURIComponent(record.id)}`}
       />
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div
+        className={`mt-3 flex flex-wrap gap-1.5${locked ? ' [&>:not([data-delete])]:hidden' : ''}`}
+      >
         <button type="button" className={smallButton} onClick={onOpen}>
           Open
         </button>
@@ -403,6 +408,7 @@ function AgentRow({
         <button
           type="button"
           className={smallButton}
+          data-delete
           onClick={remove}
           disabled={busy}
         >

@@ -3,9 +3,12 @@ import { SearchX } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowIcon, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { DEFAULT_QUERY, queryAgents } from '@/lib/catalog'
 import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { queryCouncils } from '@/lib/councilSearch'
+import { useLiveDelta } from '@/lib/liveCatalog'
+import { mergeLive } from '@/lib/liveMerge'
 import {
   DEFAULT_SKILL_QUERY,
   querySkills,
@@ -71,25 +74,46 @@ export default function SearchPage() {
     [location.search],
   )
   const { agents, skills, councils } = useCatalogs()
+  const withoutBlocked = useWithoutBlocked()
+  const live = useLiveDelta(
+    agents.state === 'ready' && skills.state === 'ready',
+  )
 
   const agentHits = useMemo(
     () =>
       agents.state === 'ready'
-        ? queryAgents(agents.items, { ...DEFAULT_QUERY, keyword })
+        ? queryAgents(
+            withoutBlocked(
+              mergeLive(agents.items, live?.agents),
+              (a) => a.author,
+            ),
+            { ...DEFAULT_QUERY, keyword },
+          )
         : [],
-    [agents, keyword],
+    [agents, live, keyword, withoutBlocked],
   )
   const skillHits = useMemo(
     () =>
       skills.state === 'ready'
-        ? querySkills(skills.items, { ...DEFAULT_SKILL_QUERY, keyword })
+        ? querySkills(
+            withoutBlocked(
+              mergeLive(skills.items, live?.skills),
+              (s) => s.author,
+            ),
+            { ...DEFAULT_SKILL_QUERY, keyword },
+          )
         : [],
-    [skills, keyword],
+    [skills, live, keyword, withoutBlocked],
   )
   const councilHits = useMemo(
     () =>
-      councils.state === 'ready' ? queryCouncils(councils.items, keyword) : [],
-    [councils, keyword],
+      councils.state === 'ready'
+        ? queryCouncils(
+            withoutBlocked(councils.items, (c) => c.author),
+            keyword,
+          )
+        : [],
+    [councils, keyword, withoutBlocked],
   )
 
   const loading = [agents, skills, councils].some((l) => l.state === 'loading')

@@ -97,7 +97,11 @@ test('review trigger dispatches both safety workflows on main with no inputs', a
   assert.deepEqual(lines, [])
   assert.deepEqual(
     calls.map((c) => c.url.split('/workflows/')[1]),
-    ['safety-review.yml/dispatches', 'safety-watch.yml/dispatches'],
+    [
+      'safety-review.yml/dispatches',
+      'account-freeze.yml/dispatches',
+      'safety-watch.yml/dispatches',
+    ],
   )
   for (const { init } of calls)
     assert.deepEqual(JSON.parse(String(init.body)), { ref: 'main' })
@@ -182,7 +186,11 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
     await Promise.all(pending)
     assert.deepEqual(
       calls.map((c) => c.url.split('/workflows/')[1]),
-      ['safety-review.yml/dispatches', 'safety-watch.yml/dispatches'],
+      [
+        'safety-review.yml/dispatches',
+        'account-freeze.yml/dispatches',
+        'safety-watch.yml/dispatches',
+      ],
     )
 
     calls.length = 0
@@ -197,8 +205,38 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
     await Promise.all(pending)
     assert.deepEqual(
       calls.map((c) => c.url.split('/workflows/')[1]),
-      ['safety-review.yml/dispatches'],
+      ['safety-review.yml/dispatches', 'account-freeze.yml/dispatches'],
     )
+
+    // On the hour and half hour it also starts account deletions, for real
+    // (the workflow defaults to a dry run) and never with the sweep.
+    for (const minute of [0, 30]) {
+      calls.length = 0
+      worker.scheduled(
+        {
+          cron: '* * * * *',
+          scheduledTime: Date.UTC(2026, 11, 17, 16, minute),
+        } as ScheduledController,
+        env,
+        ctx,
+      )
+      await Promise.all(pending)
+      assert.deepEqual(
+        calls.map((c) => c.url.split('/workflows/')[1]),
+        [
+          'safety-review.yml/dispatches',
+          'account-freeze.yml/dispatches',
+          'safety-watch.yml/dispatches',
+          'account-deletion.yml/dispatches',
+          'enterprise-verification.yml/dispatches',
+          'abuse-watch.yml/dispatches',
+        ],
+      )
+      assert.deepEqual(JSON.parse(String(calls[3].init.body)), {
+        ref: 'main',
+        inputs: { dry_run: 'false', sweep: 'false' },
+      })
+    }
   } finally {
     globalThis.fetch = original
   }

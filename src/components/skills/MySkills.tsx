@@ -1,3 +1,4 @@
+import { SavedOrigin, useSavedCopy } from '@/components/me/SavedOrigin'
 import { ownerScopedId, skillTitle } from '@/lib/itemTitle'
 import { OwnStatus } from '@/components/verification/OwnStatus'
 import { Loader2 } from 'lucide-react'
@@ -194,6 +195,7 @@ export function SkillRow({
     ReturnType<typeof findCouncilUses>
   > | null>(null)
   const panel = useId()
+  const { locked } = useSavedCopy('skill', record.id)
   const { scripts, blocked } = skillBlockers(record)
   const { reviewBeforeSharing, publishingReview } =
     usePublishingReview<SkillRecord>()
@@ -339,6 +341,7 @@ export function SkillRow({
       <p className="break-all font-mono text-xs text-fg-muted">
         {ownerScopedId(record.author.handle, record.id)}
       </p>
+      <SavedOrigin kind="skill" id={record.id} />
       <p className="mt-2 line-clamp-3 text-sm text-fg-muted">
         {record.description}
       </p>
@@ -376,7 +379,9 @@ export function SkillRow({
         editStatus={edit?.review_status}
         editTo={`/skills/new?edit=${encodeURIComponent(record.id)}`}
       />
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div
+        className={`mt-3 flex flex-wrap gap-1.5${locked ? ' [&>:not([data-delete])]:hidden' : ''}`}
+      >
         <button
           type="button"
           className={smallButton}
@@ -425,6 +430,7 @@ export function SkillRow({
         <button
           type="button"
           className={smallButton}
+          data-delete
           onClick={remove}
           disabled={busy}
         >

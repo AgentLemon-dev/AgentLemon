@@ -1,3 +1,4 @@
+import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { useState } from 'react'
 import { ChatDialog } from '@/components/chat/ChatDialog'
 import { Link } from '@/router/Router'
@@ -30,6 +31,7 @@ export function StackShareSwitch({
   compact?: boolean
 }) {
   const [asking, setAsking] = useState(false)
+  const isPrivate = useAccountPrivate()
   const on = sharing.isPublic(stack.id)
   const blockers = sharing.privateKeys(stack.id)
   const nameVerdict = useStackNameVerdict(stack.id, stack.name, on)
@@ -56,9 +58,17 @@ export function StackShareSwitch({
         )}
       >
         <span className="text-sm font-medium text-fg">
-          {on ? 'Public on your profile' : 'Private'}
+          {on
+            ? isPrivate
+              ? 'Shared with followers'
+              : 'Public on your profile'
+            : 'Private'}
           <span className="font-normal text-fg-muted">
-            {on ? ' · anyone can see this stack' : ' · only you see this stack'}
+            {on
+              ? isPrivate
+                ? ' · only approved followers see this stack'
+                : ' · anyone can see this stack'
+              : ' · only you see this stack'}
           </span>
         </span>
         <button
@@ -103,12 +113,17 @@ export function StackShareSwitch({
       )}
       {asking && (
         <ChatDialog
-          title="This stack has items that are not public"
+          title={
+            isPrivate
+              ? 'This stack has items only you can see'
+              : 'This stack has items that are not public'
+          }
           close={() => setAsking(false)}
         >
           <p>
-            A public stack is open to everyone signed in, so every item on it
-            must already be public.{' '}
+            {isPrivate
+              ? 'Followers you approved see this stack. Items set to Friends open only for friends, and public items open for anyone.'
+              : 'A public stack is open to everyone signed in, so every item on it must already be public.'}{' '}
             {blockers.length === 1
               ? 'This one is not:'
               : `These ${blockers.length} are not:`}
@@ -120,10 +135,9 @@ export function StackShareSwitch({
             {blockers.length > 8 && <li>and {blockers.length - 8} more</li>}
           </ul>
           <p className="mt-3 text-fg-muted">
-            Publishing an item puts it online soon after, and you check what
-            personal details it contains before it goes. Open My items and
-            publish each one. Once they are published, come back and switch this
-            stack on. Items you pinned from others are already public.
+            {isPrivate
+              ? 'Open My items, set each one to Friends, then come back and switch this stack on. Items you pinned from others are already public.'
+              : 'Publishing an item puts it online soon after, and you check what personal details it contains before it goes. Open My items and publish each one. Once they are published, come back and switch this stack on. Items you pinned from others are already public.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Link

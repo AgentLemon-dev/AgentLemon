@@ -4,11 +4,19 @@ import { PrivacyNote } from '@/components/legal/LegalNotes'
 import { primaryButtonClass } from '@/components/ui'
 import { BugReportRateLimitError, submitBugReport } from '@/services/bugReports'
 import { useTheme } from '@/theme/ThemeProvider'
+import { cleanPagePath, NO_PAGE_GIVEN } from '@/lib/bugReportPage'
 
 const fieldClass =
   'w-full rounded-xl border border-line bg-surface-2 p-3 text-fg placeholder:text-fg-muted focus:outline-none focus:ring-2 focus:ring-accent-fg'
 
-export function BugReportForm({ onSubmitted }: { onSubmitted?: () => void }) {
+export function BugReportForm({
+  onSubmitted,
+  initialPage = '',
+}: {
+  onSubmitted?: () => void
+  /** The page the person came from. They can edit it. */
+  initialPage?: string
+}) {
   const { user } = useAuth()
   const { dark } = useTheme()
   // The report keeps its two-value field: the page was dark or light.
@@ -22,7 +30,7 @@ export function BugReportForm({ onSubmitted }: { onSubmitted?: () => void }) {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const buildId = (import.meta.env.VITE_APP_BUILD_ID ?? '').slice(0, 100)
-  const pagePath = window.location.pathname.slice(0, 2048)
+  const [pageText, setPageText] = useState(cleanPagePath(initialPage))
   const userAgent = navigator.userAgent.slice(0, 1000)
   const screenSize = `${window.screen.width} x ${window.screen.height}`
 
@@ -38,6 +46,13 @@ export function BugReportForm({ onSubmitted }: { onSubmitted?: () => void }) {
       setError('Describe what happened in 10 to 2,000 characters.')
       return
     }
+
+    const typedPage = pageText.trim()
+    if (typedPage && cleanPagePath(typedPage) === '') {
+      setError('Write the page as an address starting with /, like /skills.')
+      return
+    }
+    const pagePath = typedPage || NO_PAGE_GIVEN
 
     setSubmitting(true)
     setError('')
@@ -128,13 +143,34 @@ export function BugReportForm({ onSubmitted }: { onSubmitted?: () => void }) {
         />
       </label>
 
+      <label htmlFor={`${id}-page`} className="block space-y-1.5">
+        <span className="font-medium">Page with the problem</span>
+        <input
+          id={`${id}-page`}
+          className={fieldClass}
+          type="text"
+          inputMode="url"
+          value={pageText}
+          onChange={(event) => setPageText(event.target.value)}
+          maxLength={2048}
+          placeholder="/skills"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <span className="block text-xs text-fg-muted">
+          {cleanPagePath(initialPage)
+            ? 'We filled in the page you came from. Change it if the problem was somewhere else.'
+            : 'Optional. Write the page where it went wrong, like /skills.'}
+        </span>
+      </label>
+
       <fieldset className="space-y-2">
         <legend className="font-medium">Automatically included</legend>
         <p className="text-xs text-fg-muted">
           These details help us reproduce the problem and are sent with your
           report.
         </p>
-        <ReadOnlyField label="Page path" value={pagePath} />
         <ReadOnlyField label="Browser user agent" value={userAgent} />
         <ReadOnlyField label="Screen size" value={screenSize} />
         <ReadOnlyField label="Theme" value={theme} />

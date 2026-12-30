@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore'
 import { Firestore } from 'firebase-admin/firestore'
 import { runWatch } from '../scripts/moderationWatch'
+import { hidePulledCopies } from '../scripts/pulledCopies'
 
 const PROJECT = 'demo-agentlemon'
 const OLD = '2026-01-01T00:00:00.000Z'
@@ -232,6 +233,156 @@ test('the watcher hides an item at 3 reports and touches nothing else', async ()
     assert.equal(await runWatch(db), 1)
     assert.equal(await status('skills/warm'), 'pending')
   } finally {
+    await env.cleanup()
+  }
+})
+
+test('shared copies of a pulled item go private, and nothing else does', async () => {
+  const { env } = await setup()
+  const db = new Firestore({ projectId: PROJECT })
+  const copy = (source: string, council?: string) => ({
+    source,
+    version: '1.0.0',
+    name: 'Copy',
+    author: 'someone',
+    follow: true,
+    saved_at: OLD,
+    ...(council ? { council } : {}),
+  })
+  const record = (copies: object) => ({
+    saved_copies_schema_version: 1,
+    copies,
+    updated_at: OLD,
+  })
+  const owned = (
+    owner_uid: string,
+    visibility: string,
+    review_status = 'pending',
+  ) => ({ owner_uid, visibility, review_status })
+  try {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const fs = context.firestore()
+      const put = (path: string, value: object) => setDoc(doc(fs, path), value)
+      for (const uid of ['alice', 'bob', 'carol']) await put(`users/${uid}`, {})
+      await put('skills/published', owned('alice', 'public', 'approved'))
+      await put('skill_edits/published', owned('alice', 'public'))
+      await put('agents/friends', owned('alice', 'friends'))
+      await put('agents/mine', owned('alice', 'private'))
+      await put('agents/clean', owned('alice', 'friends'))
+      await put('councils/runs-it', owned('alice', 'friends'))
+      await put('skills/bobs', owned('bob', 'public', 'approved'))
+      await put(
+        'users/alice/private/saved_copies',
+        record({
+          'skill:published': copy('skill:bad'),
+          'agent:friends': copy('agent:bad'),
+          'agent:mine': copy('agent:bad'),
+          'agent:clean': copy('agent:fine'),
+          'council:runs-it': copy('council:bad'),
+        }),
+      )
+      // Carol lists an item that is Bob's: her record cannot hide it.
+      await put(
+        'users/carol/private/saved_copies',
+        record({ 'skill:bobs': copy('skill:bad') }),
+      )
+    })
+    assert.deepEqual(await hidePulledCopies(db), {
+      hidden: 0,
+      published: 0,
+      failed: 0,
+    })
+    await db.doc('pulled_items/current').set({
+      keys: ['skill:bad', 'agent:bad', 'council:bad'],
+      updated_at: new Date().toISOString(),
+    })
+    // Long after the last change, the run does not look at anyone's record,
+    // except in the daily pass.
+    const tomorrow = (hour: number, minute: number) =>
+      new Date(Date.now() + 86_400_000).setUTCHours(hour, minute, 0, 0)
+    assert.deepEqual(await hidePulledCopies(db, tomorrow(15, 0)), {
+      hidden: 0,
+      published: 0,
+      failed: 0,
+    })
+    assert.deepEqual(await hidePulledCopies(db, tomorrow(9, 3)), {
+      hidden: 3,
+      published: 1,
+      failed: 0,
+    })
+    const seen = async (path: string) =>
+      (await db.doc(path).get()).get('visibility')
+    for (const path of [
+      'skills/published',
+      'agents/friends',
+      'councils/runs-it',
+    ])
+      assert.equal(await seen(path), 'private', path)
+    assert.equal(await seen('agents/clean'), 'friends')
+    assert.equal(await seen('skills/bobs'), 'public')
+    assert.equal((await db.doc('skill_edits/published').get()).exists, false)
+    assert.equal(
+      (await db.doc('export_sources/skills/changes/published').get()).exists,
+      true,
+    )
+    assert.deepEqual(await hidePulledCopies(db), {
+      hidden: 0,
+      published: 0,
+      failed: 0,
+    })
+  } finally {
+    await db.terminate()
+    await env.cleanup()
+  }
+})
+
+test('one write failing does not leave the next person shared', async () => {
+  const { env } = await setup()
+  const db = new Firestore({ projectId: PROJECT })
+  try {
+    for (const uid of ['alice', 'bob']) {
+      await db.doc(`users/${uid}`).set({})
+      await db
+        .doc(`agents/${uid}-copy`)
+        .set({ owner_uid: uid, visibility: 'friends' })
+      await db.doc(`users/${uid}/private/saved_copies`).set({
+        saved_copies_schema_version: 1,
+        copies: {
+          [`agent:${uid}-copy`]: {
+            source: 'agent:bad',
+            version: '1.0.0',
+            name: 'Copy',
+            author: 'someone',
+            follow: true,
+            saved_at: OLD,
+          },
+        },
+        updated_at: OLD,
+      })
+    }
+    await db
+      .doc('pulled_items/current')
+      .set({ keys: ['agent:bad'], updated_at: new Date().toISOString() })
+    const real = db.runTransaction.bind(db)
+    let first = true
+    db.runTransaction = ((work: Parameters<typeof real>[0]) => {
+      if (!first) return real(work)
+      first = false
+      return Promise.reject(new Error('write failed'))
+    }) as typeof db.runTransaction
+    assert.deepEqual(await hidePulledCopies(db), {
+      hidden: 1,
+      published: 0,
+      failed: 1,
+    })
+    assert.equal(
+      (await db.doc('agents/bob-copy').get()).get('visibility'),
+      'private',
+    )
+    // The next run picks up the one that failed.
+    assert.equal((await hidePulledCopies(db)).hidden, 1)
+  } finally {
+    await db.terminate()
     await env.cleanup()
   }
 })

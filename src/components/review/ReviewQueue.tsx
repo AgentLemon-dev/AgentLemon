@@ -1,3 +1,4 @@
+import { offerPull, releasePull } from '@/services/pulledItems'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import {
@@ -259,6 +260,7 @@ function ReviewItem({ kind, record }: { kind: Kind; record: AgentRecord }) {
     setMessage('')
     try {
       await run()
+      if (action === 'approve') await releasePull('agent', record.id)
       setDone(success)
     } catch (e) {
       setError(
@@ -480,7 +482,10 @@ function ReviewItem({ kind, record }: { kind: Kind; record: AgentRecord }) {
                         onClick={() =>
                           act(
                             'take-down',
-                            () => reviewAgent(record.id, 'rejected'),
+                            async () => {
+                              await reviewAgent(record.id, 'rejected')
+                              await offerPull('agent', record.id)
+                            },
                             'Taken down. It leaves the catalog on the next refresh, within about an hour.',
                           )
                         }

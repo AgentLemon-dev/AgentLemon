@@ -72,25 +72,14 @@ export default function CouncilMemberPage() {
     }
     setBusy(true)
     try {
-      const id =
-        member.item.id.slice(0, 1400).replace(/-+$/, '') +
-        '-copy-' +
-        crypto.randomUUID().slice(0, 8)
-      if (member.kind === 'agent') {
-        const { createAgent } = await import('@/services/agents')
-        await createAgent({ ...member.item, id, visibility: 'private' })
-      } else {
-        const { createSkill } = await import('@/services/skills')
-        await createSkill({ ...member.item, id, visibility: 'private' })
-      }
+      const { saveItem } = await import('@/services/saveCopy')
+      await saveItem(member.kind, member.item)
       setMessage(
-        'Your version is in My items. Edit it any time; the author’s updates won’t change it.',
+        'Saved. Your private copy is in My items. The bell tells you if the original changes.',
       )
     } catch (error) {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : 'Could not make your version of this member.',
+        error instanceof Error ? error.message : 'Could not save this member.',
       )
     } finally {
       setBusy(false)
@@ -126,7 +115,7 @@ export default function CouncilMemberPage() {
               disabled={busy}
               onClick={() => void save()}
             >
-              Make my version
+              Save
             </button>
             <Link
               className={textLink}

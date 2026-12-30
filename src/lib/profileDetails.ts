@@ -17,6 +17,8 @@ export interface ProfileDetails {
   banner: string
   /** `google` for the sign-in photo, or an avatar preset id. */
   avatar: string
+  /** Set on reads only: the banner and photo choice exist but are closed to you. */
+  photoHidden?: boolean
 }
 
 export const BIO_MAX = 240

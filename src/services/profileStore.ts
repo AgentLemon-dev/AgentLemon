@@ -26,8 +26,13 @@ function pageLimit(size: number) {
     throw new Error('Page size must be 1 to 50')
   return limit(size)
 }
-function checkInput(input: ProfileInput) {
-  if (!validHandle(input.handle)) throw new Error('Invalid or reserved handle')
+/**
+ * `held` is the username the profile has now. Keeping it is not a claim: the
+ * official account holds a reserved one, and the rules judge every write.
+ */
+function checkInput(input: ProfileInput, held?: string) {
+  if (input.handle !== held && !validHandle(input.handle))
+    throw new Error('Invalid or reserved handle')
   if (!input.display_name.trim() || input.display_name.length > 100)
     throw new Error('Display name must be 1 to 100 characters')
   if (
@@ -67,8 +72,8 @@ export function createProfileStore(db: Firestore, uid: string) {
         const current = await tx.get(profileRef)
         if (!current.exists()) throw new Error('Create your profile first')
         const next = { ...current.data(), ...input } as ProfileInput
-        checkInput(next)
         const oldHandle = current.get('handle') as string
+        checkInput(next, oldHandle)
         if (next.handle !== oldHandle) {
           const newRef = doc(db, 'handles', next.handle)
           if ((await tx.get(newRef)).exists())

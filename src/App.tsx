@@ -2,6 +2,7 @@ import { lazy, Suspense, useLayoutEffect, type ComponentType } from 'react'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
+import { BlocksSync } from './components/blocks/BlocksSync'
 import { BottomTabs } from './components/nav/BottomTabs'
 import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
@@ -12,6 +13,7 @@ import { legacyRedirect, type RouteName } from './router/routes'
 
 // Every page but the home page is its own chunk. None of them, and nothing
 // that reaches Firebase, is in the startup bundle (tests/auth-ui.test.ts).
+const FrozenNotice = lazy(() => import('./components/nav/FrozenNotice'))
 const RoomsPage = lazy(() => import('./pages/RoomsPage'))
 const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   agents: lazy(() => import('./pages/AgentsPage')),
@@ -66,6 +68,10 @@ export default function App() {
     <div className="flex min-h-dvh flex-col max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <TopNav />
       <FirstVisitPrompt />
+      <BlocksSync />
+      <Suspense fallback={null}>
+        <FrozenNotice />
+      </Suspense>
 
       {redirect ? (
         <PageHold />

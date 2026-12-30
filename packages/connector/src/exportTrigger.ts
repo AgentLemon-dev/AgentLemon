@@ -30,14 +30,36 @@ export async function triggerExport(
  * The review runs every minute so a newly public item goes live fast; the
  * reports watch runs only when `watch` is true (every fifth minute).
  * Both take no inputs.
+ *
+ * `deletions` (every thirtieth minute) also starts the account deletion job.
+ * That one names its inputs because the workflow defaults a dispatched run to
+ * a dry run. The Worker cannot see whether a request is waiting: it has no
+ * database access, and the job itself ends quickly when there is none.
+ * The same tick starts the check of Enterprise DNS codes, which has no inputs.
+ *
+ * The account freeze job starts every minute, so a freeze locks the sign-in
+ * soon after the button, and the read alert every tenth minute (`reads`).
  */
 export async function triggerReviews(
   env: ExportTriggerEnv,
   fetcher: Fetch = fetch,
   watch = true,
+  deletions = false,
+  reads = false,
 ): Promise<void> {
   await dispatch(env, 'safety-review.yml', undefined, fetcher)
+  await dispatch(env, 'account-freeze.yml', undefined, fetcher)
   if (watch) await dispatch(env, 'safety-watch.yml', undefined, fetcher)
+  if (deletions) {
+    await dispatch(
+      env,
+      'account-deletion.yml',
+      { dry_run: 'false', sweep: 'false' },
+      fetcher,
+    )
+    await dispatch(env, 'enterprise-verification.yml', undefined, fetcher)
+  }
+  if (reads) await dispatch(env, 'abuse-watch.yml', undefined, fetcher)
 }
 
 async function dispatch(

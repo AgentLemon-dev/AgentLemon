@@ -105,7 +105,9 @@ for (const width of [1440, 375]) {
     const saved = (await db.doc(`profile_details/${owner.uid}`).get()).data()
     assert.equal(saved.banner, 'helix')
     assert.equal(saved.avatar, 'bolt')
-    assert.deepEqual(saved.links, ['https://example.com/owner'])
+    const about = (await db.doc(`profile_about/${owner.uid}`).get()).data()
+    assert.deepEqual(about.links, ['https://example.com/owner'])
+    assert.deepEqual(saved.links, [])
     assert.equal(await overflow(mine), false)
 
     // A visitor sees it, and the link opens safely.

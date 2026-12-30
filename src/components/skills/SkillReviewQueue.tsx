@@ -1,3 +1,4 @@
+import { offerPull, releasePull } from '@/services/pulledItems'
 import { displayAuthorHandle, displayAuthorName } from '@/lib/authorBranding'
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import {
@@ -240,6 +241,7 @@ function ReviewItem({ kind, record }: { kind: Kind; record: SkillRecord }) {
     setMessage('')
     try {
       await run()
+      if (action === 'approve') await releasePull('skill', record.id)
       setDone(success)
     } catch (e) {
       setError(
@@ -509,13 +511,15 @@ function ReviewItem({ kind, record }: { kind: Kind; record: SkillRecord }) {
                         onClick={() =>
                           act(
                             'take-down',
-                            () =>
-                              runReviewDecision(
+                            async () => {
+                              await runReviewDecision(
                                 skillsApi,
                                 kind,
                                 'take-down',
                                 record.id,
-                              ),
+                              )
+                              await offerPull('skill', record.id)
+                            },
                             'Taken down. It leaves the skills page on the next refresh, within about an hour.',
                           )
                         }

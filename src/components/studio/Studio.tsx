@@ -1,3 +1,4 @@
+import { LockedNotice, useSavedCopy } from '@/components/me/SavedOrigin'
 import { Loader2 } from 'lucide-react'
 import {
   useCallback,
@@ -73,9 +74,11 @@ import {
   freeItemId,
   hiddenItemId,
   hiddenSuffix,
+  claimsPublicAddress,
   isReservedId,
   reservedIdMessage,
 } from '@/lib/reservedIds'
+import { useOfficialUid } from '@/lib/useOfficialUid'
 import { moveItemAddress } from '@/services/moveSkillAddress'
 import { StepIO } from './StepIO'
 import { StepVisibility } from './StepVisibility'
@@ -107,6 +110,9 @@ export function Studio({ editId }: { editId: string | null }) {
   const { go } = useRoute()
   const storageKey = draftStorageKey(editId)
   const editing = editId !== null
+  const savedCopy = useSavedCopy('agent', editId ?? '')
+  const officialUid = useOfficialUid(!!user)
+  const isOfficial = !!officialUid && officialUid === user?.uid
 
   const [load, setLoad] = useState<Load>(() =>
     editing ? { state: 'loading' } : { state: 'ready' },
@@ -274,9 +280,12 @@ export function Studio({ editId }: { editId: string | null }) {
   const avoid = { taken: catalogIds, handle: profile?.handle }
   const claiming =
     editing &&
-    live !== null &&
-    draft.visibility !== 'private' &&
-    (live.visibility === 'private' || isReservedId('agent', live.id))
+    claimsPublicAddress(
+      'agent',
+      live,
+      draft.visibility !== 'private',
+      officialUid,
+    )
   const usesHidden =
     !editing && !draft.idEdited && draft.visibility === 'private'
   const address = editing
@@ -331,7 +340,7 @@ export function Studio({ editId }: { editId: string | null }) {
     if (
       (!editing || moveFrom) &&
       !usesHidden &&
-      addressInUse('agent', built.manifest.id, catalogIds)
+      addressInUse('agent', built.manifest.id, catalogIds, isOfficial)
     )
       list.push({
         path: 'id',
@@ -372,6 +381,7 @@ export function Studio({ editId }: { editId: string | null }) {
     live,
     moveFrom,
     usesHidden,
+    isOfficial,
   ])
 
   const visible = useCallback(
@@ -437,7 +447,13 @@ export function Studio({ editId }: { editId: string | null }) {
     try {
       let message: string
       if (!editing || moveFrom) {
-        await createAgent(final)
+        if (moveFrom)
+          await (
+            await import('@/services/copyLocks')
+          ).createCopyAtAddress('agent', moveFrom, final.id, () =>
+            createAgent(final),
+          )
+        else await createAgent(final)
         message = savedMessage(final.visibility, false, null)
         if (moveFrom) {
           const moved = await moveItemAddress(
@@ -503,7 +519,20 @@ export function Studio({ editId }: { editId: string | null }) {
 
   /* ----- rendering ----- */
 
-  if (load.state === 'loading')
+  // A copy of an item removed as harmful can only be deleted.
+  if (editing && savedCopy.locked)
+    return (
+      <div className="mt-4 space-y-3">
+        <LockedNotice />
+        <p>
+          <Link to="/me" className={textLink}>
+            Go to My items
+          </Link>
+        </p>
+      </div>
+    )
+
+  if (load.state === 'loading' || (editing && officialUid === undefined))
     return (
       <p className="mt-4 inline-flex items-center gap-2" role="status">
         <Loader2 className="size-4 animate-spin" aria-hidden="true" />

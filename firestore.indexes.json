@@ -1,6 +1,24 @@
 {
   "indexes": [
     {
+      "collectionGroup": "skills",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "visibility", "order": "ASCENDING" },
+        { "fieldPath": "review_status", "order": "ASCENDING" },
+        { "fieldPath": "stats.updated_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "agents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "visibility", "order": "ASCENDING" },
+        { "fieldPath": "review_status", "order": "ASCENDING" },
+        { "fieldPath": "stats.updated_at", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "followers",
       "queryScope": "COLLECTION",
       "fields": [
@@ -144,6 +162,38 @@
       "collectionGroup": "council_versions",
       "fieldPath": "members",
       "indexes": []
+    },
+    {
+      "collectionGroup": "comments",
+      "fieldPath": "author_uid",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
+      "collectionGroup": "comments",
+      "fieldPath": "deleted",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
+      "collectionGroup": "messages",
+      "fieldPath": "author_uid",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
+      "collectionGroup": "followers",
+      "fieldPath": "follower_uid",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
     }
   ]
 }

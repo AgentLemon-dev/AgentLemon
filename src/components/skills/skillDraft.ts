@@ -444,6 +444,8 @@ export interface CheckContext {
   live?: SkillRecord | null
   /** See IdAvoid.hidden. */
   hidden?: string
+  /** The signed-in author is the official account: sample addresses are theirs. */
+  official?: boolean
 }
 
 export function checkDraft(
@@ -487,7 +489,11 @@ export function checkDraft(
     }
   if (manifest.id === 'new')
     add('id', '"new" is the address of this page. Choose another id.')
-  else if (!context.live && isReservedId('skill', manifest.id))
+  else if (
+    !context.live &&
+    !context.official &&
+    isReservedId('skill', manifest.id)
+  )
     add(
       'id',
       reservedIdMessage(
@@ -504,6 +510,7 @@ export function checkDraft(
   else if (
     context.live &&
     manifest.visibility !== 'private' &&
+    !context.official &&
     isReservedId('skill', manifest.id)
   )
     add('id', SAMPLE_ADDRESS_EDIT)

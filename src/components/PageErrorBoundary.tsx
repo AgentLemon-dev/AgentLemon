@@ -1,5 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { isChunkLoadError, reloadForNewVersion } from '@/lib/chunkReload'
+import {
+  isChunkLoadError,
+  reloadForNewVersionIfReachable,
+} from '@/lib/chunkReload'
 import { PageHold } from './PageShell'
 import { cn, primaryButtonClass } from './ui'
 
@@ -26,9 +29,30 @@ export class PageErrorBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    if (isChunkLoadError(error) && reloadForNewVersion()) return
     console.error(error, info.componentStack)
-    this.setState({ showCard: true })
+    if (!isChunkLoadError(error)) {
+      this.setState({ showCard: true })
+      return
+    }
+    // Hold the empty page only while we find out whether the site answers. If
+    // it does, a deploy replaced the file and a reload fixes it. If it does
+    // not, show the card at once: reloading with no connection leaves a blank
+    // screen in a phone's Home Screen app.
+    void reloadForNewVersionIfReachable().then((reloading) => {
+      if (!reloading) this.setState({ showCard: true })
+      // Never leave the empty page up for good if a started reload stalls.
+      else
+        this.stallTimer = setTimeout(
+          () => this.setState({ showCard: true }),
+          6000,
+        )
+    })
+  }
+
+  private stallTimer: ReturnType<typeof setTimeout> | undefined
+
+  componentWillUnmount() {
+    clearTimeout(this.stallTimer)
   }
 
   render() {

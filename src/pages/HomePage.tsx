@@ -6,6 +6,7 @@ import { FeaturedSection } from '@/components/home/FeaturedSection'
 import { HomeSectionHeading, homeWrap } from '@/components/home/HomeSection'
 import { TrendingSection } from '@/components/home/TrendingSection'
 import { ArrowIcon } from '@/components/ui'
+import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { loadFeatured } from '@/lib/featured'
 import { trendingFrom, type HomeSources } from '@/lib/homeFeed'
 import type { HomeItemKind } from '@/lib/homeFeed'
@@ -114,9 +115,17 @@ export function HomePage() {
     })
     return () => controller.abort()
   }, [])
+  const withoutBlocked = useWithoutBlocked()
   const trending = useMemo(
-    () => (sources ? trendingFrom(sources) : null),
-    [sources],
+    () =>
+      sources
+        ? trendingFrom({
+            agents: withoutBlocked(sources.agents, (item) => item.author),
+            skills: withoutBlocked(sources.skills, (item) => item.author),
+            councils: withoutBlocked(sources.councils, (item) => item.author),
+          })
+        : null,
+    [sources, withoutBlocked],
   )
   const [helixStage] = useState(devHelixStage)
 

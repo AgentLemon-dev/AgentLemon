@@ -67,6 +67,7 @@ import {
   updateBookmarkArgs,
   type OwnItem,
 } from './stacks'
+import { LOCKED_MESSAGE, readLocks } from './locked'
 import {
   assessReadiness,
   type SelfContainedWarning,
@@ -329,8 +330,16 @@ async function listItems(input: unknown, { db, access }: Context) {
     }
     return base
   })
+  // Nothing listed means nothing to lock, so no extra read.
+  const locked = items.length
+    ? (await readLocks(db, access.uid)).locked
+    : new Set<string>()
   return jsonResult({
-    items: sanitizedItems,
+    items: sanitizedItems.map((item) =>
+      locked.has(`${itemKind}:${(item as { id?: unknown }).id}`)
+        ? { ...item, locked: LOCKED_MESSAGE }
+        : item,
+    ),
     next_cursor,
   })
 }
@@ -361,8 +370,10 @@ async function getItem(input: unknown, context: Context) {
       throw new Error(
         versionDiffers('council', id, version, parsed.value.version),
       )
-    if (parsed.value.owner_uid === access.uid)
+    if (parsed.value.owner_uid === access.uid) {
+      await refuseLocked(context, `council:${id}`)
       await logLoad(context, `council:${id}`)
+    }
     const { review_status } = parsed.value
     const council = councilManifestSchema.strip().parse(parsed.value)
     return jsonResult({
@@ -427,7 +438,10 @@ async function getItem(input: unknown, context: Context) {
   const owned = docFields
     ? docFields.owner_uid === access.uid
     : item.author.uid === access.uid
-  if (owned) await logLoad(context, `${kind}:${item.id}` as ItemKey)
+  if (owned) {
+    await refuseLocked(context, `${kind}:${item.id}`)
+    await logLoad(context, `${kind}:${item.id}` as ItemKey)
+  }
 
   return 'prompt_blueprint' in item
     ? jsonResult({
@@ -451,6 +465,11 @@ async function getItem(input: unknown, context: Context) {
         ...readinessForRead(item, owned),
         portability,
       })
+}
+
+async function refuseLocked({ db, access }: Context, key: string) {
+  if ((await readLocks(db, access.uid)).locked.has(key))
+    throw new Error(LOCKED_MESSAGE)
 }
 
 function readinessForRead(item: unknown, owned: boolean) {
@@ -718,6 +737,7 @@ async function saveItem(
   const needsFixes = warnings.length > 0 && saveAnyway !== true
   let pins: Awaited<ReturnType<typeof councilsPinning>> | undefined
   if (asNewVersion) {
+    await refuseLocked(context, `${kind}:${record.id}`)
     const current = requirePrivateUpdate(await ownedItem(context, path, true))
     if (needsFixes) return needsRevision(warnings, readiness)
     const { updated_at } = manifest.stats
@@ -847,6 +867,7 @@ async function saveCouncil(input: unknown, context: Context) {
         idWithHandle(manifest.id, person.handle),
       ),
     )
+  if (asNewVersion) await refuseLocked(context, `council:${manifest.id}`)
   const existing = await ownedItem(context, path, asNewVersion)
   const current = asNewVersion ? requirePrivateUpdate(existing) : null
   const updatedAt = new Date(time).toISOString()

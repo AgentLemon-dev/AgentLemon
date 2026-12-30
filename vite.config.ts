@@ -31,6 +31,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), appearanceDefaults()],
   define: {
     'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildId),
+    // The catalog files are read just before this bundle is built.
+    __CATALOG_BUILT_AT__: JSON.stringify(new Date().toISOString()),
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

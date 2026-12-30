@@ -54,7 +54,7 @@ type StarterAi = 'claude' | 'chatgpt' | 'both'
 /**
  * For a brand-new account with nothing saved: pick the AI you use and three
  * popular public items, and add them in one press. Each becomes your own
- * private copy (Make my version), placed in the AI you picked.
+ * private copy (Save), placed in the AI you picked.
  */
 function StarterPicker({
   state,

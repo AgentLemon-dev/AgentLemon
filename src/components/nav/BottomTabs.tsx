@@ -27,7 +27,7 @@ interface Tab {
 }
 
 const tabClass =
-  'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 pb-1 pt-1.5 text-[11px] font-medium transition focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent-fg'
+  'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 pb-1 pt-1.5 text-[11px] font-medium transition focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent-fg'
 
 /**
  * The phone's bottom tab bar (below md; README section 4, 2026-12-17). Home,
@@ -115,7 +115,7 @@ export function BottomTabs() {
             <>
               <span
                 className={cn(
-                  'grid h-7 w-12 place-items-center rounded-full transition',
+                  'grid h-7 w-12 max-w-full place-items-center rounded-full transition',
                   current ? 'bg-accent text-accent-ink' : 'text-fg-muted',
                 )}
               >
@@ -127,7 +127,7 @@ export function BottomTabs() {
             </>
           )
           return (
-            <li key={id} className="flex flex-1">
+            <li key={id} className="flex min-w-0 flex-1">
               {to ? (
                 <Link
                   to={to}

@@ -24,17 +24,38 @@ export async function createSkill(manifest: SkillManifest) {
   return (await store()).createSkill(manifest)
 }
 export async function updateSkill(manifest: SkillManifest) {
-  return (await store()).updateSkill(manifest)
+  await (await import('./copyLocks')).assertUnlocked('skill', manifest.id)
+  const items = await store()
+  // The rules take a visibility change and an edit of a live public item only
+  // one at a time, and a private account's form cannot keep it Public.
+  if (manifest.visibility !== 'public') {
+    const live = await items.getSkillRecord(manifest.id)
+    if (live?.visibility === 'public') {
+      const { isAccountPrivate } = await import('./follows')
+      if (await isAccountPrivate(live.owner_uid))
+        await items.setSkillVisibility(manifest.id, manifest.visibility)
+    }
+  }
+  return items.updateSkill(manifest)
 }
 export async function setSkillVisibility(
   skillId: string,
   visibility: SkillManifest['visibility'],
   reviewed?: SkillRecord,
 ) {
-  return (await store()).setSkillVisibility(skillId, visibility, reviewed)
+  const items = await store()
+  const locks = await import('./copyLocks')
+  if (await locks.isLocked('skill', skillId)) {
+    const live = await items.getSkillRecord(skillId)
+    const { opensWider, LOCKED_TEXT } = await import('../lib/pulled')
+    if (!live || opensWider(live.visibility, visibility))
+      throw new Error(LOCKED_TEXT)
+  }
+  return items.setSkillVisibility(skillId, visibility, reviewed)
 }
 export async function deleteSkill(skillId: string) {
-  return (await store()).deleteSkill(skillId)
+  await (await store()).deleteSkill(skillId)
+  await (await import('./copyLocks')).forgetCopy('skill', skillId)
 }
 export async function getSkillRecord(skillId: string) {
   return (await store()).getSkillRecord(skillId)

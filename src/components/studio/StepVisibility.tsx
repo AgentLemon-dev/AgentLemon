@@ -1,3 +1,6 @@
+import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
+import { choicesFor } from '@/lib/privateAccount'
+import { useEffect } from 'react'
 import { Globe, Lock, Users } from 'lucide-react'
 import type { AgentManifest } from '@/types/agent'
 import type { StepProps } from './context'
@@ -35,6 +38,12 @@ export function StepVisibility({
   notes,
   liveIsPublic,
 }: StepProps & { liveIsPublic: boolean }) {
+  const isPrivate = useAccountPrivate()
+  // A draft that was Public falls back to Friends once the account is private.
+  useEffect(() => {
+    if (isPrivate && draft.visibility === 'public')
+      update({ visibility: 'friends' })
+  }, [isPrivate, draft.visibility, update])
   return (
     <div className="space-y-4">
       <fieldset>
@@ -42,28 +51,31 @@ export function StepVisibility({
           Who can see this agent?
         </legend>
         <div className="space-y-2">
-          {VISIBILITY_CHOICES.map(({ value, label, line, icon: Icon }) => (
-            <label
-              key={value}
-              className="flex cursor-pointer gap-3 rounded-3xl border border-line bg-surface p-4 has-[:checked]:border-accent-fg has-[:checked]:bg-accent/10"
-            >
-              <input
-                type="radio"
-                name="studio-visibility"
-                value={value}
-                checked={draft.visibility === value}
-                onChange={() => update({ visibility: value })}
-                className="mt-1 size-4 accent-[var(--lm-accent)]"
-              />
-              <span className="min-w-0">
-                <span className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-                  <Icon className="size-4" aria-hidden="true" />
-                  {label}
+          {choicesFor(VISIBILITY_CHOICES, isPrivate).map(
+            ({ value, label, line, icon: Icon, disabled }) => (
+              <label
+                key={value}
+                className="flex cursor-pointer gap-3 rounded-3xl border border-line bg-surface p-4 has-[:checked]:border-accent-fg has-[:checked]:bg-accent/10"
+              >
+                <input
+                  type="radio"
+                  name="studio-visibility"
+                  value={value}
+                  checked={draft.visibility === value}
+                  disabled={disabled}
+                  onChange={() => update({ visibility: value })}
+                  className="mt-1 size-4 accent-[var(--lm-accent)]"
+                />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                    <Icon className="size-4" aria-hidden="true" />
+                    {label}
+                  </span>
+                  <span className="block text-sm">{line}</span>
                 </span>
-                <span className="block text-sm">{line}</span>
-              </span>
-            </label>
-          ))}
+              </label>
+            ),
+          )}
         </div>
       </fieldset>
       {notes('visibility')}

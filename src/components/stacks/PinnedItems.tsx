@@ -8,8 +8,6 @@ import {
   type StackPinsDoc,
 } from '@/lib/stackPins'
 import { copyItem, itemKey } from '@/lib/stacks'
-import type { AgentManifest } from '@/types/agent'
-import type { SkillManifest } from '@/types/skill'
 import { Link } from '@/router/Router'
 import type { Stack } from '@/types/stack'
 import { smallButton, textLink } from '../studio/parts'
@@ -104,29 +102,14 @@ export function usePinsDoc(): PinsState {
       if (!pin) return
       const [kind, ...rest] = key.split(':')
       const id = rest.join(':')
-      const { loadPublicManifest, copyId } =
-        await import('@/components/detail/ItemSaveActions')
+      const { loadPublicManifest, saveItem } =
+        await import('@/services/saveCopy')
       const { skillRepository } = await import('@/lib/skillRepository')
       const manifest =
         kind === 'skill'
           ? await skillRepository.getSkillVersion(id, pin.version)
           : await loadPublicManifest('agent', id)
-      const copyOf = copyId(manifest.id)
-      if (kind === 'agent') {
-        const { createAgent } = await import('@/services/agents')
-        await createAgent({
-          ...(manifest as AgentManifest),
-          id: copyOf,
-          visibility: 'private',
-        })
-      } else {
-        const { createSkill } = await import('@/services/skills')
-        await createSkill({
-          ...(manifest as SkillManifest),
-          id: copyOf,
-          visibility: 'private',
-        })
-      }
+      const copyOf = await saveItem(kind as PinKind, manifest)
       const { stackStore, stackPinStore } =
         await import('@/services/stackStore')
       await (
@@ -182,9 +165,8 @@ export function PinnedItems({
         Bookmarks your AIs use
       </h2>
       <p className="mt-1 text-sm text-fg-muted">
-        Public items you bookmarked and let an AI use, each at the version you
-        chose. They stay links to the original, credited to the author. To add
-        one, press Bookmark on its page.
+        Older bookmarks, each at the version you chose. They stay links to the
+        original, credited to the author. New saves are your own copies instead.
       </p>
       <ul className="mt-3 divide-y divide-line">
         {rows.map(({ key, pin }) => {
