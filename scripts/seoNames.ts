@@ -48,10 +48,15 @@ export interface SeoStore {
   ): Promise<void>
 }
 
+export type Needed = (kind: SeoKind, id: string) => boolean
+
 export interface NamingDeps {
   store: SeoStore
-  /** Public items that passed review, from the public site. */
-  candidates(): Promise<NamingCandidate[]>
+  /**
+   * Public items that passed review and that `needed` accepts, from the public
+   * site. Only their files are downloaded, and nothing more when there are none.
+   */
+  candidates(needed: Needed): Promise<NamingCandidate[]>
   ask(messages: { role: string; content: string }[]): Promise<AiResult>
   log(line: string): void
 }
@@ -68,12 +73,10 @@ export async function nameMissing(
 ): Promise<NamingSummary> {
   const summary: NamingSummary = { named: 0, failed: 0, waiting: 0 }
   const { names, failures } = await deps.store.read()
-  const todo = (await deps.candidates())
-    .filter(
-      (c) =>
-        !names[c.kind][c.id] &&
-        (failures[seoKey(c.kind, c.id)] ?? 0) < MAX_FAILURES,
-    )
+  const needed: Needed = (kind, id) =>
+    !names[kind][id] && (failures[seoKey(kind, id)] ?? 0) < MAX_FAILURES
+  const todo = (await deps.candidates(needed))
+    .filter((c) => needed(c.kind, c.id))
     // People's own uploads first, then the samples.
     .sort((a, b) => Number(a.sample) - Number(b.sample))
   for (const [index, c] of todo.entries()) {
@@ -180,6 +183,7 @@ export async function fetchCandidates(
   origin: string,
   fetchImpl: typeof fetch = fetch,
   log: (line: string) => void = () => {},
+  needed: Needed = () => true,
 ): Promise<NamingCandidate[]> {
   const get = async (path: string): Promise<unknown> => {
     const response = await fetchImpl(`${origin}${path}`)
@@ -188,8 +192,17 @@ export async function fetchCandidates(
     return response.json()
   }
   const verified = new Set(
-    ((await get('/verification.json')) as { v?: string[] }).v ?? [],
+    (((await get('/verification.json')) as { v?: string[] }).v ?? []).filter(
+      (key) =>
+        SEO_KINDS.some(
+          (kind) =>
+            key.startsWith(seoKey(kind, '')) &&
+            needed(kind, key.slice(seoKey(kind, '').length)),
+        ),
+    ),
   )
+  // The usual case: every Verified item has its name. One small file was read.
+  if (verified.size === 0) return []
   const out: NamingCandidate[] = []
   const agents = (await get('/catalog.json')) as PublicAgent[]
   for (const agent of Array.isArray(agents) ? agents : []) {

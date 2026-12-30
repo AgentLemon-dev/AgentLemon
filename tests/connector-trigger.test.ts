@@ -97,11 +97,7 @@ test('review trigger dispatches both safety workflows on main with no inputs', a
   assert.deepEqual(lines, [])
   assert.deepEqual(
     calls.map((c) => c.url.split('/workflows/')[1]),
-    [
-      'safety-review.yml/dispatches',
-      'account-freeze.yml/dispatches',
-      'safety-watch.yml/dispatches',
-    ],
+    ['safety-review.yml/dispatches', 'safety-watch.yml/dispatches'],
   )
   for (const { init } of calls)
     assert.deepEqual(JSON.parse(String(init.body)), { ref: 'main' })
@@ -172,49 +168,16 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url, URL_OF_CI)
 
-    // The every-minute cron starts the review, not CI. On a fifth minute
-    // it also starts the reports watch.
-    calls.length = 0
-    worker.scheduled(
-      {
-        cron: '* * * * *',
-        scheduledTime: Date.UTC(2026, 11, 17, 16, 35),
-      } as ScheduledController,
-      env,
-      ctx,
-    )
-    await Promise.all(pending)
-    assert.deepEqual(
-      calls.map((c) => c.url.split('/workflows/')[1]),
-      [
-        'safety-review.yml/dispatches',
-        'account-freeze.yml/dispatches',
-        'safety-watch.yml/dispatches',
-      ],
-    )
-
-    calls.length = 0
-    worker.scheduled(
-      {
-        cron: '* * * * *',
-        scheduledTime: Date.UTC(2026, 11, 17, 16, 36),
-      } as ScheduledController,
-      env,
-      ctx,
-    )
-    await Promise.all(pending)
-    assert.deepEqual(
-      calls.map((c) => c.url.split('/workflows/')[1]),
-      ['safety-review.yml/dispatches', 'account-freeze.yml/dispatches'],
-    )
-
-    // On the hour and half hour it also starts account deletions, for real
-    // (the workflow defaults to a dry run) and never with the sweep.
-    for (const minute of [0, 30]) {
+    // The five-minute cron starts the review and the reports watch, not CI.
+    // Every tenth minute it also starts the freeze job and the read alert.
+    for (const [minute, extra] of [
+      [35, []],
+      [40, ['account-freeze.yml/dispatches', 'abuse-watch.yml/dispatches']],
+    ] as const) {
       calls.length = 0
       worker.scheduled(
         {
-          cron: '* * * * *',
+          cron: '*/5 * * * *',
           scheduledTime: Date.UTC(2026, 11, 17, 16, minute),
         } as ScheduledController,
         env,
@@ -225,14 +188,37 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
         calls.map((c) => c.url.split('/workflows/')[1]),
         [
           'safety-review.yml/dispatches',
-          'account-freeze.yml/dispatches',
+          'safety-watch.yml/dispatches',
+          ...extra,
+        ],
+      )
+    }
+
+    // On the hour and half hour it also starts account deletions, for real
+    // (the workflow defaults to a dry run) and never with the sweep.
+    for (const minute of [0, 30]) {
+      calls.length = 0
+      worker.scheduled(
+        {
+          cron: '*/5 * * * *',
+          scheduledTime: Date.UTC(2026, 11, 17, 16, minute),
+        } as ScheduledController,
+        env,
+        ctx,
+      )
+      await Promise.all(pending)
+      assert.deepEqual(
+        calls.map((c) => c.url.split('/workflows/')[1]),
+        [
+          'safety-review.yml/dispatches',
           'safety-watch.yml/dispatches',
           'account-deletion.yml/dispatches',
           'enterprise-verification.yml/dispatches',
+          'account-freeze.yml/dispatches',
           'abuse-watch.yml/dispatches',
         ],
       )
-      assert.deepEqual(JSON.parse(String(calls[3].init.body)), {
+      assert.deepEqual(JSON.parse(String(calls[2].init.body)), {
         ref: 'main',
         inputs: { dry_run: 'false', sweep: 'false' },
       })
@@ -250,7 +236,7 @@ test('wrangler.toml has the two crons and no bindings', async () => {
     .join('\n')
 
   assert.deepEqual(settings.match(/crons\s*=.*/g), [
-    'crons = ["17 * * * *", "* * * * *"]',
+    'crons = ["17 * * * *", "*/5 * * * *"]',
   ])
   assert.match(settings, /^\[triggers\]$/m)
   assert.match(settings, /^GITHUB_REPO = "AgentLemon-dev\/AgentLemon"$/m)
@@ -313,4 +299,48 @@ test('ci.yml: the connector dispatch behaves as a schedule run, a manual run doe
     "      EXPORT_RUN_IS_SCHEDULED: ${{ github.event_name == 'schedule' || inputs.scheduled }}",
   ])
   assert.ok(ci.includes("env.EXPORT_RUN_IS_SCHEDULED == 'true'"))
+})
+
+test('ci.yml: only a rebuild of a commit that passed every check skips the checks', async () => {
+  const ci = (await readFile('.github/workflows/ci.yml', 'utf8')).replace(
+    /\r\n/g,
+    '\n',
+  )
+  const steps = ci.split(/\n {6}- /).slice(1)
+  const at = (text: string) => {
+    const index = steps.findIndex((step) => step.startsWith(text))
+    assert.notEqual(index, -1, text)
+    return index
+  }
+  const lookup = steps[at('name: Look for a passed check of this exact commit')]
+  assert.match(
+    lookup,
+    /if: github\.ref == 'refs\/heads\/main' && env\.EXPORT_RUN_IS_SCHEDULED == 'true'\n/,
+  )
+  // The exact commit only: a fallback key would accept another commit's pass.
+  assert.match(lookup, /key: tests-passed-\$\{\{ github\.sha \}\}\n/)
+  assert.doesNotMatch(lookup, /restore-keys/)
+
+  const save = at('name: Save the note for later rebuilds')
+  const checks = [
+    'name: Lint',
+    'name: Check formatting',
+    'name: Build',
+    'name: Test\n',
+    'name: Check standalone package',
+    'name: Test Firestore rules',
+  ].map(at)
+  for (const index of checks) {
+    assert.match(
+      steps[index],
+      /\n {8}if: steps\.tested\.outputs\.cache-hit != 'true'\n/,
+    )
+    // A failed check stops the job before the note is written.
+    assert.doesNotMatch(steps[index], /continue-on-error|always\(\)/)
+    assert.ok(index < save)
+  }
+  assert.match(steps[save], /if: github\.ref == 'refs\/heads\/main' &&/)
+  // Nothing that publishes depends on the skip.
+  for (const step of steps.slice(save + 1))
+    assert.doesNotMatch(step, /steps\.tested/)
 })

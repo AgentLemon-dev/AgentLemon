@@ -4,6 +4,7 @@
  * Lists hold at most 20 skills per page (SKILLS.md 6.1).
  */
 import type { SkillManifest, SkillRecord } from '../types/skill'
+import { wakeReview } from './wakeJobs'
 
 export const SKILL_PAGE_MAX = 20
 
@@ -21,7 +22,8 @@ const size = (pageSize: number) =>
   Math.max(1, Math.min(SKILL_PAGE_MAX, Math.floor(pageSize)))
 
 export async function createSkill(manifest: SkillManifest) {
-  return (await store()).createSkill(manifest)
+  await (await store()).createSkill(manifest)
+  wakeReview('skill', manifest.id, manifest.visibility)
 }
 export async function updateSkill(manifest: SkillManifest) {
   await (await import('./copyLocks')).assertUnlocked('skill', manifest.id)
@@ -36,7 +38,9 @@ export async function updateSkill(manifest: SkillManifest) {
         await items.setSkillVisibility(manifest.id, manifest.visibility)
     }
   }
-  return items.updateSkill(manifest)
+  const saved = await items.updateSkill(manifest)
+  wakeReview('skill', manifest.id, manifest.visibility)
+  return saved
 }
 export async function setSkillVisibility(
   skillId: string,
@@ -51,7 +55,8 @@ export async function setSkillVisibility(
     if (!live || opensWider(live.visibility, visibility))
       throw new Error(LOCKED_TEXT)
   }
-  return items.setSkillVisibility(skillId, visibility, reviewed)
+  await items.setSkillVisibility(skillId, visibility, reviewed)
+  wakeReview('skill', skillId, visibility)
 }
 export async function deleteSkill(skillId: string) {
   await (await store()).deleteSkill(skillId)

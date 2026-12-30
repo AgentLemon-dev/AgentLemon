@@ -7,11 +7,13 @@ import { createConnector } from './connector'
 import { triggerExport, triggerReviews } from './exportTrigger'
 import type { ExportTriggerEnv } from './exportTrigger'
 import type { OAuthEnv } from './oauth'
+import { createWake, WAKE_PATH } from './wake'
 
 // Must match the review cron in wrangler.toml.
-const REVIEW_CRON = '* * * * *'
+const REVIEW_CRON = '*/5 * * * *'
 
-const handle = createConnector()
+const wake = createWake()
+const handle = createConnector({ wake: { path: WAKE_PATH, handle: wake } })
 
 export default {
   fetch: (request: Request, env: OAuthEnv) => handle(request, env),
@@ -21,20 +23,13 @@ export default {
     env: ExportTriggerEnv,
     ctx: ExecutionContext,
   ) => {
-    // Two crons in wrangler.toml: hourly export, and the reviews every
-    // minute (with the account freeze job). The reports watch only needs every
-    // fifth minute, the read alert every tenth, account deletions every
-    // thirtieth.
+    // Two crons in wrangler.toml: hourly export, and the reviews every fifth
+    // minute. The read alert and the account freeze only need every tenth,
+    // account deletions every thirtieth.
     const minute = new Date(controller.scheduledTime).getUTCMinutes()
     ctx.waitUntil(
       controller.cron === REVIEW_CRON
-        ? triggerReviews(
-            env,
-            fetch,
-            minute % 5 === 0,
-            minute % 30 === 0,
-            minute % 10 === 0,
-          )
+        ? triggerReviews(env, fetch, minute % 30 === 0, minute % 10 === 0)
         : triggerExport(env),
     )
   },

@@ -1,4 +1,5 @@
 import type { AgentManifest, AgentRecord } from '../types/agent'
+import { wakeReview } from './wakeJobs'
 
 export type ReviewStatus = AgentRecord['review_status']
 
@@ -13,7 +14,8 @@ async function store() {
   return createAgentStore(db, auth.currentUser.uid)
 }
 export async function createAgent(manifest: AgentManifest) {
-  return (await store()).createAgent(manifest)
+  await (await store()).createAgent(manifest)
+  wakeReview('agent', manifest.id, manifest.visibility)
 }
 export async function updateAgent(manifest: AgentManifest) {
   await (await import('./copyLocks')).assertUnlocked('agent', manifest.id)
@@ -28,7 +30,9 @@ export async function updateAgent(manifest: AgentManifest) {
         await items.setAgentVisibility(manifest.id, manifest.visibility)
     }
   }
-  return items.updateAgent(manifest)
+  const saved = await items.updateAgent(manifest)
+  wakeReview('agent', manifest.id, manifest.visibility)
+  return saved
 }
 export async function setAgentVisibility(
   agentId: string,
@@ -43,7 +47,8 @@ export async function setAgentVisibility(
     if (!live || opensWider(live.visibility, visibility))
       throw new Error(LOCKED_TEXT)
   }
-  return items.setAgentVisibility(agentId, visibility, reviewed)
+  await items.setAgentVisibility(agentId, visibility, reviewed)
+  wakeReview('agent', agentId, visibility)
 }
 export async function deleteAgent(agentId: string) {
   await (await store()).deleteAgent(agentId)
