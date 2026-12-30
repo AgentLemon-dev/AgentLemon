@@ -108,7 +108,7 @@ export type ReportReason = (typeof REPORT_REASONS)[number]['value']
 export const GOOD_FAITH_TEXT =
   'I believe in good faith that this image was shared without the consent of the person shown, and that what I have written here is true. I am that person, or I am allowed to act for them.'
 export const REMOVAL_HOURS = 48
-export const REMOVAL_PROMISE = `We handle valid requests within ${REMOVAL_HOURS} hours.`
+export const REMOVAL_PROMISE = `US law requires an image reported in a valid request to be removed within ${REMOVAL_HOURS} hours.`
 
 /** These have their own hourly pool, so other reports cannot use it up. */
 export function reportRateKey(
