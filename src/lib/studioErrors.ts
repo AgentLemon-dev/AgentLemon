@@ -3,6 +3,8 @@
  * text never reaches the page: an error this file does not recognise becomes
  * the action's generic fallback.
  */
+import { companyLimits } from './companyLimits'
+import { COMPANY_OFF_TEXT } from './memberRules'
 
 export type ServiceAction =
   | 'load'
@@ -107,6 +109,11 @@ export function describeServiceError(
   const code = codeOf(error)
   switch (code) {
     case 'permission-denied':
+      if (
+        (action === 'save' || action === 'visibility') &&
+        companyLimits().some((id) => ['save', 'public', 'friends'].includes(id))
+      )
+        return COMPANY_OFF_TEXT
       return DENIED[action](item)
     case 'unavailable':
     case 'deadline-exceeded':

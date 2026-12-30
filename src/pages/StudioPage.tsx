@@ -1,3 +1,4 @@
+import { UnlessCompanyOff } from '@/components/company/CompanyOff'
 import RequireAccount from '@/components/RequireAccount'
 import { PageShell } from '@/components/PageShell'
 import { Studio } from '@/components/studio/Studio'
@@ -19,7 +20,13 @@ export default function StudioPage() {
             : 'Tell us what you want your agent to do.'}
         </p>
         {/* Keyed so switching between agents, or from new to edit, starts fresh. */}
-        <Studio key={editId ?? 'new'} editId={editId} />
+        {editId ? (
+          <Studio key={editId} editId={editId} />
+        ) : (
+          <UnlessCompanyOff feature="save">
+            <Studio key="new" editId={null} />
+          </UnlessCompanyOff>
+        )}
       </PageShell>
     </RequireAccount>
   )

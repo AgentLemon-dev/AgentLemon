@@ -4,6 +4,8 @@
  * decides what is allowed. Limits and checks come from councilSchema so the
  * builder and the store can never disagree.
  */
+import { companyLimits } from './companyLimits'
+import { COMPANY_OFF_TEXT } from './memberRules'
 import {
   COUNCIL_MAX_MEMBERS,
   COUNCIL_MIN_MEMBERS,
@@ -355,6 +357,11 @@ export function describeSaveError(error: unknown): SaveProblem {
     }
   if (/sign in/i.test(message))
     return { message: 'Sign in again, then save the council.' }
+  if (
+    code === 'permission-denied' &&
+    companyLimits().some((id) => ['save', 'public', 'friends'].includes(id))
+  )
+    return { message: COMPANY_OFF_TEXT }
   if (code === 'permission-denied')
     return {
       message:

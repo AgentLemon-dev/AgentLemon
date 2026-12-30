@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { UnlessCompanyOff } from '@/components/company/CompanyOff'
 import { LogOut } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -108,15 +110,17 @@ export default function AccountSections({
                     agents.
                   </p>
                 )}
-                <UsernameForm
-                  // Remount after the first save so the form switches to editing.
-                  key={load.profile ? 'edit' : 'create'}
-                  uid={user.uid}
-                  profile={load.profile}
-                  suggestedName={user.displayName}
-                  avatarUrl={user.avatarUrl}
-                  onSaved={(profile) => setLoad({ state: 'ready', profile })}
-                />
+                <UnlessCompanyOffProfile existing={load.profile !== null}>
+                  <UsernameForm
+                    // Remount after the first save so the form switches to editing.
+                    key={load.profile ? 'edit' : 'create'}
+                    uid={user.uid}
+                    profile={load.profile}
+                    suggestedName={user.displayName}
+                    avatarUrl={user.avatarUrl}
+                    onSaved={(profile) => setLoad({ state: 'ready', profile })}
+                  />
+                </UnlessCompanyOffProfile>
               </>
             )}
           </Section>
@@ -186,5 +190,20 @@ export default function AccountSections({
         </Section>
       )}
     </>
+  )
+}
+
+/** Choosing a first username stays open: every account needs one. */
+function UnlessCompanyOffProfile({
+  existing,
+  children,
+}: {
+  existing: boolean
+  children: ReactNode
+}) {
+  return existing ? (
+    <UnlessCompanyOff feature="profile">{children}</UnlessCompanyOff>
+  ) : (
+    children
   )
 }

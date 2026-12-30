@@ -7,6 +7,7 @@ import { BottomTabs } from './components/nav/BottomTabs'
 import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
 import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink'
+import { useCompanyLimits } from './lib/companyLimits'
 import { HomePage } from './pages/HomePage'
 import { Link, useRoute } from './router/Router'
 import { legacyRedirect, type RouteName } from './router/routes'
@@ -14,6 +15,12 @@ import { legacyRedirect, type RouteName } from './router/routes'
 // Every page but the home page is its own chunk. None of them, and nothing
 // that reaches Firebase, is in the startup bundle (tests/auth-ui.test.ts).
 const FrozenNotice = lazy(() => import('./components/nav/FrozenNotice'))
+const CompanyLimits = lazy(() => import('./components/company/CompanyLimits'))
+const CompanyOffPage = lazy(() =>
+  import('./components/company/CompanyOff').then((module) => ({
+    default: module.CompanyOffPage,
+  })),
+)
 const RoomsPage = lazy(() => import('./pages/RoomsPage'))
 const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   agents: lazy(() => import('./pages/AgentsPage')),
@@ -46,6 +53,21 @@ const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   'not-found': lazy(() => import('./pages/NotFoundPage')),
 }
 
+/** The pages a company's "Browse and download public items" switch covers. */
+const BROWSE_PAGES: readonly RouteName[] = [
+  'home',
+  'agents',
+  'search',
+  'skills',
+  'skill',
+  'councils',
+  'council',
+  'council-member',
+  'profile',
+  'suggestions',
+]
+const STACK_PAGES: readonly RouteName[] = ['stacks', 'stack-settings']
+
 /** The shell: nav, the routed page, the footer. */
 export default function App() {
   const { route, location, go } = useRoute()
@@ -60,6 +82,10 @@ export default function App() {
     if (redirect) go(redirect, { replace: true })
   }, [redirect, go])
 
+  const limits = useCompanyLimits()
+  const companyOff =
+    (limits.includes('browse') && BROWSE_PAGES.includes(route.name)) ||
+    (limits.includes('stacks') && STACK_PAGES.includes(route.name))
   const Page = route.name === 'home' ? null : PAGES[route.name]
   const pageKey = `${route.name}:${route.name === 'agents' ? '' : (route.params.handle ?? route.params.id ?? '')}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`
 
@@ -71,10 +97,15 @@ export default function App() {
       <BlocksSync />
       <Suspense fallback={null}>
         <FrozenNotice />
+        <CompanyLimits />
       </Suspense>
 
       {redirect ? (
         <PageHold />
+      ) : companyOff ? (
+        <Suspense fallback={<PageHold />}>
+          <CompanyOffPage />
+        </Suspense>
       ) : Page ? (
         // Keyed so each arrival mounts fresh, e.g. /u/a to /u/b, and so a
         // failed page does not stick to the next one.

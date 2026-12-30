@@ -75,7 +75,8 @@ button in the same list.
   about $2 to $5, less than the lookup costs once real traffic arrives.
   Skills, agents and councils also cannot take another lookup: their write
   rules are at Firestore's limit of 1,000 steps and valid uploads failed in
-  tests when one was added.
+  tests when one was added. (The member rules lookup of 2026-12-29 is smaller and
+  does fit; `tests/member-rules.emulator.ts` saves the largest items with it.)
 - The frozen person can still open the site, and while their sign-in lasts they
   see a red notice with your note. Deleting and signing up again is no way out:
   a deletion request from a frozen account waits, untouched, until it is

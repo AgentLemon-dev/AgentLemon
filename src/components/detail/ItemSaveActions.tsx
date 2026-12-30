@@ -1,3 +1,5 @@
+import { useCompanyOff } from '@/lib/companyLimits'
+import { COMPANY_OFF_TEXT } from '@/lib/memberRules'
 import {
   ScriptNotice,
   useSkillHasScripts,
@@ -83,6 +85,8 @@ export function ItemSaveActions({
   install?: ReactNode
 }) {
   const { user, openSignIn } = useAuth()
+  const saveOff = useCompanyOff('save')
+  const stacksOff = useCompanyOff('stacks')
   const [copy, setCopy] = useState<string | null>(null)
   const [placed, setPlaced] = useState<{
     category: string | null
@@ -127,6 +131,10 @@ export function ItemSaveActions({
       openSignIn({
         reason: `Sign in to save this ${noun}.`,
       })
+      return false
+    }
+    if (saveOff) {
+      setError(COMPANY_OFF_TEXT)
       return false
     }
     if (!user.emailVerified) {
@@ -418,7 +426,9 @@ export function ItemSaveActions({
                 <p aria-hidden="true" className={legend}>
                   2. Which AIs load it?
                 </p>
-                {stacks === null ? (
+                {stacksOff ? (
+                  <p className="px-4 py-3 text-fg-muted">{COMPANY_OFF_TEXT}</p>
+                ) : stacks === null ? (
                   <p className="px-4 py-3 text-fg-muted" role="status">
                     Loading your AIs…
                   </p>

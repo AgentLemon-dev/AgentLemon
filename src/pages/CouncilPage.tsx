@@ -1,3 +1,4 @@
+import { useCompanyLimits } from '@/lib/companyLimits'
 import { useSavedCopy } from '@/components/me/SavedOrigin'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { ItemSaveActions } from '@/components/detail/ItemSaveActions'
@@ -67,6 +68,7 @@ export default function CouncilPage() {
   const account = params.has('mine') || params.has('shared')
   const { user, status, openSignIn } = useAuth()
   const isPrivate = useAccountPrivate()
+  const companyOff = useCompanyLimits()
   const uid = user?.uid
   const officialUid = useOfficialUid(!!user)
   const blockedUsers = useBlockedUsers()
@@ -398,9 +400,23 @@ export default function CouncilPage() {
                   }}
                 >
                   <option value="private">Private</option>
-                  <option value="friends">Friends</option>
-                  <option value="public" disabled={isPrivate}>
-                    {isPrivate ? 'Public (off, private account)' : 'Public'}
+                  <option
+                    value="friends"
+                    disabled={companyOff.includes('friends')}
+                  >
+                    {companyOff.includes('friends')
+                      ? 'Friends (your company has this turned off)'
+                      : 'Friends'}
+                  </option>
+                  <option
+                    value="public"
+                    disabled={isPrivate || companyOff.includes('public')}
+                  >
+                    {companyOff.includes('public')
+                      ? 'Public (your company has this turned off)'
+                      : isPrivate
+                        ? 'Public (off, private account)'
+                        : 'Public'}
                   </option>
                 </select>
               </label>

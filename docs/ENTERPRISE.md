@@ -23,9 +23,25 @@ Never expose admin credentials to the browser.
 
 ## The workspace
 
-`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library) and `?workspace=access` (Employee access, with requests to join at the top). Members only have the library, so the page takes them straight there. The landing page has a sign-in line that leads to it for signed-out visitors, which opens the sign-in window. Signed out, the page asks for a work email; someone with no membership can request access or register their company, and a personal email is asked to switch. These screens decide what is shown; `firestore.rules` decides what is allowed.
+`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library), `?workspace=access` (Employee access, with requests to join at the top) and `?workspace=rules` (Member rules). Members only have the library, so the page takes them straight there. The landing page has a sign-in line that leads to it for signed-out visitors, which opens the sign-in window. Signed out, the page asks for a work email; someone with no membership can request access or register their company, and a personal email is asked to switch. These screens decide what is shown; `firestore.rules` decides what is allowed.
 
 The library shows items as cards grouped by team. The team is the item's `category` field, which the form labels "Team". Upper and lower case count as the same team, and items without one are listed last under "No team".
+
+## Member rules
+
+Administrators switch features off for members on `/enterprise?workspace=rules`. The list is `MEMBER_FEATURES` in `src/lib/memberRules.ts`; `firestore.rules` holds the same ids and a test keeps them in step. Everything is on until someone turns it off.
+
+- **Who is covered:** every account whose email is on the company's domain, joined or not, including members whose access is off. Active administrators are exempt. There is one set of rules for the whole company.
+- **Where it lives:** `enterprise_orgs/{domain}/settings/member_rules` holds `off`, the list of features that are off. Each change is one feature and must arrive with its line in `rule_changes` (who, what, when), which nobody can edit or delete.
+- **What decides:** `companyAllows` in `firestore.rules`, for every switch except `browse`. It takes effect at once, on the site and through the connector. It costs one extra read for each write it covers and for each connector account call.
+- **`browse` is the exception.** Public pages are static files that anyone can open signed out, so this switch only replaces those pages while someone is signed in with their company account. Signing out, a personal account, or the connector's public search get around it.
+- **Always allowed:** making an item private, deleting it, unfollowing, taking a vote back, choosing a first username, account settings, reporting, bug reports and erasing the account.
+- **`connector`:** the rules also refuse the read of the person's connection record, which the connector makes on every account call, so apps that are already connected stop at once. If it is turned back on, people may have to connect again.
+- **Library items:** members can only edit or delete what they uploaded. That is fixed and has no switch.
+
+Turning `public` off leaves earlier items up. An administrator can take down a member's public agent, skill or council from the same page, which makes it private and drops an edit waiting for review. It works for members of the workspace, never for another administrator or the official AgentLemon account.
+
+An account that changes its email address to another domain leaves the company, its rules and its library.
 
 ## Data and access
 
