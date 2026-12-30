@@ -12,6 +12,9 @@ preview_urls = false
 # The secret GITHUB_DISPATCH_TOKEN is set by the owner in Cloudflare, never here.
 [vars]
 GITHUB_REPO = "AgentLemon-dev/AgentLemon"
+# Private. The removal request alert runs there (its README has the details).
+# The token needs Actions read and write on both repositories.
+GITHUB_PRIVATE_REPO = "AgentLemon-dev/AgentLemon-backups"
 
 [triggers]
 # Hourly export, then the timed jobs every 5 minutes (REVIEW_CRON in worker.ts).
