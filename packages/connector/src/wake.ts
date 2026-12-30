@@ -27,6 +27,15 @@ const COLLECTIONS: Record<string, string> = {
 }
 const ID = /^[a-z0-9][a-z0-9-]{0,127}$/
 const REMEMBERED = 500
+/** One account starts the review at most this often. */
+export const ACCOUNT_GAP_MS = 25 * 1000
+/**
+ * Most review starts an hour, all accounts together, per Worker instance. The
+ * same GitHub token starts every timed job, so no visitor may use it up. Above
+ * this the timer does the work. The admins' freeze start is not counted.
+ */
+export const HOURLY_STARTS = 60
+const HOUR_MS = 60 * 60 * 1000
 
 export interface WakeOptions {
   fetcher?: Fetch
@@ -34,15 +43,15 @@ export interface WakeOptions {
   project?: string
 }
 
-/** The account id a token claims. Firestore checks the token itself. */
-function claimedUid(token: string): string | null {
+/** What a token claims. Trust it only after Firestore accepted the token. */
+function claims(token: string): { uid: string; confirmed: boolean } | null {
   try {
     const payload = JSON.parse(
       new TextDecoder().decode(decode64url(token.split('.')[1] ?? '')),
-    ) as { sub?: unknown }
+    ) as { sub?: unknown; email_verified?: unknown }
     return typeof payload.sub === 'string' &&
       /^[A-Za-z0-9_-]{1,128}$/.test(payload.sub)
-      ? payload.sub
+      ? { uid: payload.sub, confirmed: payload.email_verified === true }
       : null
   } catch {
     return null
@@ -55,6 +64,20 @@ export function createWake(options: WakeOptions = {}) {
   const now = options.now ?? Date.now
   // One start per saved change, so repeating the call does not start more runs.
   const started = new Set<string>()
+  const lastByAccount = new Map<string, number>()
+  let recent: number[] = []
+
+  /** False when this account, or everyone together, started too many. */
+  function mayStart(uid: string): boolean {
+    const at = now()
+    recent = recent.filter((time) => at - time < HOUR_MS)
+    for (const [key, time] of lastByAccount)
+      if (at - time >= ACCOUNT_GAP_MS) lastByAccount.delete(key)
+    if (lastByAccount.has(uid) || recent.length >= HOURLY_STARTS) return false
+    lastByAccount.set(uid, at)
+    recent.push(at)
+    return true
+  }
 
   return async function wake(
     request: Request,
@@ -76,12 +99,13 @@ export function createWake(options: WakeOptions = {}) {
     } catch {
       return answer(400)
     }
+    const caller = claims(token)
+    if (!caller) return answer(401)
+    const { uid } = caller
     const db = firestore(fetcher, token, options.project)
     try {
       if (input?.kind === 'freeze') {
-        const uid = claimedUid(token)
-        if (!uid || !(await db.getFields(`admins/${uid}`, ['role'])))
-          return answer(403)
+        if (!(await db.getFields(`admins/${uid}`, ['role']))) return answer(403)
         const woken = await dispatch(
           env,
           'account-freeze.yml',
@@ -90,9 +114,11 @@ export function createWake(options: WakeOptions = {}) {
         )
         return answer(woken ? 200 : 502, woken)
       }
-      // One start per saved change. A refused start may be asked for again.
+      // Called only after Firestore accepted the token for a read. One start
+      // per saved change. A start GitHub refused may be asked for again.
       const review = async (change: string) => {
         if (started.has(change)) return answer(200)
+        if (!mayStart(uid)) return answer(429)
         if (started.size >= REMEMBERED) started.clear()
         started.add(change)
         const woken = await dispatch(
@@ -101,18 +127,24 @@ export function createWake(options: WakeOptions = {}) {
           undefined,
           fetcher,
         )
-        if (!woken) started.delete(change)
+        if (!woken) {
+          started.delete(change)
+          lastByAccount.delete(uid)
+        }
         return answer(woken ? 200 : 502, woken)
       }
       const fresh = (updateTime: string) =>
         now() - Date.parse(updateTime) < FRESH_MS
       if (input?.kind === 'stack') {
         // The same workflow reads new public stack names (stackReview.ts).
-        const uid = claimedUid(token)
-        if (!uid) return answer(403)
+        if (!caller.confirmed) return answer(403)
         const path = `profile_stacks/${uid}`
-        const found = await db.getFields(path, ['updated_at'])
-        return found && fresh(found.updateTime)
+        const found = await db.getFields(path, ['stacks'])
+        const { stacks } = found?.fields ?? {}
+        return found &&
+          Array.isArray(stacks) &&
+          stacks.length > 0 &&
+          fresh(found.updateTime)
           ? await review(`${path}@${found.updateTime}`)
           : answer(200)
       }

@@ -343,8 +343,9 @@ const BACKLOG_MS = 4 * 60_000
 /**
  * Repeats the review once a minute while items still wait for the model, so a
  * busy hour clears as fast as when the job itself started every minute. Every
- * pass publishes new items first. It stops as soon as one was published, because
- * the catalog rebuild that shows it to everyone starts after this job.
+ * pass publishes new items first. It stops as soon as one was published or
+ * rejected, because the catalog rebuild that shows or removes it for everyone
+ * starts after this job.
  */
 export async function runUntilClear(
   pass: () => Promise<Summary>,
@@ -356,6 +357,7 @@ export async function runUntilClear(
   while (
     total.waiting > 0 &&
     total.published === 0 &&
+    total.rejected === 0 &&
     now() + QUOTA_WAIT_MS < end
   ) {
     await sleep(QUOTA_WAIT_MS)

@@ -1,17 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createConnector } from '../packages/connector/src/connector'
-import { createWake, FRESH_MS, WAKE_PATH } from '../packages/connector/src/wake'
+import {
+  ACCOUNT_GAP_MS,
+  createWake,
+  FRESH_MS,
+  HOURLY_STARTS,
+  WAKE_PATH,
+} from '../packages/connector/src/wake'
 import { runUntilClear, type Summary } from '../scripts/safetyReview'
-import { tryAFewTimes } from '../src/services/wakeJobs'
+import { TRY_AFTER_MS, tryAFewTimes } from '../src/services/wakeJobs'
 
 const NOW = Date.UTC(2026, 11, 30, 12)
 const env = {
   GITHUB_DISPATCH_TOKEN: 'ghp_never_logged',
   GITHUB_REPO: 'AgentLemon-dev/AgentLemon',
 }
-const jwt = (sub: string) =>
-  `h.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.s`
+const jwt = (sub: string, email_verified = true) =>
+  `h.${Buffer.from(JSON.stringify({ sub, email_verified })).toString('base64url')}.s`
 const record = (
   visibility: string,
   review_status: string,
@@ -26,10 +32,11 @@ const record = (
 
 /** `docs` is what Firestore lets this caller read; `null` is a refusal. */
 function setup(docs: Record<string, object | null>, github = 204) {
+  const clock = { now: NOW }
   const started: string[] = []
   const reads: string[] = []
   const wake = createWake({
-    now: () => NOW,
+    now: () => clock.now,
     fetcher: async (url, init) => {
       if (url.startsWith('https://api.github.com/')) {
         started.push(url.split('/workflows/')[1])
@@ -63,7 +70,7 @@ function setup(docs: Record<string, object | null>, github = 204) {
       woken: ((await response.json()) as { woken: boolean }).woken,
     }
   }
-  return { started, reads, post, handle }
+  return { started, reads, post, handle, clock }
 }
 
 test('a new public item starts the review once, however often it is asked', async () => {
@@ -130,8 +137,10 @@ test('bad requests are refused before any read', async () => {
 test('only an admin starts the freeze job', async () => {
   const t = setup({ 'admins/boss': { updateTime: 'x' }, 'admins/eve': null })
   assert.equal((await t.post({ kind: 'freeze' }, jwt('boss'))).woken, true)
-  for (const token of [jwt('alice'), jwt('eve'), jwt('a/b'), 'junk'])
+  for (const token of [jwt('alice'), jwt('eve')])
     assert.equal((await t.post({ kind: 'freeze' }, token)).status, 403)
+  for (const token of [jwt('a/b'), 'junk'])
+    assert.equal((await t.post({ kind: 'freeze' }, token)).status, 401)
   assert.deepEqual(t.started, ['account-freeze.yml/dispatches'])
 })
 
@@ -174,10 +183,12 @@ test('the review repeats while items wait, and stops to publish', async () => {
   const cleared = await run([
     { approved: 2, waiting: 3 },
     { approved: 2, waiting: 1 },
-    { rejected: 1 },
+    { unsure: 1 },
   ])
   assert.equal(cleared.count, 3)
-  assert.deepEqual(cleared.total, summary({ approved: 4, rejected: 1 }))
+  assert.deepEqual(cleared.total, summary({ approved: 4, unsure: 1 }))
+  // A harmful item came down: finish now so the rebuild removes it.
+  assert.equal((await run([{ rejected: 1, waiting: 2 }])).count, 1)
   // A new item went public: finish now so the catalog rebuild starts.
   assert.equal(
     (await run([{ waiting: 2 }, { published: 1, waiting: 2 }])).count,
@@ -187,17 +198,64 @@ test('the review repeats while items wait, and stops to publish', async () => {
   assert.equal((await run([{ waiting: 1 }])).count, 4)
 })
 
+const shared = (at = NOW - 1000, count = 1) => ({
+  fields: {
+    stacks: { arrayValue: { values: Array(count).fill({ stringValue: 's' }) } },
+  },
+  updateTime: new Date(at).toISOString(),
+})
+
+test('one account saving every second cannot flood GitHub', async () => {
+  const docs: Record<string, object> = {}
+  const t = setup(docs)
+  const seconds = 100
+  for (let i = 0; i < seconds; i++) {
+    t.clock.now = NOW + i * 1000
+    docs['profile_stacks/alice'] = shared(t.clock.now)
+    docs['skills/a'] = record('public', 'pending', t.clock.now)
+    await t.post({ kind: 'stack' })
+    await t.post({ kind: 'skill', id: 'a' })
+  }
+  assert.equal(t.started.length, (seconds * 1000) / ACCOUNT_GAP_MS)
+  // The site's last retry falls after the gap, so a second post gets through.
+  assert.ok(TRY_AFTER_MS.reduce((a, b) => a + b) > ACCOUNT_GAP_MS)
+})
+
+test('many accounts together stay under the hourly cap; a freeze still starts', async () => {
+  const docs: Record<string, object> = { 'admins/boss': { updateTime: 'x' } }
+  const t = setup(docs)
+  let refused = 0
+  for (let i = 0; i < HOURLY_STARTS * 3; i++) {
+    docs[`profile_stacks/u${i}`] = shared()
+    if ((await t.post({ kind: 'stack' }, jwt(`u${i}`))).status === 429)
+      refused++
+  }
+  assert.equal(t.started.length, HOURLY_STARTS)
+  assert.equal(refused, HOURLY_STARTS * 2)
+  assert.equal((await t.post({ kind: 'freeze' }, jwt('boss'))).woken, true)
+  t.clock.now += 60 * 60 * 1000
+  docs['profile_stacks/late'] = shared(t.clock.now)
+  assert.equal((await t.post({ kind: 'stack' }, jwt('late'))).woken, true)
+})
+
 test('a new public stack name starts the check, for its owner only', async () => {
-  const doc = record('', '')
+  const doc = shared()
   const t = setup({ 'profile_stacks/alice': doc })
   assert.equal((await t.post({ kind: 'stack' })).woken, true)
   assert.equal((await t.post({ kind: 'stack' })).woken, false)
   // Someone else's sign-in reads their own record, never Alice's.
   assert.equal((await t.post({ kind: 'stack' }, jwt('bob'))).woken, false)
-  assert.equal((await t.post({ kind: 'stack' }, 'junk')).status, 403)
+  assert.equal((await t.post({ kind: 'stack' }, 'junk')).status, 401)
+  assert.equal(
+    (await t.post({ kind: 'stack' }, jwt('alice', false))).status,
+    403,
+  )
   assert.deepEqual(t.started, ['safety-review.yml/dispatches'])
-  const old = setup({ 'profile_stacks/alice': record('', '', NOW - FRESH_MS) })
-  assert.equal((await old.post({ kind: 'stack' })).woken, false)
+  for (const none of [shared(NOW - FRESH_MS), shared(NOW - 1000, 0)]) {
+    const quiet = setup({ 'profile_stacks/alice': none })
+    assert.equal((await quiet.post({ kind: 'stack' })).woken, false)
+    assert.deepEqual(quiet.started, [])
+  }
 })
 
 test('the site tries a failed start twice more, then leaves it to the timer', async () => {

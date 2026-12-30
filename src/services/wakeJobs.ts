@@ -5,7 +5,10 @@ type Work =
   | { kind: 'agent' | 'skill' | 'council'; id: string }
   | { kind: 'freeze' | 'stack' }
 
-/** Waits before each try. The connector accepts a save for two minutes. */
+/**
+ * Waits before each try. The connector accepts a save for two minutes, and one
+ * account every 25 seconds, so the last try falls after that gap.
+ */
 export const TRY_AFTER_MS = [0, 5_000, 30_000]
 
 /** Runs `attempt` until one succeeds. Exported for its test. */
