@@ -12,6 +12,8 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 export interface ExportTriggerEnv {
   GITHUB_DISPATCH_TOKEN?: string
   GITHUB_REPO?: string
+  /** Where the removal request alert runs, out of public sight. */
+  GITHUB_PRIVATE_REPO?: string
   [key: string]: unknown
 }
 
@@ -63,6 +65,78 @@ export async function triggerReviews(
   }
 }
 
+const REMOVAL_WORKFLOW = 'removal-requests.yml'
+/**
+ * Most starts a day by the report form. The private repository has limited free
+ * minutes, and the timer still mails whatever comes in above this.
+ */
+export const REMOVAL_STARTS_A_DAY = 20
+
+/**
+ * Starts the job that emails the owners while an intimate image removal request
+ * waits. It runs in the private backups repository, whose README explains it:
+ * here, the run itself would show the public that a request came in. The timer
+ * tries three times, because this one must not be missed.
+ */
+export async function triggerRemovalTimer(
+  env: ExportTriggerEnv,
+  fetcher: Fetch = fetch,
+  sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+): Promise<boolean> {
+  for (const wait of [0, 20_000, 60_000]) {
+    if (wait) await sleep(wait)
+    if (await startRemovalCheck(env, 'timer', fetcher)) return true
+  }
+  return false
+}
+
+/** The same job, for a request that was just sent. False above the day's cap. */
+export async function triggerRemovalForm(
+  env: ExportTriggerEnv,
+  fetcher: Fetch,
+  now: number,
+): Promise<boolean> {
+  // GitHub's own list is the count: this Worker stores nothing, and each of its
+  // instances only knows its own starts.
+  const since = new Date(now - 24 * 60 * 60 * 1000).toISOString()
+  const response = await fetcher(
+    `https://api.github.com/repos/${env.GITHUB_PRIVATE_REPO}/actions/workflows/${REMOVAL_WORKFLOW}/runs?event=workflow_dispatch&per_page=100&created=${encodeURIComponent(`>=${since}`)}`,
+    {
+      headers: githubHeaders(env.GITHUB_DISPATCH_TOKEN ?? ''),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    },
+  )
+  if (!response.ok) throw new Error('The runs could not be counted')
+  const { workflow_runs: runs } = (await response.json()) as {
+    workflow_runs: { display_title: string }[]
+  }
+  const starts = runs.filter((run) => run.display_title.endsWith('(form)'))
+  if (starts.length >= REMOVAL_STARTS_A_DAY) return false
+  if (!(await startRemovalCheck(env, 'form', fetcher)))
+    throw new Error('GitHub did not start the check')
+  return true
+}
+
+const startRemovalCheck = (
+  env: ExportTriggerEnv,
+  from: 'form' | 'timer',
+  fetcher: Fetch,
+) =>
+  dispatch(
+    { ...env, GITHUB_REPO: env.GITHUB_PRIVATE_REPO },
+    REMOVAL_WORKFLOW,
+    { from },
+    fetcher,
+  )
+
+const githubHeaders = (token: string) => ({
+  Authorization: `Bearer ${token}`,
+  Accept: 'application/vnd.github+json',
+  'X-GitHub-Api-Version': '2022-11-28',
+  'User-Agent': 'agentlemon-connector',
+})
+
 /** Starts one workflow. True when GitHub accepted it. */
 export async function dispatch(
   env: ExportTriggerEnv,
@@ -85,10 +159,7 @@ export async function dispatch(
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'agentlemon-connector',
+          ...githubHeaders(token),
           'Content-Type': 'application/json',
         },
         // Workers reject 'error'; a test forbids it.
