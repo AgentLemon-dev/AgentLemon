@@ -18,7 +18,12 @@ type Phase = 'idle' | 'confirming' | 'working'
  * browser: it files one request and signs out, and a scheduled job erases the
  * account within a day.
  */
-export function DeleteAccount() {
+export function DeleteAccount({
+  onRequested,
+}: {
+  /** Called once the request is in, just before signing out. */
+  onRequested?: () => void
+} = {}) {
   const { user, signOut } = useAuth()
   const [phase, setPhase] = useState<Phase>('idle')
   const [typed, setTyped] = useState('')
@@ -67,6 +72,7 @@ export function DeleteAccount() {
       /* The page still signs out; it only misses the confirmation note. */
     }
     clearBrowserMemory(user.uid)
+    onRequested?.()
     try {
       await signOut()
     } catch {

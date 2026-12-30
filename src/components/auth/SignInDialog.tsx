@@ -19,7 +19,7 @@ import {
   readBrowserTraits,
 } from '@/auth/googleSignIn'
 import type { GoogleSignInOptions } from '@/lib/auth'
-import { rememberTick } from '@/lib/legal'
+import { rememberTick, setDeleteOnly, takeTick } from '@/lib/legal'
 import { TermsCheckbox } from '@/components/legal/TermsCheckbox'
 import { cn, primaryButtonClass, secondaryButtonClass } from '../ui'
 
@@ -72,6 +72,8 @@ export default function SignInDialog({
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [agreed, setAgreed] = useState(false)
+  // Signing in only to delete the account: no tick needed, nothing else offered.
+  const [deleteOnly, setDeleteOnlyMode] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<AuthAction | null>(null)
@@ -131,6 +133,21 @@ export default function SignInDialog({
     window.addEventListener('pageshow', onPageShow)
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [])
+
+  const needsAgreement =
+    view === 'sign-up' || (view === 'sign-in' && !deleteOnly)
+
+  /** Called as signing in starts, so the app knows what was chosen. */
+  function rememberChoice() {
+    if (isolated) return
+    if (deleteOnly) {
+      takeTick(window.sessionStorage)
+      setDeleteOnly(window.sessionStorage, true)
+    } else {
+      setDeleteOnly(window.sessionStorage, false)
+      rememberTick(window.sessionStorage)
+    }
+  }
 
   function go(next: View) {
     setView(next)
@@ -214,7 +231,7 @@ export default function SignInDialog({
       return
     }
     const address = email.trim()
-    if (needsAgreement && !isolated) rememberTick(window.sessionStorage)
+    if (needsAgreement || deleteOnly) rememberChoice()
     if (view === 'sign-in') {
       await run(
         'sign-in',
@@ -240,12 +257,12 @@ export default function SignInDialog({
   // verification in the Google window can take longer than any fixed limit.
   function onGoogle(options?: GoogleSignInOptions) {
     if (busy) return
-    if (!agreed) {
+    if (needsAgreement && !agreed) {
       setFieldErrors((current) => ({ ...current, terms: TERMS_ERROR }))
       document.getElementById(ids.terms)?.focus()
       return
     }
-    if (!isolated) rememberTick(window.sessionStorage)
+    rememberChoice()
     const attempt = ++googleAttempt.current
     const current = () => googleAttempt.current === attempt && dialogRef.current
     setBusy('google')
@@ -287,7 +304,6 @@ export default function SignInDialog({
   // Escape keep working while a request is in flight.
   const isBusy = busy !== null
   const isForm = view === 'sign-in' || view === 'sign-up' || view === 'reset'
-  const needsAgreement = view === 'sign-in' || view === 'sign-up'
   const loadMessage =
     serviceState === 'failed' ? describeAuthError(null, 'load') : null
   const shownError = formError ?? loadMessage
@@ -314,7 +330,9 @@ export default function SignInDialog({
             id={titleId}
             className="text-lg text-lg font-semibold tracking-normal"
           >
-            {TITLES[view]}
+            {deleteOnly && view === 'sign-in'
+              ? 'Sign in to delete your account'
+              : TITLES[view]}
           </h2>
           <button
             type="button"
@@ -386,16 +404,18 @@ export default function SignInDialog({
                 </button>
               </div>
             )}
-            <TermsCheckbox
-              className="mt-6"
-              id={ids.terms}
-              checked={agreed}
-              error={fieldErrors.terms}
-              onChange={(next) => {
-                setAgreed(next)
-                if (next) setFieldErrors((c) => ({ ...c, terms: undefined }))
-              }}
-            />
+            {!deleteOnly && (
+              <TermsCheckbox
+                className="mt-6"
+                id={ids.terms}
+                checked={agreed}
+                error={fieldErrors.terms}
+                onChange={(next) => {
+                  setAgreed(next)
+                  if (next) setFieldErrors((c) => ({ ...c, terms: undefined }))
+                }}
+              />
+            )}
             <button
               type="button"
               onClick={() => onGoogle()}
@@ -572,11 +592,31 @@ export default function SignInDialog({
 
         {!isolated && (
           <div className="mt-5 text-center text-sm text-fg-muted">
-            {view === 'sign-in' && (
+            {view === 'sign-in' && !deleteOnly && (
+              <>
+                <p>
+                  New to AgentLemon?{' '}
+                  <TextButton onClick={() => go('sign-up')}>
+                    Create an account
+                  </TextButton>
+                </p>
+                <p className="mt-3">
+                  Only want to delete your account?{' '}
+                  <TextButton
+                    onClick={() => {
+                      setDeleteOnlyMode(true)
+                      setFieldErrors({})
+                    }}
+                  >
+                    Sign in without agreeing
+                  </TextButton>
+                </p>
+              </>
+            )}
+            {view === 'sign-in' && deleteOnly && (
               <p>
-                New to AgentLemon?{' '}
-                <TextButton onClick={() => go('sign-up')}>
-                  Create an account
+                <TextButton onClick={() => setDeleteOnlyMode(false)}>
+                  Back to normal sign in
                 </TextButton>
               </p>
             )}

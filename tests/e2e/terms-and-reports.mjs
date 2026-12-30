@@ -197,7 +197,52 @@ for (const width of [1440, 375]) {
     await gate.getByRole('button', { name: 'Sign out' }).click()
     await gate.waitFor({ state: 'hidden' })
 
-    // 5. A signed-out visitor reports content and gets a number.
+    // 5. Refusing the Terms: sign in without the box, only to delete.
+    await page.goto(`${preview}/skills/new`, { waitUntil: 'load' })
+    await dialog.waitFor()
+    await page.getByRole('button', { name: 'Sign in without agreeing' }).click()
+    const plain = page.getByRole('dialog', {
+      name: 'Sign in to delete your account',
+    })
+    await plain.waitFor()
+    assert.equal(await plain.getByRole('checkbox').count(), 0)
+    await shot(page, `${width}-13-sign-in-to-delete`)
+    await plain.getByLabel('Email').fill(email)
+    await plain.getByLabel('Password', { exact: true }).fill(password)
+    await plain.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const only = page
+      .locator('dialog')
+      .filter({ hasText: 'You signed in without agreeing' })
+    await only.waitFor()
+    assert.equal(await only.getByRole('checkbox').count(), 0)
+    assert.equal(
+      await only.getByRole('button', { name: 'Agree and continue' }).count(),
+      0,
+    )
+    await shot(page, `${width}-14-delete-only`)
+    // It follows to every page, the legal ones included, and across a reload.
+    for (const path of ['/terms', '/settings', '/about']) {
+      await page.goto(`${preview}${path}`, { waitUntil: 'load' })
+      await only.waitFor()
+    }
+    assert.equal((await agreementRef.get()).exists, false)
+    await only
+      .getByRole('button', { name: 'Delete my account', exact: true })
+      .click()
+    await only.getByRole('textbox').fill('DELETE')
+    await only
+      .getByRole('button', { name: 'Delete my account for good' })
+      .click()
+    await only.waitFor({ state: 'hidden' })
+    assert.ok((await db.doc(`account_deletions/${uid}`).get()).exists)
+    await page
+      .getByText(/deleted within a day|within a day/i)
+      .first()
+      .waitFor()
+    await shot(page, `${width}-15-delete-requested`)
+    assert.equal((await agreementRef.get()).exists, false)
+
+    // 6. A signed-out visitor reports content and gets a number.
     const guest = await browser.newPage({ viewport: { width, height } })
     await guest.addInitScript(() =>
       localStorage.setItem('agentlemon.firstVisit.seen', '1'),

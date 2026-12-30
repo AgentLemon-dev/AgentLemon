@@ -1,8 +1,14 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { DeleteAccount } from '@/components/settings/DeleteAccount'
 import { primaryButtonClass, secondaryButtonClass } from '@/components/ui'
-import { agreedKey, LEGAL_VERSION, takeTick } from '@/lib/legal'
+import {
+  agreedKey,
+  isDeleteOnly,
+  LEGAL_VERSION,
+  setDeleteOnly,
+  takeTick,
+} from '@/lib/legal'
 import { lockBodyScroll } from '@/lib/scrollLock'
 import { useRoute } from '@/router/Router'
 import type { RouteName } from '@/router/routes'
@@ -69,8 +75,10 @@ async function check(uid: string): Promise<Answer> {
 export default function TermsGate({ uid }: { uid: string }) {
   const { route } = useRoute()
   const [answer, setAnswer] = useState<Answer | null>(null)
+  const [deleteOnly] = useState(() => isDeleteOnly(window.sessionStorage))
 
   useEffect(() => {
+    if (deleteOnly) return
     let active = true
     let pending = checking.get(uid)
     if (!pending) {
@@ -83,8 +91,10 @@ export default function TermsGate({ uid }: { uid: string }) {
     return () => {
       active = false
     }
-  }, [uid])
+  }, [uid, deleteOnly])
 
+  // No page is left open here: this sign-in was only for deleting.
+  if (deleteOnly) return <DeleteOnlyDialog />
   if (answer !== 'first-time' && answer !== 'changed') return null
   if (OPEN_ROUTES.includes(route.name)) return null
   return (
@@ -106,7 +116,7 @@ function AgreementDialog({
   onAgreed: () => void
 }) {
   const { signOut } = useAuth()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const onRequested = useShowDeletionNote()
   const titleId = useId()
   const boxId = useId()
   const [agreed, setAgreed] = useState(false)
@@ -114,12 +124,6 @@ function AgreementDialog({
   const [failure, setFailure] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
-
-  useEffect(() => {
-    const element = dialog.current
-    if (element && !element.open) element.showModal()
-    return lockBodyScroll()
-  }, [])
 
   async function agree() {
     if (saving) return
@@ -142,14 +146,7 @@ function AgreementDialog({
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      // Escape does not answer the question.
-      onCancel={(event) => event.preventDefault()}
-      onClose={() => dialog.current?.showModal()}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-line bg-surface p-6 text-fg shadow-lift backdrop:bg-page/90 sm:p-7"
-    >
+    <GateShell titleId={titleId}>
       <h2 id={titleId} className="text-lg font-semibold tracking-normal">
         {changed ? 'Our terms have changed' : 'Before you continue'}
       </h2>
@@ -188,7 +185,7 @@ function AgreementDialog({
         Sign out
       </button>
       {deleting ? (
-        <DeleteAccount />
+        <DeleteAccount onRequested={onRequested} />
       ) : (
         <p className="mt-4 text-center text-sm">
           <button
@@ -200,6 +197,69 @@ function AgreementDialog({
           </button>
         </p>
       )}
+    </GateShell>
+  )
+}
+
+/** The modal both questions use: Escape does not answer them. */
+function GateShell({
+  titleId,
+  children,
+}: {
+  titleId: string
+  children: ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    if (element && !element.open) element.showModal()
+    return lockBodyScroll()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => event.preventDefault()}
+      onClose={() => dialog.current?.showModal()}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-line bg-surface p-6 text-fg shadow-lift backdrop:bg-page/90 sm:p-7"
+    >
+      {children}
     </dialog>
+  )
+}
+
+/** Settings shows "your request was sent", so go there as the person leaves. */
+function useShowDeletionNote() {
+  const { go } = useRoute()
+  return () => go('/settings')
+}
+
+function DeleteOnlyDialog() {
+  const { signOut } = useAuth()
+  const onRequested = useShowDeletionNote()
+  const titleId = useId()
+  return (
+    <GateShell titleId={titleId}>
+      <h2 id={titleId} className="text-lg font-semibold tracking-normal">
+        Delete your account
+      </h2>
+      <p className="mt-2 text-sm text-fg-muted">
+        You signed in without agreeing to the Terms, so the only thing you can
+        do here is delete your account. To use AgentLemon, sign out and sign in
+        the normal way. If no delete button appears below, this account cannot
+        be deleted from here.
+      </p>
+      <DeleteAccount onRequested={onRequested} />
+      <button
+        type="button"
+        onClick={() => {
+          setDeleteOnly(window.sessionStorage, false)
+          void signOut().catch(() => {})
+        }}
+        className={`${secondaryButtonClass} mt-4 w-full`}
+      >
+        Sign out
+      </button>
+    </GateShell>
   )
 }

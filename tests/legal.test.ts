@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import * as React from 'react'
 import {
   hasAgreedToCurrent,
+  isDeleteOnly,
   isReportNumber,
+  setDeleteOnly,
   legalVersion,
   PRIVACY_VERSION,
   TERMS_VERSION,
@@ -168,4 +170,14 @@ test('changing the wording needs a new version', () => {
     ]),
   )
   assert.deepEqual(actual, pinned)
+})
+
+test('signing in only to delete is remembered until it is switched off', () => {
+  const store = memory()
+  assert.equal(isDeleteOnly(store), false)
+  setDeleteOnly(store, true)
+  assert.equal(isDeleteOnly(store), true)
+  assert.equal(isDeleteOnly(store), true)
+  setDeleteOnly(store, false)
+  assert.equal(isDeleteOnly(store), false)
 })

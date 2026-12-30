@@ -15,6 +15,7 @@ import { withAuthDeadline } from './authDeadline'
 import { readBrowserTraits } from './googleSignIn'
 import { loadAuthService } from './loadAuthService'
 import { takeGoogleRedirect } from './redirectFlag'
+import { setDeleteOnly } from '@/lib/legal'
 import { hasSessionHint, setSessionHint } from './session'
 
 /**
@@ -184,6 +185,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await (await loadAuthService()).service.signOut()
         setSessionHint(false)
+        // The delete-only choice ends with the session it was made for.
+        setDeleteOnly(window.sessionStorage, false)
       },
     }),
     [status, user, dialog, openSignIn, closeSignIn, prepare],

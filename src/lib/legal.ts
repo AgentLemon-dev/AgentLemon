@@ -166,3 +166,30 @@ export function legalNotReadyForDeploy(
   if (!onMain || isPullRequest) return null
   return 'TERMS_VERSION or PRIVACY_VERSION in src/lib/legal.ts is still "draft". Put the final wording in, set real versions, then build again.'
 }
+
+const DELETE_ONLY_KEY = 'agentlemon.delete-only'
+
+/**
+ * Someone who will not accept the Terms can still sign in to delete their
+ * account. This tab remembers that choice (through a Google redirect and a
+ * reload), and the app then offers nothing but deleting and signing out.
+ */
+export function setDeleteOnly(
+  storage: Pick<Storage, 'setItem' | 'removeItem'>,
+  on: boolean,
+): void {
+  try {
+    if (on) storage.setItem(DELETE_ONLY_KEY, '1')
+    else storage.removeItem(DELETE_ONLY_KEY)
+  } catch {
+    /* Storage blocked: the normal question is asked instead. */
+  }
+}
+
+export function isDeleteOnly(storage: Pick<Storage, 'getItem'>): boolean {
+  try {
+    return storage.getItem(DELETE_ONLY_KEY) === '1'
+  } catch {
+    return false
+  }
+}
