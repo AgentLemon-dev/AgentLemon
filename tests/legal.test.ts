@@ -148,7 +148,7 @@ test('a new version of either document is a new agreement', () => {
 })
 
 // The wording of each document is pinned to its version. If you changed the
-// text, set a new TERMS_VERSION or PRIVACY_VERSION in src/lib/legal.ts (so
+// text, set a new TERMS_VERSION or PRIVACY_VERSION in src/lib/legalVersion.ts (so
 // everyone is asked to agree again) and update the pin here.
 test('changing the wording needs a new version', () => {
   const pinned = {

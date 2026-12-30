@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@/lib/legal'
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app'
 import {
   browserPopupRedirectResolver,
@@ -93,6 +94,7 @@ export function freshConnectorSession(resume?: ConnectRedirect | null) {
   let app: FirebaseApp | undefined
   let auth: ReturnType<typeof initializeAuth> | undefined
   const appName = resume?.app ?? `connector-${crypto.randomUUID()}`
+  let emulatorDb = false
   function instance() {
     if (auth) return auth
     app = initializeApp(getFirebaseApp().options, appName)
@@ -140,6 +142,32 @@ export function freshConnectorSession(resume?: ConnectRedirect | null) {
       return (await getRedirectResult(instance()))?.user ?? null
     },
     refreshToken: () => auth?.currentUser?.refreshToken ?? null,
+    /**
+     * The sign-in here needed the Terms box ticked, so store that with this
+     * session's own sign-in. Without it the app just connected would be refused
+     * until the person also opened the site.
+     */
+    async recordAgreement(): Promise<void> {
+      const user = auth?.currentUser
+      if (!app || !user) return
+      const {
+        connectFirestoreEmulator,
+        doc,
+        getFirestore,
+        serverTimestamp,
+        setDoc,
+      } = await import('firebase/firestore')
+      const db = getFirestore(app)
+      if (useEmulators && !emulatorDb) {
+        connectFirestoreEmulator(db, '127.0.0.1', 8080)
+        emulatorDb = true
+      }
+      await setDoc(doc(db, 'users', user.uid, 'private', 'terms_agreement'), {
+        terms_schema_version: 1,
+        version: LEGAL_VERSION,
+        agreed_at: serverTimestamp(),
+      })
+    },
     async close() {
       const current = auth
       const currentApp = app

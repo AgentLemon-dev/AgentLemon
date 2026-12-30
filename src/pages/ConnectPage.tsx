@@ -95,6 +95,9 @@ export default function ConnectPage() {
         throw new Error('Sign in again before allowing access.')
       const scopes =
         save && details?.scopes.includes(WRITE) ? [READ, WRITE] : [READ]
+      // Best effort: if it fails, the site asks them on their next visit.
+      if (step === 'complete')
+        await withAuthDeadline(() => session.recordAgreement()).catch(() => {})
       const { finish } = await connectorConsent<{ finish: string }>(step, {
         r: r.current,
         ...(step === 'complete' && { refresh_token, scopes }),

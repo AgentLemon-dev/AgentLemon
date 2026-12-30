@@ -242,7 +242,10 @@ function applyMask(current: object, update: object, paths: string[]) {
  * Moved from connector-auth.test.ts so other tests can save and read back
  * through the real OAuth, account tools, and Firestore value encoding.
  */
-export function accountFixture(verified = true) {
+export function accountFixture(
+  verified = true,
+  options: ConnectorOptions = {},
+) {
   let time = START
   let version = 0
   let exchanges = 0
@@ -257,6 +260,7 @@ export function accountFixture(verified = true) {
     display_name: { stringValue: 'Alice' },
   }
   const client = connectorClient({
+    ...options,
     now: () => time,
     random: (length) =>
       Uint8Array.from({ length }, (_, index) => (index + ++entropy) % 256),

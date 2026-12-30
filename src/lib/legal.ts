@@ -2,21 +2,14 @@
  * Terms agreement and content reports (README section 4, 2026-12-27 draft).
  * Pure: no React and no Firebase, so tests and the build import it directly.
  */
+import {
+  LEGAL_VERSION,
+  PRIVACY_VERSION,
+  TERMS_VERSION,
+  legalVersion,
+} from './legalVersion'
 
-/**
- * Which wording is live, one per document. Change the one whose text changes (a
- * date such as '2027-01-15' works); everyone is then asked to agree again, the
- * next time they open the site signed in. While the wording is a placeholder
- * both read `draft`.
- */
-export const TERMS_VERSION: string = 'draft'
-export const PRIVACY_VERSION: string = 'draft'
-
-/** What a person's agreement records: both versions, so either one can change. */
-export function legalVersion(terms: string, privacy: string): string {
-  return `${terms}+${privacy}`
-}
-export const LEGAL_VERSION = legalVersion(TERMS_VERSION, PRIVACY_VERSION)
+export { TERMS_VERSION, PRIVACY_VERSION, LEGAL_VERSION, legalVersion }
 
 /**
  * This browser's note that this person's stored agreement is current, so the
@@ -164,7 +157,7 @@ export function legalNotReadyForDeploy(
   const onMain = env.GITHUB_REF === 'refs/heads/main'
   const isPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
   if (!onMain || isPullRequest) return null
-  return 'TERMS_VERSION or PRIVACY_VERSION in src/lib/legal.ts is still "draft". Put the final wording in, set real versions, then build again.'
+  return 'TERMS_VERSION or PRIVACY_VERSION in src/lib/legalVersion.ts is still "draft". Put the final wording in, set real versions, then build again.'
 }
 
 const DELETE_ONLY_KEY = 'agentlemon.delete-only'

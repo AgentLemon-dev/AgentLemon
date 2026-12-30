@@ -855,3 +855,20 @@ for (const visibility of ['public', 'friends', 'private'] as const) {
     assert.deepEqual(client.documents.get(path), before)
   })
 }
+
+test('a connected app is refused until the Terms are accepted', async () => {
+  const client = accountFixture(true, { termsVersion: 'v1+v1' })
+  const { access_token } = await client.connect()
+  client.calls.length = 0
+  const response = await client.send(
+    rpc('account_status'),
+    '/account/mcp',
+    access_token,
+  )
+  await assert.rejects(toolBody(response), /need your acceptance/)
+  // The grant, then the agreement, and nothing of theirs after that.
+  assert.deepEqual(client.calls, [
+    'connector_grants/alice',
+    'users/alice/private/terms_agreement',
+  ])
+})
