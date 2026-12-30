@@ -801,3 +801,34 @@ test('versions of starter items are never swept', async () => {
     await deleteApp(app)
   }
 })
+
+test('the sweep keeps holds, and never removes an item published while it runs', async () => {
+  const app = initializeApp({ projectId: 'demo-agentlemon-holds' }, 'holds')
+  const db = getFirestore(app)
+  const put = (path: string, data: object = {}) => db.doc(path).set(data)
+  try {
+    // Deleted by its owner while held: the hold and its reports stay.
+    await put('moderation_holds/skill_held', { owner_uid: 'a' })
+    await put('skills/held/reports/x')
+    await put('skills/held/votes/x')
+    await purgeDeleted(db, { apply: true })
+    assert.ok(await exists(db, 'moderation_holds/skill_held'))
+    assert.ok(await exists(db, 'skills/held/reports/x'))
+    assert.equal(await exists(db, 'skills/held/votes/x'), false)
+    assert.deepEqual(await purgeDeleted(db, { apply: true }), {})
+
+    // Published at a ghost's address just as its leftovers are being removed.
+    await put('skills/back/votes/x')
+    const real = db.recursiveDelete.bind(db)
+    ;(db as unknown as { recursiveDelete: unknown }).recursiveDelete = async (
+      ref: FirebaseFirestore.CollectionReference,
+    ) => {
+      await put('skills/back', live('b'))
+      return real(ref)
+    }
+    await purgeDeleted(db, { apply: true })
+    assert.ok(await exists(db, 'skills/back'))
+  } finally {
+    await deleteApp(app)
+  }
+})

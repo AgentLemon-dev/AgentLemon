@@ -119,7 +119,8 @@ Search names of the sample items are never touched (they are not in the database
   records still under them. A stopped or failed run opens one issue, "Weekly
   cleanup needs a look", assigned to Aidan. GitHub's timer can run late or skip
   a week, and nothing notices a skipped one. Versions of starter items are never
-  swept. It can still be run by hand from the Account deletion workflow with
+  swept. Moderation holds are never swept, nor are the reports of a held
+  address, so deleting and republishing cannot clear a hold. It can still be run by hand from the Account deletion workflow with
   `sweep` ticked, which has no limit.
 
 ## The one-time cleanup

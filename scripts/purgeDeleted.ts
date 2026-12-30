@@ -34,11 +34,20 @@ export async function purgeDeleted(
       if (snap.exists)
         owners.set(`${collection}/${ref.id}`, snap.get('owner_uid'))
       else {
-        // A ghost: no document, but comments, votes or reports still hang under it.
+        // A ghost: no document, but comments, votes or reports still hang
+        // under it. The reports of a held address stay with the hold, so
+        // deleting and republishing cannot clear it.
+        const hold = `moderation_holds/${KIND[collection]}_${ref.id}`
+        const held = (await db.doc(hold).get()).exists
+        const subs = (await ref.listCollections()).filter(
+          (sub) => !(held && sub.id === 'reports'),
+        )
+        if (subs.length === 0) continue
         bump(`${collection} subcollections of deleted items`)
-        // Look again just before deleting: an item published a moment ago is not a ghost.
+        // Look again just before deleting: an item published a moment ago is
+        // not a ghost. Only what hangs under it goes, never its own document.
         if (options.apply && !(await ref.get()).exists)
-          await db.recursiveDelete(ref)
+          for (const sub of subs) await db.recursiveDelete(sub)
       }
     }
   }
@@ -78,12 +87,9 @@ export async function purgeDeleted(
     }
   }
 
-  // Review notes, requests and holds for items that no longer exist.
-  for (const name of [
-    'safety_reviews',
-    'review_requests',
-    'moderation_holds',
-  ]) {
+  // Review notes and requests for items that no longer exist. Holds are kept:
+  // an address held for reports stays held if something is published there.
+  for (const name of ['safety_reviews', 'review_requests']) {
     for (const ref of await db.collection(name).listDocuments()) {
       const [kind, ...rest] = ref.id.split('_')
       const collection = ITEM_COLLECTIONS.find((c) => KIND[c] === kind)
