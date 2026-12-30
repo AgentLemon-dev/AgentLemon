@@ -9,6 +9,7 @@ import {
   skillManifestSchema,
 } from '@/lib/skillSchema'
 import { manifestSchema } from '@/lib/manifestSchema'
+import { useMyCopy } from '@/components/detail/useMyCopy'
 import { closeDetail, Link, useRoute } from '@/router/Router'
 import { publicCouncils, type CouncilItem } from '@/services/councilPublic'
 
@@ -23,6 +24,10 @@ export default function CouncilMemberPage() {
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const { copy, remember } = useMyCopy(
+    member?.public ? member.kind : undefined,
+    id,
+  )
   useEffect(() => {
     let active = true
     async function load(): Promise<
@@ -72,10 +77,14 @@ export default function CouncilMemberPage() {
     }
     setBusy(true)
     try {
-      const { saveItem } = await import('@/services/saveCopy')
-      await saveItem(member.kind, member.item)
+      const { saveItem, saveOnce } = await import('@/services/saveCopy')
+      const { kind, item } = member
+      const saved = await saveOnce(kind, item.id, () => saveItem(kind, item))
+      remember(saved.id)
       setMessage(
-        'Saved. Your private copy is in My items. The bell tells you if the original changes.',
+        saved.existed
+          ? 'You saved this before, so no second copy was made. Yours is in My items.'
+          : 'Saved. Your private copy is in My items. The bell tells you if the original changes.',
       )
     } catch (error) {
       setMessage(
@@ -112,10 +121,10 @@ export default function CouncilMemberPage() {
             <button
               type="button"
               className={primaryButton}
-              disabled={busy}
+              disabled={busy || !!copy}
               onClick={() => void save()}
             >
-              Save
+              {copy ? 'Saved' : busy ? 'Saving…' : 'Save'}
             </button>
             <Link
               className={textLink}

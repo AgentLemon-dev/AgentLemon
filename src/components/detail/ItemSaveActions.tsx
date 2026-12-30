@@ -21,8 +21,14 @@ import {
   workItemKey,
   type WorkCategoriesDoc,
 } from '@/lib/workCategories'
-import { loadPublicManifest, saveCouncil, saveItem } from '@/services/saveCopy'
+import {
+  loadPublicManifest,
+  saveCouncil,
+  saveItem,
+  saveOnce,
+} from '@/services/saveCopy'
 import { HoverExplainer, InfoExplainer, explainers } from './SaveExplainer'
+import { useMyCopy } from './useMyCopy'
 import { cn, primaryButtonClass } from '../ui'
 
 type Manifest = AgentManifest | SkillManifest
@@ -59,8 +65,9 @@ export async function withProfile<T>(
  * The menu asks which work category the copy goes in and which AIs load it.
  * Saving makes a private copy (a council's members too) and remembers the
  * original, so the bell can say when it changes. The copy never changes by
- * itself. Beside it sits the item's Install button, passed in and shown first
- * as the one primary action. Firestore code loads only when the menu opens.
+ * itself. One copy per original: a saved item says Saved on every visit.
+ * Beside it sits the item's Install button, passed in and shown first as the
+ * one primary action. Firestore code loads only for someone signed in.
  */
 export function ItemSaveActions({
   kind,
@@ -71,8 +78,8 @@ export function ItemSaveActions({
   install,
   members,
 }: {
-  /** The public item's id. Needed to save a council. */
-  id?: string
+  /** The public item's id. */
+  id: string
   kind: 'agent' | 'skill' | 'council'
   /** Resolves to the full manifest. Not used for a council. */
   load?: () => Promise<Manifest>
@@ -87,7 +94,9 @@ export function ItemSaveActions({
   const { user, openSignIn, emailConfirmed } = useAuth()
   const saveOff = useCompanyOff('save')
   const stacksOff = useCompanyOff('stacks')
-  const [copy, setCopy] = useState<string | null>(null)
+  const { copy, remember } = useMyCopy(kind, id)
+  /** What the last press did. Null when the copy was made on an earlier visit. */
+  const [pressed, setPressed] = useState<'made' | 'existed' | null>(null)
   const [placed, setPlaced] = useState<{
     category: string | null
     stacks: string[]
@@ -146,9 +155,10 @@ export function ItemSaveActions({
     return true
   }
 
-  async function makeCopy(): Promise<string> {
-    if (kind === 'council') return saveCouncil(id!)
-    return saveItem(kind, await load!())
+  function makeCopy() {
+    return saveOnce(kind, id, async () =>
+      kind === 'council' ? saveCouncil(id) : saveItem(kind, await load!()),
+    )
   }
 
   async function openMenu() {
@@ -215,8 +225,9 @@ export function ItemSaveActions({
     try {
       if (!madeId) {
         const { result, madeHandle: made } = await withProfile(user, makeCopy)
-        madeId = result
-        setCopy(result)
+        madeId = result.id
+        remember(result.id)
+        setPressed(result.existed ? 'existed' : 'made')
         if (made) setMadeHandle(made)
       }
       const doc = stacks && stacks !== 'none' ? stacks : null
@@ -324,7 +335,7 @@ export function ItemSaveActions({
               )}
             </button>
           </HoverExplainer>
-          {open && (
+          {open && !done && (
             <div
               role="group"
               aria-label={`Save this ${noun}`}
@@ -487,12 +498,16 @@ export function ItemSaveActions({
             </div>
           )}
         </div>
-        {id && <InfoExplainer kind={kind} />}
+        <InfoExplainer kind={kind} />
       </div>
       {scripts && <ScriptNotice compact={compact} />}
       {copy && (
         <p role="status" className="text-xs text-fg-muted">
-          Saved. Your private copy is in{' '}
+          {pressed === 'made'
+            ? 'Saved. Your private copy is in'
+            : pressed === 'existed'
+              ? 'You saved this before, so no second copy was made. Yours is in'
+              : 'Your copy is in'}{' '}
           <Link to="/me" className={textLink}>
             My items
           </Link>
@@ -500,7 +515,8 @@ export function ItemSaveActions({
           {placed && placed.stacks.length > 0
             ? `, on ${placed.stacks.join(' and ')}`
             : ''}
-          . The bell tells you if the original changes.
+          .
+          {pressed === 'made' && ' The bell tells you if the original changes.'}
           {madeHandle && (
             <>
               {' '}
