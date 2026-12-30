@@ -483,7 +483,8 @@ export async function eraseAccount(
   })
   await step('content reports', async () => {
     // A report is a notice the operators may need to keep, so its text stays.
-    // Only the reporter is removed from it: their account id and contact email.
+    // Only the reporter is removed from it: their account id, contact email and
+    // typed signature.
     const filed = await db
       .collection('content_reports')
       .where('uid', '==', uid)
@@ -491,11 +492,19 @@ export async function eraseAccount(
     for (const row of filed.docs) {
       count('content reports made (made anonymous)')
       if (!dry)
-        await row.ref.update({ uid: FieldValue.delete(), contactEmail: '' })
+        await row.ref.update({
+          uid: FieldValue.delete(),
+          contactEmail: '',
+          signature: FieldValue.delete(),
+        })
     }
     await remove(
       'content reports made (made anonymous)',
       db.doc(`content_report_rate_limits/${uid}`),
+    )
+    await remove(
+      'content reports made (made anonymous)',
+      db.doc(`content_report_rate_limits/${uid}_intimate`),
     )
   })
   await step('company workspaces', async () => {

@@ -27,6 +27,7 @@ import { cn } from '../ui'
 import { ReviewNoticeRow, useReviewNotices } from './ReviewNotices'
 import { PulledNoticeRow, usePulledNotices } from './PulledNotices'
 import { CopyUpdateRow, useCopyUpdates } from './CopyUpdates'
+import { RemovalNoticeRow, useRemovalNotices } from './RemovalNotices'
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -95,6 +96,7 @@ function BellPanel({ uid }: { uid: string }) {
   const epoch = useRecheck(open)
   const { notices, dismiss } = useReviewNotices(uid, epoch)
   const copies = useCopyUpdates(epoch)
+  const removals = useRemovalNotices(uid, epoch)
   const [phase, setPhase] = useState<Phase>('idle')
   const [updates, setUpdates] = useState<PinUpdate[]>([])
   const [copied, setCopied] = useState<string | null>(null)
@@ -196,6 +198,7 @@ function BellPanel({ uid }: { uid: string }) {
   }
 
   const count =
+    removals.length +
     pinUpdates.length +
     copyUpdates.length +
     alerts.length +
@@ -284,6 +287,13 @@ function BellPanel({ uid }: { uid: string }) {
               </p>
             ) : (
               <ul className="max-md:space-y-2.5 max-md:p-3">
+                {removals.map((notice) => (
+                  <RemovalNoticeRow
+                    key={notice.id}
+                    notice={notice}
+                    onNavigate={() => setOpen(false)}
+                  />
+                ))}
                 {feed.map((entry) => {
                   if (entry.type === 'pulled')
                     return (

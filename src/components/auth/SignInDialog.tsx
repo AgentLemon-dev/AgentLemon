@@ -19,6 +19,8 @@ import {
   readBrowserTraits,
 } from '@/auth/googleSignIn'
 import type { GoogleSignInOptions } from '@/lib/auth'
+import { rememberTick, setDeleteOnly, takeTick } from '@/lib/legal'
+import { TermsCheckbox } from '@/components/legal/TermsCheckbox'
 import { cn, primaryButtonClass, secondaryButtonClass } from '../ui'
 
 type View = SignInMode | 'verify-sent' | 'reset-sent'
@@ -33,7 +35,12 @@ const TITLES: Record<View, string> = {
 
 const MIN_PASSWORD = 6
 
-type FieldErrors = Partial<Record<'name' | 'email' | 'password', string>>
+type FieldErrors = Partial<
+  Record<'name' | 'email' | 'password' | 'terms', string>
+>
+
+const TERMS_ERROR =
+  'Tick the box to continue: you must be 13 or older and agree to the Terms and Privacy Policy.'
 
 /** Sign-in, sign-up, and password reset. Mounted by AuthProvider only while open. */
 export default function SignInDialog({
@@ -64,6 +71,11 @@ export default function SignInDialog({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [agreed, setAgreed] = useState(false)
+  // Signing in only to delete the account: no tick needed, nothing else offered.
+  const [deleteOnly, setDeleteOnlyMode] = useState(
+    !isolated && (auth.dialog?.deleteOnly ?? false),
+  )
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<AuthAction | null>(null)
@@ -78,7 +90,12 @@ export default function SignInDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descId = useId()
-  const ids = { name: useId(), email: useId(), password: useId() }
+  const ids = {
+    name: useId(),
+    email: useId(),
+    password: useId(),
+    terms: useId(),
+  }
 
   // Lock page scroll, move focus in, and restore both on close.
   useEffect(() => {
@@ -119,6 +136,21 @@ export default function SignInDialog({
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [])
 
+  const needsAgreement =
+    view === 'sign-up' || (view === 'sign-in' && !deleteOnly)
+
+  /** Called as signing in starts, so the app knows what was chosen. */
+  function rememberChoice() {
+    if (isolated) return
+    if (deleteOnly) {
+      takeTick(window.sessionStorage)
+      setDeleteOnly(window.sessionStorage, true)
+    } else {
+      setDeleteOnly(window.sessionStorage, false)
+      rememberTick(window.sessionStorage)
+    }
+  }
+
   function go(next: View) {
     setView(next)
     setFieldErrors({})
@@ -153,6 +185,7 @@ export default function SignInDialog({
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {}
+    if (needsAgreement && !agreed) errors.terms = TERMS_ERROR
     if (view === 'sign-up' && !name.trim())
       errors.name = 'Enter the name to show on your profile.'
     if (!email.trim()) errors.email = 'Enter your email address.'
@@ -193,13 +226,14 @@ export default function SignInDialog({
     const errors = validate()
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) {
-      const firstInvalid = (['name', 'email', 'password'] as const).find(
-        (key) => errors[key],
-      )
+      const firstInvalid = (
+        ['name', 'email', 'password', 'terms'] as const
+      ).find((key) => errors[key])
       if (firstInvalid) document.getElementById(ids[firstInvalid])?.focus()
       return
     }
     const address = email.trim()
+    if (needsAgreement || deleteOnly) rememberChoice()
     if (view === 'sign-in') {
       await run(
         'sign-in',
@@ -225,6 +259,12 @@ export default function SignInDialog({
   // verification in the Google window can take longer than any fixed limit.
   function onGoogle(options?: GoogleSignInOptions) {
     if (busy) return
+    if (needsAgreement && !agreed) {
+      setFieldErrors((current) => ({ ...current, terms: TERMS_ERROR }))
+      document.getElementById(ids.terms)?.focus()
+      return
+    }
+    rememberChoice()
     const attempt = ++googleAttempt.current
     const current = () => googleAttempt.current === attempt && dialogRef.current
     setBusy('google')
@@ -292,7 +332,9 @@ export default function SignInDialog({
             id={titleId}
             className="text-lg text-lg font-semibold tracking-normal"
           >
-            {TITLES[view]}
+            {deleteOnly && view === 'sign-in'
+              ? 'Sign in to delete your account'
+              : TITLES[view]}
           </h2>
           <button
             type="button"
@@ -363,6 +405,18 @@ export default function SignInDialog({
                   Copy link
                 </button>
               </div>
+            )}
+            {!deleteOnly && (
+              <TermsCheckbox
+                className="mt-6"
+                id={ids.terms}
+                checked={agreed}
+                error={fieldErrors.terms}
+                onChange={(next) => {
+                  setAgreed(next)
+                  if (next) setFieldErrors((c) => ({ ...c, terms: undefined }))
+                }}
+              />
             )}
             <button
               type="button"
@@ -540,11 +594,31 @@ export default function SignInDialog({
 
         {!isolated && (
           <div className="mt-5 text-center text-sm text-fg-muted">
-            {view === 'sign-in' && (
+            {view === 'sign-in' && !deleteOnly && (
+              <>
+                <p>
+                  New to AgentLemon?{' '}
+                  <TextButton onClick={() => go('sign-up')}>
+                    Create an account
+                  </TextButton>
+                </p>
+                <p className="mt-3">
+                  Only want to delete your account?{' '}
+                  <TextButton
+                    onClick={() => {
+                      setDeleteOnlyMode(true)
+                      setFieldErrors({})
+                    }}
+                  >
+                    Sign in without agreeing
+                  </TextButton>
+                </p>
+              </>
+            )}
+            {view === 'sign-in' && deleteOnly && (
               <p>
-                New to AgentLemon?{' '}
-                <TextButton onClick={() => go('sign-up')}>
-                  Create an account
+                <TextButton onClick={() => setDeleteOnlyMode(false)}>
+                  Back to normal sign in
                 </TextButton>
               </p>
             )}

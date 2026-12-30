@@ -8,6 +8,7 @@ import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { useVisibleLiked } from '@/components/profile/likedRows'
 import type { SavedKey } from '@/lib/profileSaves'
 import { FollowButton } from '@/components/profile/FollowButton'
+import { ReportLink } from '@/components/legal/ReportLink'
 import { authorProfile } from '@/components/profile/authorProfile'
 import {
   FriendAgents,
@@ -310,6 +311,11 @@ export default function ProfilePage() {
                 <BlockPersonButton
                   uid={extras?.uid ?? knownUid}
                   handle={handle}
+                  className={secondaryButton}
+                />
+                <ReportLink
+                  path={window.location.pathname}
+                  about="profile"
                   className={secondaryButton}
                 />
               </>

@@ -10,8 +10,14 @@ import { fileURLToPath } from 'node:url'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AcademyFaq } from '../src/components/academy/AcademyFaq'
+import {
+  LegalDocument,
+  LEGAL_TITLES,
+  type LegalKind,
+} from '../src/components/legal/LegalDocument'
 import { ItemPrerender } from '../src/components/seo/Prerender'
 import { academyFaqJsonLd } from '../src/lib/academyFaq'
+import { legalNotReadyForDeploy } from '../src/lib/legal'
 import { readSeoNames } from '../src/lib/seoNames'
 import { pageUrl, SITE_URL } from '../src/lib/seoNames'
 import { buildPages, itemJsonLd, renderPage, renderSitemap } from './seoPages'
@@ -44,6 +50,8 @@ const AcademyPrerender = () => (
 )
 
 async function main() {
+  const notReady = legalNotReadyForDeploy(process.env)
+  if (notReady) throw new Error(notReady)
   const template = await readFile(resolve(dist, 'index.html'), 'utf8')
   const agents = await readJson<PublicAgentItem[]>(
     resolve(pub, 'catalog.json'),
@@ -121,6 +129,25 @@ async function main() {
       bodyHtml: renderToStaticMarkup(<AcademyPrerender />),
     }),
   )
+
+  // The Terms and Privacy pages: their text is in the HTML too.
+  for (const kind of ['terms', 'privacy'] as LegalKind[]) {
+    await write(
+      resolve(dist, kind, 'index.html'),
+      renderPage(template, {
+        title: `${LEGAL_TITLES[kind]} · AgentLemon`,
+        description: `The AgentLemon ${LEGAL_TITLES[kind]}.`,
+        canonical: `${SITE_URL}/${kind}`,
+        jsonLd: [],
+        bodyHtml: renderToStaticMarkup(
+          <main id="seo-prerender" className="sr-only">
+            <h1>{LEGAL_TITLES[kind]}</h1>
+            <LegalDocument kind={kind} />
+          </main>,
+        ),
+      }),
+    )
+  }
 
   await write(resolve(dist, 'sitemap.xml'), renderSitemap(pages))
   console.log(`Search build: ${pages.length} item pages, sitemap written`)

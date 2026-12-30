@@ -25,6 +25,7 @@ import { CommentsSection } from '@/components/ratings/CommentsSection'
 import { mergeComments } from '@/lib/liveRatings'
 import { useLiveRatings } from '@/components/ratings/useLiveRatings'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
+import { ReportLink } from '@/components/legal/ReportLink'
 import {
   fetchRatings,
   type RatingComment,
@@ -219,6 +220,12 @@ export function AgentDetailModal({
                   </span>
                 )}
                 <span>Updated {formatRelativeTime(agent.stats.updated_at)}</span>
+                {!uid && (
+                  <ReportLink
+                    path={`/agents/${agent.id}`}
+                    className="text-xs text-fg-muted hover:text-danger-text"
+                  />
+                )}
                 {uid && uid !== agent.author.uid && (
                   <button
                     ref={reportButtonRef}

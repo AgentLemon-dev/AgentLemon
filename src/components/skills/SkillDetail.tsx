@@ -11,6 +11,7 @@ import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { mergeComments } from '@/lib/liveRatings'
 import { useLiveRatings } from '@/components/ratings/useLiveRatings'
 import { ReportDialog } from '@/components/ratings/ReportDialog'
+import { ReportLink } from '@/components/legal/ReportLink'
 import { fetchRatings, type RatingData } from '@/lib/blockedWords'
 import { formatRelativeTime } from '@/lib/format'
 import { InstallDialog } from '@/components/detail/InstallDialog'
@@ -168,6 +169,12 @@ export function SkillDetail({
                   0
                 }
               />
+              {!uid && (
+                <ReportLink
+                  path={`/skills/${skill.id}`}
+                  className="rounded-full bg-surface-2 px-3 py-1 text-xs text-fg-muted hover:text-fg"
+                />
+              )}
               {uid && uid !== skill.author.uid && (
                 <button
                   type="button"

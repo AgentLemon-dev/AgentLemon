@@ -37,6 +37,10 @@ export type RouteName =
   | 'demo-requests'
   | 'bug-report'
   | 'bug-reports'
+  | 'content-report'
+  | 'content-reports'
+  | 'terms'
+  | 'privacy'
   | 'suggestions'
   | 'academy'
   | 'not-found'
@@ -65,6 +69,7 @@ export const SIGNED_IN_ROUTES: readonly RouteName[] = [
   'stacks',
   'stack-settings',
   'bug-reports',
+  'content-reports',
 ]
 
 const STATIC: Record<string, RouteName> = {
@@ -94,6 +99,10 @@ const STATIC: Record<string, RouteName> = {
   '/admin/demo-requests': 'demo-requests',
   '/report-bug': 'bug-report',
   '/admin/bug-reports': 'bug-reports',
+  '/report-content': 'content-report',
+  '/admin/content-reports': 'content-reports',
+  '/terms': 'terms',
+  '/privacy': 'privacy',
 }
 
 export function matchRoute(pathname: string): Route {
@@ -269,6 +278,14 @@ export function routeTitle(route: Route): string {
       return `Report a bug · ${SITE}`
     case 'bug-reports':
       return `Bug reports · ${SITE}`
+    case 'content-report':
+      return `Report content · ${SITE}`
+    case 'content-reports':
+      return `Content reports · ${SITE}`
+    case 'terms':
+      return `Terms of Service · ${SITE}`
+    case 'privacy':
+      return `Privacy Policy · ${SITE}`
     case 'enterprise':
       return `Enterprise Beta · ${SITE}`
     case 'suggestions':
