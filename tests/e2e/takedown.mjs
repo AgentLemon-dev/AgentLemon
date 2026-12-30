@@ -20,6 +20,8 @@ const app = initializeApp({ projectId: 'demo-agentlemon' })
 const db = getFirestore(app)
 const accounts = getAuth(app)
 const [bad, saved] = JSON.parse(readFileSync('dist/skills.json', 'utf8')).skills
+const catalog = JSON.parse(readFileSync('dist/catalog.json', 'utf8'))
+const agent = Array.isArray(catalog) ? catalog[0] : catalog.agents[0]
 const full = (skill) =>
   JSON.parse(
     readFileSync(`dist/skills/${skill.id}/${skill.version}.json`, 'utf8'),
@@ -104,6 +106,7 @@ for (const width of [1440, 375]) {
       visibility: 'public',
       updated_at: Timestamp.now(),
     })
+    await db.doc(`skills/${bad.id}`).delete()
     await db.doc('pulled_items/current').set({ keys: [], updated_at: now })
 
     const viewport = { width, height: 900 }
@@ -181,6 +184,33 @@ for (const width of [1440, 375]) {
     await page.getByRole('tab', { name: /Skills/ }).click()
     await page.getByText(`Live ${fresh}`).first().waitFor()
     await shot(page, '5-profile')
+    await page.close()
+
+    // An admin approves a corrected copy without typing UNLOCK: it shows again.
+    await db.doc(`skills/${bad.id}`).set({
+      ...full(bad),
+      owner_uid: bad.author.uid,
+      review_status: 'approved',
+      stats: { ...stats, updated_at: new Date().toISOString() },
+    })
+    page = await open(`/skills/${bad.id}`)
+    await page.waitForTimeout(3000)
+    await page.getByText(`· v${bad.version}`).waitFor()
+    assert.equal(
+      await page.getByRole('heading', { name: 'Skill removed' }).count(),
+      0,
+    )
+    await page.close()
+    await db.doc(`skills/${bad.id}`).delete()
+
+    // A removed agent's address says so instead of showing the plain list.
+    await db.doc('pulled_items/current').set({
+      keys: [`skill:${bad.id}`, `agent:${agent.id}`],
+      updated_at: new Date().toISOString(),
+    })
+    page = await open(`/agents/${agent.id}`)
+    await page.getByRole('dialog', { name: 'Agent removed' }).waitFor()
+    await shot(page, '7-agent-removed')
     await page.close()
 
     // Signed out reads nothing and keeps the static copy until the rebuild.

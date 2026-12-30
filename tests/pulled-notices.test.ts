@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { findPulledNotices } from '../src/lib/pulledNotices'
+import { hiddenKeys } from '../src/lib/pulledState'
 
 const none = { liked: [], pinned: new Set<string>(), copies: [] }
 const find = (
@@ -41,4 +42,37 @@ test('a removed name falls back to the id, and dismissed stays quiet', () => {
   const held = { ...none, pinned: new Set(['agent:other']) }
   assert.equal(find(held)[0]?.name, 'other')
   assert.deepEqual(find(held, new Set(['agent:other'])), [])
+})
+
+test('a restored item shows again, and only its locked copy still alerts', () => {
+  const held = {
+    liked: ['skill:bad'],
+    pinned: new Set<string>(),
+    copies: [],
+    back: new Set(['skill:bad']),
+  }
+  assert.deepEqual(find(held), [])
+  const [copy] = find({
+    ...held,
+    copies: [{ source: 'skill:bad', name: 'Bad' }],
+  })
+  assert.equal(copy?.how, 'copy')
+})
+
+test('hidden until approved again or until a newer build', () => {
+  const changed = '2026-01-01T12:00:00.000Z'
+  const listed = new Set(['skill:bad'])
+  const before = '2026-01-01T11:00:00.000Z'
+  const live = (readAt: string) => ({
+    skills: [{ id: 'bad' }],
+    agents: [],
+    readAt: Date.parse(readAt),
+  })
+  const hidden = (built: string, delta: ReturnType<typeof live> | null) =>
+    hiddenKeys(listed, changed, built, delta as never).has('skill:bad')
+  assert.equal(hidden(before, null), true)
+  // A query sent before the take-down proves nothing.
+  assert.equal(hidden(before, live('2026-01-01T11:59:00.000Z')), true)
+  assert.equal(hidden(before, live('2026-01-01T12:01:00.000Z')), false)
+  assert.equal(hidden('2026-01-01T12:10:00.000Z', null), false)
 })

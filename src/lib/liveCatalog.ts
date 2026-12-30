@@ -16,7 +16,7 @@ import { liveVersion, rememberLiveVersions } from './liveVersions'
 declare const __CATALOG_BUILT_AT__: string | undefined
 
 /** When this build read the catalog; unset outside a real build. */
-function builtAt(): string | undefined {
+export function builtAt(): string | undefined {
   return typeof __CATALOG_BUILT_AT__ === 'string'
     ? __CATALOG_BUILT_AT__
     : undefined
@@ -36,6 +36,7 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
     import('./liveRecords'),
   ])
   const { db } = getFirebaseServices()
+  const readAt = Date.now()
   const until = liveUntil()
   const newest = (name: 'skills' | 'agents') =>
     query(
@@ -66,6 +67,7 @@ async function fetchDelta(since: string): Promise<LiveDelta> {
   const delta = {
     skills: manifests.map(skillIndexEntry),
     agents: liveAgentManifests(agents),
+    readAt,
   }
   await markUnchecked(delta)
   return delta

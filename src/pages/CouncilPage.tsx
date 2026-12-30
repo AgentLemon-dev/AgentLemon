@@ -272,6 +272,10 @@ export default function CouncilPage() {
     )
   }
   const ref = formatCouncilRef(council.id, council.version)
+  const isRemoved = (member: { kind: string; id: string }) =>
+    pulled.has(`${member.kind}:${member.id}`)
+  const removedMember =
+    view.public && council.members.some((member) => isRemoved(member.ref))
   const origin = publicOriginLabel(council.origin_app)
   const prompt = view.public
     ? 'Load ' +
@@ -337,7 +341,7 @@ export default function CouncilPage() {
               kind="Council"
               copy={{ kind: 'council', id: council.id }}
               name={council.name}
-              directText={view.directText}
+              directText={removedMember ? null : view.directText}
               connectedText={prompt}
               account={!view.public}
               restricted={!view.public}
@@ -546,7 +550,21 @@ export default function CouncilPage() {
         )}
         <section className="space-y-3" aria-label="Council Members">
           <h2 className="text-lg text-2xl font-semibold">Council Members</h2>
-          <CouncilRoster members={council.members} details={details} />
+          <CouncilRoster
+            members={council.members}
+            details={
+              removedMember
+                ? council.members.map(({ ref }, index) =>
+                    isRemoved(ref)
+                      ? {
+                          name: details[index]?.name ?? ref.id,
+                          state: 'Removed as harmful',
+                        }
+                      : (details[index] ?? null),
+                  )
+                : details
+            }
+          />
         </section>
         <section className="space-y-3" aria-label="How the Council Works">
           <h2 className="text-lg text-2xl font-semibold">

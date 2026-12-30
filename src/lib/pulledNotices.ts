@@ -19,6 +19,8 @@ export interface Held {
   pinned: ReadonlySet<string>
   /** Originals of the person's saved copies, with the name kept at save time. */
   copies: readonly { source: string; name: string }[]
+  /** Listed items that are public again. Only a locked copy still matters. */
+  back?: ReadonlySet<string>
 }
 
 export function findPulledNotices(
@@ -36,11 +38,13 @@ export function findPulledNotices(
     const copy = held.copies.find((entry) => entry.source === key)
     const how = copy
       ? 'copy'
-      : liked.has(key)
-        ? 'liked'
-        : held.pinned.has(key)
-          ? 'pinned'
-          : null
+      : held.back?.has(key)
+        ? null
+        : liked.has(key)
+          ? 'liked'
+          : held.pinned.has(key)
+            ? 'pinned'
+            : null
     if (!how) continue
     notices.push({
       key,
@@ -64,7 +68,10 @@ export const PULLED_ADVICE =
 
 const storageKey = (uid: string) => `agentlemon.bell.pulled.${uid}`
 
-/** Dismissals of items still listed. A released item can alert again later. */
+/**
+ * Dismissals of items still listed. The others are forgotten here, so an item
+ * taken down again alerts again, if a page was opened in between.
+ */
 export function loadDismissedPulled(
   uid: string,
   pulled: ReadonlySet<string>,
@@ -73,11 +80,12 @@ export function loadDismissedPulled(
     const list: unknown = JSON.parse(
       window.localStorage.getItem(storageKey(uid)) ?? '[]',
     )
-    return new Set(
-      Array.isArray(list)
-        ? list.filter((key): key is string => pulled.has(key as string))
-        : [],
+    if (!Array.isArray(list)) return new Set()
+    const kept = new Set(
+      list.filter((key): key is string => pulled.has(key as string)),
     )
+    if (kept.size !== list.length) saveDismissedPulled(uid, kept)
+    return kept
   } catch {
     return new Set()
   }

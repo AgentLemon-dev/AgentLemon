@@ -49,6 +49,18 @@ export async function currentOriginals(
   return current
 }
 
+/** True while the person's copy is still in their account. */
+export async function copyExists(key: CopyKey): Promise<boolean> {
+  const { kind, id } = splitKey(key)
+  const apis = {
+    agent: async () => (await import('@/services/agents')).getAgentRecord(id),
+    skill: async () => (await import('@/services/skills')).getSkillRecord(id),
+    council: async () =>
+      (await (await import('@/services/councilStore')).councilStore()).get(id),
+  }
+  return apis[kind]().then(Boolean, () => false)
+}
+
 /** The person's copies whose original has changed. */
 export function useCopyUpdates(epoch = 0) {
   const [updates, setUpdates] = useState<CopyUpdate[]>([])
@@ -63,21 +75,8 @@ export function useCopyUpdates(epoch = 0) {
       const found = findCopyUpdates(doc, current)
       if (found.length === 0) return []
       // Drop notices for copies the person has since deleted.
-      const apis = {
-        agent: async (id: string) =>
-          (await import('@/services/agents')).getAgentRecord(id),
-        skill: async (id: string) =>
-          (await import('@/services/skills')).getSkillRecord(id),
-        council: async (id: string) =>
-          (await (await import('@/services/councilStore')).councilStore()).get(
-            id,
-          ),
-      }
       const exists = await Promise.all(
-        found.map((update) => {
-          const { kind, id } = splitKey(update.key)
-          return apis[kind](id).then(Boolean, () => false)
-        }),
+        found.map((update) => copyExists(update.key)),
       )
       return found.filter((_, index) => exists[index])
     } catch {

@@ -145,7 +145,10 @@ function BellPanel({ uid }: { uid: string }) {
 
   const pulled = usePulledNotices(uid, pinInfo?.keys ?? null)
   // A removed item gets its own notice, not an update offer.
-  const pinUpdates = updates.filter((update) => !pulled.keys.has(update.key))
+  const pinUpdates = updates.filter((update) => !pulled.gone.has(update.key))
+  const alerts = extra.alerts.filter(
+    (alert) => !('key' in alert && pulled.gone.has(alert.key)),
+  )
   const copyUpdates = copies.updates.filter(
     (update) => !pulled.keys.has(update.source),
   )
@@ -195,7 +198,7 @@ function BellPanel({ uid }: { uid: string }) {
   const count =
     pinUpdates.length +
     copyUpdates.length +
-    extra.alerts.length +
+    alerts.length +
     notices.length +
     pulled.notices.length
   const feed = newestFirst([
@@ -214,7 +217,7 @@ function BellPanel({ uid }: { uid: string }) {
       at: update.updated ?? extra.pinAt[pinAlertId(update)] ?? '',
       update,
     })),
-    ...extra.alerts.map((alert) => ({
+    ...alerts.map((alert) => ({
       type: 'alert' as const,
       at: alert.at,
       alert,

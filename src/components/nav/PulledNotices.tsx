@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { agentRepository } from '@/lib/agentRepository'
+import { builtAt, loadLiveDelta } from '@/lib/liveCatalog'
 import { loadPulled } from '@/lib/pulledList'
+import { catalogIsNewer, liveKeys } from '@/lib/pulledState'
+import type { CopyKey, SavedCopy } from '@/lib/savedCopies'
 import {
   findPulledNotices,
   loadDismissedPulled,
@@ -11,10 +14,14 @@ import {
 } from '@/lib/pulledNotices'
 import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
+import { copyExists } from './CopyUpdates'
 
 interface Found {
   notices: (PulledNotice & { at: string })[]
+  /** Everything on the list. */
   keys: ReadonlySet<string>
+  /** Listed items that are still down. */
+  gone: ReadonlySet<string>
 }
 
 async function find(
@@ -22,7 +29,8 @@ async function find(
   pinned: ReadonlySet<string>,
 ): Promise<Found | null> {
   const pulled = await loadPulled()
-  if (pulled.keys.size === 0) return { notices: [], keys: pulled.keys }
+  if (pulled.keys.size === 0)
+    return { notices: [], keys: pulled.keys, gone: pulled.keys }
   // Each source stands alone: one failed read must not hide the others.
   const [liked, copies, skills, agents] = await Promise.all([
     import('@/services/profileSaves')
@@ -31,7 +39,14 @@ async function find(
       .catch(() => []),
     import('@/services/savedCopiesStore')
       .then(async (api) => (await api.savedCopiesStore()).load())
-      .then((doc) => Object.values(doc.copies))
+      .then(async (doc) => {
+        const held = (
+          Object.entries(doc.copies) as [CopyKey, SavedCopy][]
+        ).filter(([, copy]) => pulled.keys.has(copy.source))
+        // A record can outlive the copy the person has since deleted.
+        const exists = await Promise.all(held.map(([key]) => copyExists(key)))
+        return held.filter((_, index) => exists[index]).map(([, copy]) => copy)
+      })
       .catch(() => []),
     skillRepository
       .listSkills()
@@ -39,15 +54,25 @@ async function find(
       .catch(() => []),
     agentRepository.listAgents().catch(() => []),
   ])
+  const back = new Set(liveKeys(await loadLiveDelta(), pulled.updatedAt))
+  // A rebuild since the list changed: whatever is in the catalog is public.
+  if (catalogIsNewer(builtAt(), pulled.updatedAt)) {
+    const { publicCouncils } = await import('@/services/councilPublic')
+    const councils = await publicCouncils.list().catch(() => [])
+    for (const s of skills) back.add(`skill:${s.id}`)
+    for (const a of agents) back.add(`agent:${a.id}`)
+    for (const c of councils) back.add(`council:${c.id}`)
+  }
   const names = new Map<string, string>([
     ...skills.map((s) => [`skill:${s.id}`, s.name] as const),
     ...agents.map((a) => [`agent:${a.id}`, a.name] as const),
   ])
   return {
     keys: pulled.keys,
+    gone: new Set([...pulled.keys].filter((key) => !back.has(key))),
     notices: findPulledNotices(
       pulled.keys,
-      { liked, pinned, copies },
+      { liked, pinned, copies, back },
       names,
       loadDismissedPulled(uid, pulled.keys),
     ).map((notice) => ({ ...notice, at: pulled.updatedAt })),
@@ -59,7 +84,11 @@ export function usePulledNotices(
   uid: string,
   pinned: ReadonlySet<string> | null,
 ) {
-  const [found, setFound] = useState<Found>({ notices: [], keys: new Set() })
+  const [found, setFound] = useState<Found>({
+    notices: [],
+    keys: new Set(),
+    gone: new Set(),
+  })
   useEffect(() => {
     if (!pinned) return
     let active = true
@@ -79,7 +108,12 @@ export function usePulledNotices(
       notices: current.notices.filter((entry) => entry.key !== notice.key),
     }))
   }
-  return { notices: found.notices, keys: found.keys, dismiss }
+  return {
+    notices: found.notices,
+    keys: found.keys,
+    gone: found.gone,
+    dismiss,
+  }
 }
 
 export function PulledNoticeRow({

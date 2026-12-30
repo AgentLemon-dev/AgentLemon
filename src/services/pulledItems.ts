@@ -44,7 +44,7 @@ export async function offerPull(kind: CopyKind, id: string): Promise<void> {
 }
 
 export const RELEASE_QUESTION =
-  'This was removed as harmful, so saved copies of it are locked. If removing it was a mistake, type UNLOCK to unlock every saved copy. Copies that were shared stay private until their owners share them again. Leave this empty to keep them locked. While it stays on the removed list, new saves of it are locked too, and signed-in people do not see it.'
+  'This was removed as harmful, so saved copies of it are locked. If removing it was a mistake, type UNLOCK to unlock every saved copy. Copies that were shared stay private until their owners share them again. Leave this empty to keep them locked. While it stays on the removed list, new saves of it are locked too.'
 
 interface Release {
   listed: (key: string) => Promise<boolean>

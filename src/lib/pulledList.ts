@@ -1,11 +1,15 @@
 /**
  * The removed-as-harmful list (`pulled_items/current`) as the pages see it.
- * The static catalog only drops an item at its next rebuild, so signed-in
- * people hide listed items at once. One read, at most every two minutes per tab.
+ * The static catalog only drops an item at its next rebuild, so until then
+ * signed-in people hide listed items. A listed item that an admin approved
+ * again still shows: the list locks saved copies, not approved items. One read, at most every two minutes per tab.
  * Signed-out visitors never read it (invariant 3).
  */
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
+import { builtAt, useLiveDelta } from './liveCatalog'
+import type { LiveDelta } from './liveMerge'
+import { catalogIsNewer, hiddenKeys } from './pulledState'
 import { readPulled } from './pulled'
 
 export const PULLED_REFRESH_MS = 2 * 60 * 1000
@@ -65,7 +69,7 @@ function subscribe(listener: () => void) {
 
 const get = () => snapshot
 
-/** The listed `kind:id` keys. Empty while loading and while signed out. */
+/** The `kind:id` keys to hide. Empty while loading and while signed out. */
 export function usePulled(): ReadonlySet<string> {
   const { status } = useAuth()
   const signedIn = status === 'signed-in'
@@ -79,7 +83,13 @@ export function usePulled(): ReadonlySet<string> {
     document.addEventListener('visibilitychange', visible)
     return () => document.removeEventListener('visibilitychange', visible)
   }, [signedIn])
-  return signedIn ? list.keys : EMPTY.keys
+  const stale = !catalogIsNewer(builtAt(), list.updatedAt)
+  const live: LiveDelta | null = useLiveDelta(stale && list.keys.size > 0)
+  const hidden = useMemo(
+    () => hiddenKeys(list.keys, list.updatedAt, builtAt(), live),
+    [list, live],
+  )
+  return signedIn ? hidden : EMPTY.keys
 }
 
 /** Drops listed rows. With nothing listed the same array comes back. */
