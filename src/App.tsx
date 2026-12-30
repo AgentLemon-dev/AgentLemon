@@ -4,6 +4,9 @@ import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
 import { BlocksSync } from './components/blocks/BlocksSync'
+import { AnalyticsRunner } from './components/cookies/AnalyticsRunner'
+import { CookieBar } from './components/cookies/CookieBar'
+import { CookieChoicesLink } from './components/cookies/CookieChoicesLink'
 import { BottomTabs } from './components/nav/BottomTabs'
 import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
@@ -122,6 +125,8 @@ export default function App() {
     // A column so the footer sits at the bottom of short pages.
     <div className="flex min-h-dvh flex-col max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <TopNav />
+      <AnalyticsRunner />
+      <CookieBar />
       <FirstVisitPrompt />
       {user && (
         <Suspense fallback={null}>
@@ -163,6 +168,7 @@ export default function App() {
           <Link to="/privacy" className="rounded-full hover:text-fg">
             Privacy
           </Link>
+          <CookieChoicesLink />
           <Link to="/report-content" className="rounded-full hover:text-fg">
             Report content
           </Link>
