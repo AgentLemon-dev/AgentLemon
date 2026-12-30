@@ -117,6 +117,7 @@ function AgreementDialog({
 }) {
   const { signOut } = useAuth()
   const onRequested = useShowDeletionNote()
+  const signInAgain = useSignInToDelete()
   const titleId = useId()
   const boxId = useId()
   const [agreed, setAgreed] = useState(false)
@@ -185,7 +186,7 @@ function AgreementDialog({
         Sign out
       </button>
       {deleting ? (
-        <DeleteAccount onRequested={onRequested} />
+        <DeleteAccount onRequested={onRequested} signInAgain={signInAgain} />
       ) : (
         <p className="mt-4 text-center text-sm">
           <button
@@ -234,9 +235,19 @@ function useShowDeletionNote() {
   return () => go('/settings')
 }
 
+/** Deleting needs a recent sign-in, and getting one must not need agreeing. */
+function useSignInToDelete() {
+  const { signOut, openSignIn } = useAuth()
+  return () =>
+    void signOut()
+      .then(() => openSignIn({ deleteOnly: true }))
+      .catch(() => {})
+}
+
 function DeleteOnlyDialog() {
   const { signOut } = useAuth()
   const onRequested = useShowDeletionNote()
+  const signInAgain = useSignInToDelete()
   const titleId = useId()
   return (
     <GateShell titleId={titleId}>
@@ -249,7 +260,7 @@ function DeleteOnlyDialog() {
         the normal way. If no delete button appears below, this account cannot
         be deleted from here.
       </p>
-      <DeleteAccount onRequested={onRequested} />
+      <DeleteAccount onRequested={onRequested} signInAgain={signInAgain} />
       <button
         type="button"
         onClick={() => {

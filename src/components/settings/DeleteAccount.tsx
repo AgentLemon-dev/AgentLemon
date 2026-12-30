@@ -20,9 +20,15 @@ type Phase = 'idle' | 'confirming' | 'working'
  */
 export function DeleteAccount({
   onRequested,
+  signInAgain,
 }: {
   /** Called once the request is in, just before signing out. */
   onRequested?: () => void
+  /**
+   * For someone who has not accepted the Terms: a fresh sign-in that does not
+   * ask them to. Without it, "sign in again" means the normal way.
+   */
+  signInAgain?: () => void
 } = {}) {
   const { user, signOut } = useAuth()
   const [phase, setPhase] = useState<Phase>('idle')
@@ -61,7 +67,9 @@ export function DeleteAccount({
       await requestAccountDeletion()
     } catch {
       setError(
-        'Could not send the request. Sign out, sign in again, and try once more.',
+        signInAgain
+          ? 'Could not send the request. Sign out, choose "Sign in without agreeing", and try once more.'
+          : 'Could not send the request. Sign out, sign in again, and try once more.',
       )
       setPhase('confirming')
       return
@@ -113,14 +121,17 @@ export function DeleteAccount({
         <div className="mt-4" role="status">
           <p>
             For your safety, sign in again first. You signed in more than ten
-            minutes ago. Sign out, sign back in, then return here.
+            minutes ago.{' '}
+            {signInAgain
+              ? 'You will not be asked to accept the Terms.'
+              : 'Sign out, sign back in, then return here.'}
           </p>
           <button
             type="button"
-            onClick={() => signOut().catch(() => {})}
+            onClick={signInAgain ?? (() => signOut().catch(() => {}))}
             className={`${secondaryButton} mt-3`}
           >
-            Sign out
+            {signInAgain ? 'Sign in again' : 'Sign out'}
           </button>
         </div>
       )}

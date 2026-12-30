@@ -194,8 +194,39 @@ for (const width of [1440, 375]) {
     await agreementRef.delete()
     await forget()
     await page.reload({ waitUntil: 'load' })
-    await gate.getByRole('button', { name: 'Sign out' }).click()
-    await gate.waitFor({ state: 'hidden' })
+    await gate.waitFor()
+
+    // Refusing more than ten minutes after signing in: the fresh sign-in the
+    // deletion needs must not ask them to agree.
+    await page.clock.setFixedTime(Date.now() + 11 * 60 * 1000)
+    await gate
+      .getByRole('button', { name: 'Delete my account instead' })
+      .click()
+    await gate
+      .getByRole('button', { name: 'Delete my account', exact: true })
+      .click()
+    await gate.getByText('You will not be asked to accept the Terms.').waitFor()
+    await gate.getByRole('button', { name: 'Sign in again' }).click()
+    const again = page.getByRole('dialog', {
+      name: 'Sign in to delete your account',
+    })
+    await again.waitFor()
+    assert.equal(await again.getByRole('checkbox').count(), 0)
+    await shot(page, `${width}-12b-sign-in-again`)
+    await page.clock.setFixedTime(Date.now())
+    await again.getByLabel('Email').fill(email)
+    await again.getByLabel('Password', { exact: true }).fill(password)
+    await again.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const fresh = page
+      .locator('dialog')
+      .filter({ hasText: 'You signed in without agreeing' })
+    await fresh
+      .getByRole('button', { name: 'Delete my account', exact: true })
+      .click()
+    await fresh.getByRole('textbox').waitFor()
+    assert.equal((await agreementRef.get()).exists, false)
+    await fresh.getByRole('button', { name: 'Sign out' }).click()
+    await fresh.waitFor({ state: 'hidden' })
 
     // 5. Refusing the Terms: sign in without the box, only to delete.
     await page.goto(`${preview}/skills/new`, { waitUntil: 'load' })

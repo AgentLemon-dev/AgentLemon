@@ -145,6 +145,8 @@ test('a new version of either document is a new agreement', () => {
   assert.ok(!hasAgreedToCurrent({ version: before }, legalVersion('v1', 'v2')))
   // The stored version must fit the security rule's limit.
   assert.ok(legalVersion('2027-01-15', '2027-01-15').length <= 40)
+  // The live pair too: a longer one is refused, so nobody could ever agree.
+  assert.ok(LEGAL_VERSION.length <= 40)
 })
 
 // The wording of each document is pinned to its version. If you changed the

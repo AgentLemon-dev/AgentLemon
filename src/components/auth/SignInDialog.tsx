@@ -73,7 +73,9 @@ export default function SignInDialog({
   const [showPassword, setShowPassword] = useState(false)
   const [agreed, setAgreed] = useState(false)
   // Signing in only to delete the account: no tick needed, nothing else offered.
-  const [deleteOnly, setDeleteOnlyMode] = useState(false)
+  const [deleteOnly, setDeleteOnlyMode] = useState(
+    !isolated && (auth.dialog?.deleteOnly ?? false),
+  )
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<AuthAction | null>(null)
