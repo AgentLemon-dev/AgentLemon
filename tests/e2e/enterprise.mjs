@@ -53,6 +53,11 @@ for (const width of [1440, 375]) {
     const demo = link('Try a demo workspace')
     const back = link('Back to Enterprise Beta')
     const open = link('Open your workspace')
+    const heading = (name) =>
+      main.getByRole('heading', { level: 1, name, exact: true })
+    const home = link('Back to workspace home')
+    const libraryDoor = main.getByRole('link', { name: /^Company library/ })
+    const accessDoor = main.getByRole('link', { name: /Employee access/ })
     const join = button('Request workspace access')
     const pending = main.getByText(
       /Waiting for your company administrator’s approval/,
@@ -203,9 +208,7 @@ for (const width of [1440, 375]) {
     )
     await open.waitFor()
     await open.click()
-    await main
-      .getByText('Practice company · Private repository · Administrator')
-      .waitFor()
+    await heading('Practice company workspace').waitFor()
     await back.click()
     // Back to an outsider: registering a company that exists asks to join it.
     await membership.delete()
@@ -247,27 +250,117 @@ for (const width of [1440, 375]) {
     await open.waitFor()
     await checkLanding()
     await open.click()
-    await main
-      .getByText('Practice company · Private repository · Member')
-      .waitFor()
-    assert.equal(
-      await main.getByRole('heading', { name: 'Employee access' }).count(),
-      0,
-    )
+    // Members only have the library, so they never see the doors.
+    await heading('Company library').waitFor()
+    await button('Add an agent or skill').waitFor()
+    assert.equal(await accessDoor.count(), 0)
+    assert.equal(await home.count(), 0)
     await page.goBack()
     await open.waitFor()
+    await page.goto(preview + '/enterprise?workspace=access')
+    await heading('Company library').waitFor()
+    assert.equal(await main.getByText('Requests to join').count(), 0)
+    await back.click()
+
     await membership.update({ role: 'admin' })
+    const colleague = 'kim@' + domain
+    await org.collection('requests').doc('kim').set({ email: colleague })
     await open.click()
-    await main
-      .getByText('Practice company · Private repository · Administrator')
-      .waitFor()
-    await main.getByRole('heading', { name: 'Employee access' }).waitFor()
+    await heading('Practice company workspace').waitFor()
+    await main.getByText('1 waiting', { exact: true }).waitFor()
+    await libraryDoor.click()
+    await heading('Company library').waitFor()
+    assert.ok(
+      await heading('Company library').evaluate(
+        (el) => el === document.activeElement,
+      ),
+    )
+    await button('Add an agent or skill').click()
+    await main.getByLabel('Name', { exact: true }).fill('Board Memo Editor')
+    await main.getByLabel('Description').fill('Tidies board memos.')
+    await main.getByLabel('Team', { exact: true }).fill('Writing')
+    await main.getByLabel('Type').selectOption('skill')
+    await main.getByLabel(/^Package/).setInputFiles({
+      name: 'memo.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from('practice file'),
+    })
+    await button('Upload privately').click()
+    const download = button('Download Board Memo Editor')
+    await download.waitFor()
+    const [saved] = await Promise.all([
+      page.waitForEvent('download'),
+      download.click(),
+    ])
+    assert.equal(saved.suggestedFilename(), 'memo.zip')
+    await button('Edit Board Memo Editor').click()
+    await main.getByLabel('Name', { exact: true }).fill('Memo Editor')
+    await button('Save changes').click()
+    await button('Download Memo Editor').waitFor()
+    // Cards sit under their team, and the team buttons show one at a time.
+    for (const [name, category] of [
+      ['Model Reviewer', 'Finance'],
+      ['Contract Summarizer', 'finance '],
+      ['Loose Notes', ''],
+    ])
+      await org.collection('items').add({
+        name,
+        category,
+        kind: 'agent',
+        description: 'Practice item.',
+        filename: 'practice.zip',
+        file: Buffer.from('practice file'),
+        owner: uid,
+        creator: email,
+        createdAt: new Date(),
+      })
+    await button('Refresh library').click()
+    await button('Download Loose Notes').waitFor()
+    const teams = main.getByRole('heading', { level: 3 })
+    assert.deepEqual(
+      (await teams.allTextContents()).map((text) => text.trim()),
+      ['Finance 2 items', 'Writing 1 item', 'No team 1 item'],
+    )
+    const finance = button('Finance')
+    await finance.click()
+    assert.equal(await finance.getAttribute('aria-pressed'), 'true')
+    assert.equal(await teams.count(), 1)
+    assert.equal(await button('Download Memo Editor').count(), 0)
+    await button('All teams').click()
+    const search = main.getByRole('searchbox')
+    await search.fill('nothing like it')
+    await main.getByText('Nothing matches your search.').waitFor()
+    await search.fill('memo')
+    await button('Download Memo Editor').waitFor()
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+    await home.click()
+    await accessDoor.click()
+    await heading('Employee access').waitFor()
+    await button('Approve ' + colleague).click()
+    await main.getByText(/No one is waiting/).waitFor()
+    const kim = main.getByRole('listitem').filter({ hasText: colleague })
+    await kim.getByRole('button', { name: 'Make administrator' }).click()
+    await kim.getByRole('button', { name: 'Make member' }).waitFor()
+    await kim.getByRole('button', { name: 'Turn off access' }).click()
+    await kim.getByText(/Access is off/).waitFor()
+    assert.deepEqual(
+      (await org.collection('members').doc('kim').get()).data(),
+      { email: colleague, active: false, role: 'admin' },
+    )
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+    await page.goBack()
+    await heading('Practice company workspace').waitFor()
     await membership.update({ active: false })
     await main.getByText(/Company access is disabled/).waitFor()
-    assert.equal(
-      await main.getByRole('heading', { name: 'Company library' }).count(),
-      0,
-    )
+    assert.equal(await libraryDoor.count(), 0)
     await back.click()
     await checkLanding()
     assert.equal(await open.count(), 0)

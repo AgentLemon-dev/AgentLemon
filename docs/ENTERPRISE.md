@@ -21,6 +21,12 @@ npx tsx scripts/verify-enterprise-domain.ts PROJECT_ID REGISTRATION_UID
 
 Never expose admin credentials to the browser.
 
+## The workspace
+
+`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library) and `?workspace=access` (Employee access, with requests to join at the top). Members only have the library, so the page takes them straight there. These screens decide what is shown; `firestore.rules` decides what is allowed.
+
+The library shows items as cards grouped by team. The team is the item's `category` field, which the form labels "Team". Upper and lower case count as the same team, and items without one are listed last under "No team".
+
 ## Data and access
 
 Enterprise data resides in enterprise_orgs/{domain}/items, never in public agent or skill collections. Firestore stores file bytes privately with a 256 KiB per-file limit. Files are downloaded through authenticated Firestore reads, never public URLs. Members can edit/delete their own items; admins can manage all items and employee access. Firebase rules enforce access on all operations and require a verified email matching the tenant domain. Downloads are inert attachments: files are not executed or rendered.
