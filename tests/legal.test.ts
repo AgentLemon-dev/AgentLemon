@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as React from 'react'
 import {
@@ -13,6 +14,7 @@ import {
   TERMS_VERSION,
   legalNotReadyForDeploy,
   LEGAL_VERSION,
+  REPORT_REASONS,
   newReportNumber,
   parseReportNumber,
   readTermsAgreement,
@@ -182,4 +184,10 @@ test('signing in only to delete is remembered until it is switched off', () => {
   assert.equal(isDeleteOnly(store), true)
   setDeleteOnly(store, false)
   assert.equal(isDeleteOnly(store), false)
+})
+
+test('the database rules accept every reason the report form offers', () => {
+  const rules = readFileSync('firestore.rules', 'utf8')
+  const list = REPORT_REASONS.map((r) => `'${r.value}'`).join(', ')
+  assert.ok(rules.includes(`d.reason in [${list}]`))
 })

@@ -90,6 +90,7 @@ export function takeTick(
 
 /** Why someone is reporting. `other` needs details; the rest may add them. */
 export const REPORT_REASONS = [
+  { value: 'intimate-image', label: 'Intimate image without consent' },
   { value: 'illegal', label: 'Illegal content' },
   { value: 'harmful', label: 'Harmful or dangerous' },
   { value: 'harassment', label: 'Harassment or hate' },

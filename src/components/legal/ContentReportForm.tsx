@@ -29,6 +29,8 @@ export function ContentReportForm({
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [number, setNumber] = useState<string | null>(null)
+  // Only the address is asked for: nobody should have to describe the image.
+  const intimate = reason === 'intimate-image'
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,7 +50,7 @@ export function ContentReportForm({
       const sent = await submitContentReport({
         reason,
         location: where.slice(0, 2048),
-        details: details.trim(),
+        details: intimate ? '' : details.trim(),
         contactEmail: contactEmail.trim(),
         pagePath: window.location.pathname.slice(0, 2048),
         ...(user ? { uid: user.uid } : {}),
@@ -111,22 +113,29 @@ export function ContentReportForm({
         />
       </label>
 
-      <label htmlFor={`${id}-details`} className="block space-y-1.5">
-        <span className="font-medium">
-          Details {reason === 'other' ? '(required)' : '(optional)'}
-        </span>
-        <textarea
-          id={`${id}-details`}
-          className={fieldClass}
-          value={details}
-          onChange={(event) => setDetails(event.target.value)}
-          maxLength={2000}
-          rows={5}
-        />
-        <span className="block text-xs text-fg-muted">
-          Up to 2,000 characters
-        </span>
-      </label>
+      {intimate ? (
+        <p className="rounded-xl border border-line bg-surface-2 p-3 text-sm">
+          Tell us only where it is. Please do not upload, copy or describe the
+          image.
+        </p>
+      ) : (
+        <label htmlFor={`${id}-details`} className="block space-y-1.5">
+          <span className="font-medium">
+            Details {reason === 'other' ? '(required)' : '(optional)'}
+          </span>
+          <textarea
+            id={`${id}-details`}
+            className={fieldClass}
+            value={details}
+            onChange={(event) => setDetails(event.target.value)}
+            maxLength={2000}
+            rows={5}
+          />
+          <span className="block text-xs text-fg-muted">
+            Up to 2,000 characters
+          </span>
+        </label>
+      )}
 
       <label htmlFor={`${id}-email`} className="block space-y-1.5">
         <span className="font-medium">Your email (optional)</span>

@@ -299,5 +299,63 @@ for (const width of [1440, 375]) {
     assert.equal(stored.get('status'), 'new')
     assert.equal(stored.get('uid'), undefined)
     assert.equal(stored.get('reason'), 'harmful')
+
+    // 7. An intimate image: only the address is asked for.
+    await guest.reload({ waitUntil: 'load' })
+    await guest.getByLabel(/What is the problem/).selectOption('intimate-image')
+    assert.equal(await guest.getByLabel(/Details/).count(), 0)
+    await guest.getByLabel(/Where is it/).fill(`${preview}/skills/other-skill`)
+    await shot(guest, `${width}-16-intimate-report`)
+    await guest.getByRole('button', { name: 'Send report' }).click()
+    const urgent = (await guest.getByTestId('report-number').innerText()).slice(
+      2,
+    )
+    const report = await db.doc(`content_reports/${urgent}`).get()
+    assert.equal(report.get('reason'), 'intimate-image')
+    assert.equal(report.get('details'), '')
+
+    // 8. The admin inbox lists it first and marks it, above a newer report.
+    await db
+      .doc(`content_reports/ZZZZ${stamp.slice(-4).replace(/[01]/g, '2')}`)
+      .set({
+        reason: 'spam',
+        location: 'a newer report',
+        details: '',
+        contactEmail: '',
+        pagePath: '/report-content',
+        status: 'new',
+        createdAt: FieldValue.serverTimestamp(),
+      })
+    const adminEmail = `admin-${width}-${stamp}@example.com`
+    const admin = await accounts.createUser({
+      email: adminEmail,
+      password,
+      emailVerified: true,
+    })
+    await db.doc(`admins/${admin.uid}`).set({})
+    await db.doc(`users/${admin.uid}/private/terms_agreement`).set({
+      terms_schema_version: 1,
+      version: 'draft+draft',
+      agreed_at: FieldValue.serverTimestamp(),
+    })
+    const desk = await browser.newPage({ viewport: { width, height } })
+    await desk.addInitScript(() =>
+      localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+    )
+    await desk.goto(`${preview}/skills/new`, { waitUntil: 'load' })
+    const entry = desk
+      .getByRole('dialog')
+      .filter({ has: desk.getByRole('checkbox') })
+    await entry.getByLabel('Email').fill(adminEmail)
+    await entry.getByLabel('Password', { exact: true }).fill(password)
+    await entry.getByRole('checkbox').check()
+    await entry.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await entry.waitFor({ state: 'hidden' })
+    await desk.goto(`${preview}/admin/content-reports`, { waitUntil: 'load' })
+    const first = desk.getByRole('article').first()
+    await first
+      .getByText('Urgent: intimate image shared without consent')
+      .waitFor()
+    await shot(desk, `${width}-17-admin-urgent`)
   })
 }

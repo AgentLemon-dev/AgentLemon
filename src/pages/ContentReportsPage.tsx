@@ -71,6 +71,10 @@ function AdminGate() {
   return <Inbox />
 }
 
+const isUrgent = (report: ContentReport) =>
+  report.reason === 'intimate-image' &&
+  (report.status === 'new' || report.status === 'reviewing')
+
 function Inbox() {
   const [reports, setReports] = useState<ContentReport[] | null>(null)
   const [error, setError] = useState('')
@@ -88,11 +92,14 @@ function Inbox() {
   )
 
   const needle = search.trim().toUpperCase().replace(/^R-/, '')
-  const visible = (reports ?? []).filter(
-    (report) =>
-      (filter === 'all' || report.status === filter) &&
-      (!needle || report.id.includes(needle)),
-  )
+  // Open intimate image reports come first, whatever their age.
+  const visible = (reports ?? [])
+    .filter(
+      (report) =>
+        (filter === 'all' || report.status === filter) &&
+        (!needle || report.id.includes(needle)),
+    )
+    .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)))
 
   async function change(report: ContentReport, status: ContentReportStatus) {
     setBusy(report.path)
@@ -154,8 +161,18 @@ function Inbox() {
         {visible.map((report) => (
           <article
             key={report.path}
-            className="rounded-xl border border-line/55 bg-surface p-4"
+            className={cn(
+              'rounded-xl border bg-surface p-4',
+              isUrgent(report)
+                ? 'border-2 border-danger-text'
+                : 'border-line/55',
+            )}
           >
+            {isUrgent(report) && (
+              <p className="mb-2 font-semibold text-danger-text">
+                Urgent: intimate image shared without consent
+              </p>
+            )}
             <h2 className="font-mono text-base font-semibold">
               {showReportNumber(report.id)}{' '}
               <span className="font-sans text-sm font-normal text-fg-muted">

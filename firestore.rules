@@ -1583,7 +1583,7 @@ service cloud.firestore {
           'reason', 'location', 'details', 'contactEmail', 'pagePath', 'createdAt', 'status', 'uid'
         ])
         && d.reason is string
-        && d.reason in ['illegal', 'harmful', 'harassment', 'copyright', 'private-info', 'spam', 'other']
+        && d.reason in ['intimate-image', 'illegal', 'harmful', 'harassment', 'copyright', 'private-info', 'spam', 'other']
         && d.location is string && d.location.size() >= 3 && d.location.size() <= 2048
         && d.location.matches('[\\s\\S]*[^\\s][\\s\\S]*')
         && d.details is string && d.details.size() <= 2000
