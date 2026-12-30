@@ -2,6 +2,7 @@ import { useEmulators } from '@/lib/firebaseAuthInstance'
 import { CONNECTOR_ORIGIN } from './connectorConfig'
 
 type Work =
+  | { kind: 'picture'; id?: string }
   | { kind: 'agent' | 'skill' | 'council'; id: string }
   | { kind: 'freeze' | 'stack' | 'removal' }
 

@@ -15,6 +15,8 @@ import {
   type Firestore,
 } from 'firebase-admin/firestore'
 import type { Auth } from 'firebase-admin/auth'
+import { getStorage } from 'firebase-admin/storage'
+import { erasePictures } from './pictureReview'
 import { readOfficial } from './officialAccount'
 
 export type ItemCollection = 'agents' | 'skills' | 'councils'
@@ -528,6 +530,15 @@ export async function eraseAccount(
     // decides (docs/ACCOUNT_DELETION.md, open question 1).
     if (email)
       await remove('test account entry', db.doc(`test_accounts/${email}`))
+  })
+
+  await step('profile pictures', async () => {
+    if (dry || !(await db.doc('config/pictures').get()).exists) return
+    const bucket = getStorage(auth.app).bucket(
+      auth.app.options.projectId + '.firebasestorage.app',
+    )
+    await erasePictures(db, bucket, uid)
+    await db.doc('picture_locks/' + uid).delete()
   })
 
   // 7. Profile, settings and the username, then the sign-in itself.

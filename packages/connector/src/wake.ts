@@ -199,7 +199,9 @@ export function createWake(options: WakeOptions = {}) {
         started.add(change)
         const woken = await dispatch(
           env,
-          'safety-review.yml',
+          input?.kind === 'picture'
+            ? 'profile-pictures.yml'
+            : 'safety-review.yml',
           undefined,
           fetcher,
         )
@@ -211,6 +213,27 @@ export function createWake(options: WakeOptions = {}) {
       }
       const fresh = (updateTime: string) =>
         now() - Date.parse(updateTime) < FRESH_MS
+      if (input?.kind === 'picture') {
+        if (input.id === 'admin') {
+          if (!(await db.getFields(`admins/${uid}`, ['role'])))
+            return answer(403)
+          return review(`pictures/admin/${uid}/${Math.floor(now() / 30000)}`)
+        }
+        const path =
+          input.id === 'photo' || input.id === 'banner'
+            ? `picture_images/${uid}_${input.id}`
+            : input.id === 'wipe'
+              ? `picture_wipes/${uid}`
+              : `picture_jobs/${uid}`
+        const found = await db.getFields(path, ['state', 'removed', 'at'])
+        return found &&
+          fresh(found.updateTime) &&
+          (found.fields.removed === true ||
+            ['pending', 'cancel'].includes(String(found.fields.state)) ||
+            input.id === 'wipe')
+          ? await review(`${path}@${found.updateTime}`)
+          : answer(200)
+      }
       if (input?.kind === 'stack') {
         // The same workflow reads new public stack names (stackReview.ts).
         if (!caller.confirmed) return answer(403)
