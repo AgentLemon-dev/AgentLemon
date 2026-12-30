@@ -1,18 +1,31 @@
 # AgentLemon Enterprise
 
-The /enterprise route uses existing Firebase Authentication. A verified employee registers a domain or requests access to an existing organization. The first administrator must prove control of the organization's DNS. An administrator approves subsequent verified employees and can disable or promote accounts. An admin cannot change their own membership; disabled users cannot request a new membership.
+The /enterprise route uses existing Firebase Authentication. A verified employee registers a domain or requests access to an existing organization. The first administrator must prove control of the organization's DNS, which a scheduled job checks. An administrator approves subsequent verified employees and can disable or promote accounts. An admin cannot change their own membership; disabled users cannot request a new membership.
 
-## Operator configuration
+## How a company joins
 
-Deploy the updated Firestore rules to the same Firebase project as the website before publishing the frontend. No public catalog, exporter, or hosting data changes are required.
+1. Someone chooses "Register your company" (`/enterprise?setup`), signs in with a verified work email and enters the company's name. Personal email providers are turned away, with a button to sign out and use a work email.
+2. The page shows a DNS TXT record: name `_agentlemon-enterprise`, value `agentlemon-enterprise=<code>`. They, or whoever manages the company's DNS, add it. The code stays the same when they come back.
+3. `.github/workflows/enterprise-verification.yml` runs `scripts/enterpriseRegistrations.ts`, which looks for the record. The connector Worker starts it every 30 minutes; GitHub's own timer is the backup. When the code is found it creates the workspace, makes that person its administrator and removes the registration. The open page updates by itself.
+4. Colleagues sign in with the same email domain and choose "Request workspace access". The administrator approves them under Employee access.
 
-For each new organization, the registration form produces a DNS TXT challenge. An authorized operator should confirm the organization is legitimate, the applicant is authorized to administer it, and the domain is not a shared consumer email provider. The applicant adds the TXT record and supplies their registration reference. Using a trusted environment with Firebase Admin application default credentials for the correct project, run:
+If a colleague registers a company that already has a workspace, the registration becomes an access request. Nobody but the first proven person becomes an administrator without an existing administrator's approval.
+
+The job needs the `FIREBASE_SERVICE_ACCOUNT` repository secret that the other jobs use. It checks the verified Firebase email, that the account is neither disabled nor frozen, the DNS proof, and that the registration did not change meanwhile. The repository's logs are public, so it prints counts only: never a company, domain, email or account id. Records under the earlier name, `_agentforce-enterprise` with `agentforce-enterprise=<code>`, still count.
+
+DNS proof replaces the operator's manual check. An operator can still check one registration by hand, from a trusted environment with Firebase Admin application default credentials:
 
 ```sh
 npx tsx scripts/verify-enterprise-domain.ts PROJECT_ID REGISTRATION_UID
 ```
 
-The script validates the verified Firebase email, DNS proof, and unchanged registration, then atomically creates the organization and its administrator. The domain can only be registered once. Do not expose admin credentials or deploy this script to the browser. Configure your enterprise support channel and communicate its contact details before launch.
+Never expose admin credentials to the browser.
+
+## The workspace
+
+`/enterprise?workspace` is the administrator's home screen, with a door to each part: `?workspace=library` (Company library) and `?workspace=access` (Employee access, with requests to join at the top). Members only have the library, so the page takes them straight there. These screens decide what is shown; `firestore.rules` decides what is allowed.
+
+The library shows items as cards grouped by team. The team is the item's `category` field, which the form labels "Team". Upper and lower case count as the same team, and items without one are listed last under "No team".
 
 ## Data and access
 
@@ -23,6 +36,10 @@ The dashboard reads the library and employee lists in bounded pages of 50. Large
 ## Verification
 
 Run npm run typecheck, npm run lint, npm test and npm run test:firestore. Verify registration with a real DNS domain in a staging project before deployment.
+
+## Enterprise tour
+
+`/enterprise?tour` is a walkthrough anyone can open without an account. Its four screens (`?tour`, `?tour=library`, `?tour=access`, `?tour=finish`) use made-up data from `src/components/enterprise/EnterpriseTour.tsx` and share their look with the real workspace through `workspaceParts.tsx`. Approvals and access changes last until the page is reloaded. It never calls Firestore, and adding and downloading files are turned off.
 
 ## Enterprise Demo
 

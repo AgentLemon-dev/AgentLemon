@@ -82,8 +82,9 @@ export function DeleteAccount() {
       <h3 className="text-base font-semibold text-fg">Delete your account</h3>
       <p className="mt-2 text-fg-muted">
         This erases your sign-in, your profile, every item you made and its old
-        versions, your comments and room messages, your votes, bookmarks,
-        follows and connected AI apps. There is no way to get it back.
+        versions, your comments and room messages, your votes, Liked list,
+        bookmarks, follows and connected AI apps. There is no way to get it
+        back.
       </p>
       <p className="mt-2 text-fg-muted">
         It finishes within a day. Copies in our weekly backups are removed

@@ -20,6 +20,7 @@ import {
   type TestAccountMode,
 } from '@/lib/testAccounts'
 import { getFirebaseServices } from '@/lib/firebase'
+import { wipeProfileRecords } from '../lib/profileWipe'
 import { readOfficialUid } from '@/services/officialAccount'
 
 export interface TestAccountEntry {
@@ -200,15 +201,14 @@ export async function wipeOwnAccount(uid: string): Promise<string[]> {
     'stack_pins',
     'bell_seen',
     'work_categories',
+    'saved_copies',
   ])
     await step(name, () => deleteDoc(doc(db, 'users', uid, 'private', name)))
-  for (const path of [
-    ['account_privacy', uid],
-    ['profile_details', uid],
-    ['profile_saves', uid],
-    ['profile_stacks', uid],
-  ] as const)
-    await step(path[0], () => deleteDoc(doc(db, path[0], path[1])))
+  await wipeProfileRecords(async (name) => {
+    const before = problems.length
+    await step(name, () => deleteDoc(doc(db, name, uid)))
+    return problems.length === before
+  })
 
   // The username and the profile go together, so the name is free again.
   await step('profile', async () => {

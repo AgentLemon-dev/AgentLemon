@@ -3,13 +3,10 @@ import {
   useSkillHasScripts,
 } from '@/components/skills/ScriptNotice'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, Copy } from 'lucide-react'
+import { Check, ChevronDown, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { BookmarkButton } from '@/components/profile/BookmarkButton'
 import { textLink } from '@/components/studio/parts'
-import { agentRepository } from '@/lib/agentRepository'
 import { appLabel, copyItem } from '@/lib/stacks'
-import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
 import type { AgentManifest } from '@/types/agent'
 import type { SkillManifest } from '@/types/skill'
@@ -22,31 +19,13 @@ import {
   workItemKey,
   type WorkCategoriesDoc,
 } from '@/lib/workCategories'
+import { loadPublicManifest, saveCouncil, saveItem } from '@/services/saveCopy'
 import { HoverExplainer, InfoExplainer, explainers } from './SaveExplainer'
 import { cn, primaryButtonClass } from '../ui'
 
 type Manifest = AgentManifest | SkillManifest
 
-export const copyId = (id: string) =>
-  id.slice(0, 1400).replace(/-+$/, '') +
-  '-copy-' +
-  crypto.randomUUID().slice(0, 8)
-
-/** The public manifest of an agent or skill, for places that only know its id. */
-export async function loadPublicManifest(
-  kind: 'agent' | 'skill',
-  id: string,
-): Promise<Manifest> {
-  if (kind === 'agent') {
-    const agent = await agentRepository.getAgent(id)
-    if (!agent) throw new Error('This agent is no longer public.')
-    return agent
-  }
-  const { skills } = await skillRepository.listSkills()
-  const entry = skills.find((skill) => skill.id === id)
-  if (!entry) throw new Error('This skill is no longer public.')
-  return skillRepository.getSkillVersion(id, entry.version)
-}
+export { loadPublicManifest }
 
 const base =
   'inline-flex items-center justify-center gap-2 rounded-full bg-surface-2 font-semibold text-fg transition duration-200 hover:-translate-y-0.5 hover:shadow-lift disabled:cursor-not-allowed disabled:opacity-50'
@@ -74,13 +53,12 @@ export async function withProfile<T>(
 }
 
 /**
- * Make my version, for a public agent or skill (README section 4, 2026-12-16
- * and 2026-12-17). The menu asks two things: which work category the copy goes
- * in, and which AIs load it. Confirming makes a private copy in My items and
- * places that copy there. Nothing is pinned: a copy never follows the author.
- * To follow the author's updates, people use Bookmark instead. Beside it sit
- * the item's Install button (passed in, shown first as the one primary
- * action) and the Bookmark icon. Firestore code loads only when the menu opens.
+ * Save, for a public agent, skill or council (README section 4, 2026-12-29).
+ * The menu asks which work category the copy goes in and which AIs load it.
+ * Saving makes a private copy (a council's members too) and remembers the
+ * original, so the bell can say when it changes. The copy never changes by
+ * itself. Beside it sits the item's Install button, passed in and shown first
+ * as the one primary action. Firestore code loads only when the menu opens.
  */
 export function ItemSaveActions({
   kind,
@@ -89,12 +67,15 @@ export function ItemSaveActions({
   compact = false,
   id,
   install,
+  members,
 }: {
-  /** The public item's id. Shows a Bookmark icon for the Bookmarks tab. */
+  /** The public item's id. Needed to save a council. */
   id?: string
-  kind: 'agent' | 'skill'
-  /** Resolves to the full manifest. Called when the menu is confirmed. */
-  load: () => Promise<Manifest>
+  kind: 'agent' | 'skill' | 'council'
+  /** Resolves to the full manifest. Not used for a council. */
+  load?: () => Promise<Manifest>
+  /** A council's members, listed in the menu so it is clear what is copied. */
+  members?: { name: string; kind: 'agent' | 'skill' }[]
   /** False while a skill's files are still loading. */
   ready?: boolean
   compact?: boolean
@@ -122,7 +103,7 @@ export function ItemSaveActions({
 
   const scripts = useSkillHasScripts(kind === 'skill' ? id : undefined)
   const size = compact ? 'h-9 px-3 text-xs' : 'h-11 px-4 text-sm sm:px-6'
-  const noun = kind === 'agent' ? 'agent' : 'skill'
+  const noun = kind
   const text = explainers(kind)
 
   useEffect(() => {
@@ -144,37 +125,22 @@ export function ItemSaveActions({
   function allowed() {
     if (!user) {
       openSignIn({
-        reason: `Sign in to make your own version of this ${noun}.`,
+        reason: `Sign in to save this ${noun}.`,
       })
       return false
     }
     if (!user.emailVerified) {
       setError(
-        `Confirm your email address before making your own version of a ${noun}. Settings can send the link again.`,
+        `Confirm your email address before saving a ${noun}. Settings can send the link again.`,
       )
       return false
     }
     return true
   }
 
-  async function makeCopy(manifest: Manifest): Promise<string> {
-    const newId = copyId(manifest.id)
-    if (kind === 'agent') {
-      const { createAgent } = await import('@/services/agents')
-      await createAgent({
-        ...(manifest as AgentManifest),
-        id: newId,
-        visibility: 'private',
-      })
-    } else {
-      const { createSkill } = await import('@/services/skills')
-      await createSkill({
-        ...(manifest as SkillManifest),
-        id: newId,
-        visibility: 'private',
-      })
-    }
-    return newId
+  async function makeCopy(): Promise<string> {
+    if (kind === 'council') return saveCouncil(id!)
+    return saveItem(kind, await load!())
   }
 
   async function openMenu() {
@@ -239,11 +205,8 @@ export function ItemSaveActions({
     setError('')
     let madeId = copy
     try {
-      const manifest = await load()
       if (!madeId) {
-        const { result, madeHandle: made } = await withProfile(user, () =>
-          makeCopy(manifest),
-        )
+        const { result, madeHandle: made } = await withProfile(user, makeCopy)
         madeId = result
         setCopy(result)
         if (made) setMadeHandle(made)
@@ -296,10 +259,10 @@ export function ItemSaveActions({
       const message =
         caught instanceof Error
           ? caught.message
-          : `Could not make your version of this ${noun}.`
+          : `Could not save this ${noun}.`
       setError(
         madeId
-          ? `Your version is in My items, but it could not be placed: ${message} Place it on the Stacks page.`
+          ? `Your copy is in My items, but it could not be placed: ${message} Place it on the Stacks page.`
           : message,
       )
     } finally {
@@ -345,9 +308,9 @@ export function ItemSaveActions({
               {done ? (
                 <Check className="size-4" aria-hidden="true" />
               ) : (
-                <Copy className="size-4" aria-hidden="true" />
+                <Plus className="size-4" aria-hidden="true" />
               )}
-              {done ? 'Made yours' : busy ? 'Making…' : 'Make my version'}
+              {done ? 'Saved' : busy ? 'Saving…' : 'Save'}
               {!done && !busy && (
                 <ChevronDown className="size-4" aria-hidden="true" />
               )}
@@ -356,12 +319,35 @@ export function ItemSaveActions({
           {open && (
             <div
               role="group"
-              aria-label={`Make your own version of this ${noun}`}
+              aria-label={`Save this ${noun}`}
               className="fixed inset-x-4 bottom-4 z-40 max-h-[80vh] overflow-y-auto border border-line bg-surface text-sm shadow-lift sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[22rem]"
             >
               <p className="px-4 pt-3 text-xs uppercase tracking-wide text-fg-muted">
-                Your own copy, in My items
+                Your own private copy
               </p>
+              {members && (
+                <div className="px-4 pt-3">
+                  <p className="pb-1 text-xs font-semibold text-fg">
+                    Saves the council and all {members.length} members
+                  </p>
+                  <ul>
+                    {members.map((member) => (
+                      <li
+                        key={`${member.kind}:${member.name}`}
+                        className="flex items-center gap-2 py-1"
+                      >
+                        <Check className="size-4 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {member.name}
+                        </span>
+                        <span className="ml-auto text-xs text-fg-muted">
+                          {member.kind}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <fieldset>
                 <legend className={legend}>1. Which category?</legend>
                 {categories === null ? (
@@ -378,7 +364,7 @@ export function ItemSaveActions({
                         <label className={row}>
                           <input
                             type="radio"
-                            name="make-category"
+                            name="save-category"
                             checked={category === entry.id}
                             onChange={() => setCategory(entry.id)}
                             className="size-5 shrink-0 accent-fg"
@@ -394,7 +380,7 @@ export function ItemSaveActions({
                         <label className={row}>
                           <input
                             type="radio"
-                            name="make-category"
+                            name="save-category"
                             checked={category === NEW}
                             onChange={() => setCategory(NEW)}
                             className="size-5 shrink-0 accent-fg"
@@ -469,7 +455,13 @@ export function ItemSaveActions({
                   </ul>
                 )}
               </fieldset>
-              <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
+              <p className="border-t border-line px-4 pt-3 text-xs text-fg-muted">
+                {kind === 'council'
+                  ? 'The bell tells you when the council or a member changes.'
+                  : 'The bell tells you when the original changes.'}{' '}
+                Your copy never changes unless you say so.
+              </p>
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
                 <span className="min-w-0 text-xs text-fg-muted [overflow-wrap:anywhere]">
                   {summary}
                 </span>
@@ -479,19 +471,18 @@ export function ItemSaveActions({
                   disabled={!!newProblem || categories === null}
                   onClick={() => void confirm()}
                 >
-                  Make it
+                  Save
                 </button>
               </div>
             </div>
           )}
         </div>
-        {id && <BookmarkButton kind={kind} id={id} compact={compact} explain />}
         {id && <InfoExplainer kind={kind} />}
       </div>
       {scripts && <ScriptNotice compact={compact} />}
       {copy && (
         <p role="status" className="text-xs text-fg-muted">
-          Your version is in{' '}
+          Saved. Your private copy is in{' '}
           <Link to="/me" className={textLink}>
             My items
           </Link>
@@ -499,7 +490,7 @@ export function ItemSaveActions({
           {placed && placed.stacks.length > 0
             ? `, on ${placed.stacks.join(' and ')}`
             : ''}
-          . Edit it any time; the author’s updates won’t change it.
+          . The bell tells you if the original changes.
           {madeHandle && (
             <>
               {' '}

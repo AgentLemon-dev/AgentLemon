@@ -228,6 +228,7 @@ test('the scheduled handler runs the trigger through the Worker runtime hooks', 
           'account-freeze.yml/dispatches',
           'safety-watch.yml/dispatches',
           'account-deletion.yml/dispatches',
+          'enterprise-verification.yml/dispatches',
           'abuse-watch.yml/dispatches',
         ],
       )

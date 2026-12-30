@@ -16,17 +16,38 @@ export async function createAgent(manifest: AgentManifest) {
   return (await store()).createAgent(manifest)
 }
 export async function updateAgent(manifest: AgentManifest) {
-  return (await store()).updateAgent(manifest)
+  await (await import('./copyLocks')).assertUnlocked('agent', manifest.id)
+  const items = await store()
+  // The rules take a visibility change and an edit of a live public item only
+  // one at a time, and a private account's form cannot keep it Public.
+  if (manifest.visibility !== 'public') {
+    const live = await items.getAgentRecord(manifest.id)
+    if (live?.visibility === 'public') {
+      const { isAccountPrivate } = await import('./follows')
+      if (await isAccountPrivate(live.owner_uid))
+        await items.setAgentVisibility(manifest.id, manifest.visibility)
+    }
+  }
+  return items.updateAgent(manifest)
 }
 export async function setAgentVisibility(
   agentId: string,
   visibility: AgentManifest['visibility'],
   reviewed?: AgentRecord,
 ) {
-  return (await store()).setAgentVisibility(agentId, visibility, reviewed)
+  const items = await store()
+  const locks = await import('./copyLocks')
+  if (await locks.isLocked('agent', agentId)) {
+    const live = await items.getAgentRecord(agentId)
+    const { opensWider, LOCKED_TEXT } = await import('../lib/pulled')
+    if (!live || opensWider(live.visibility, visibility))
+      throw new Error(LOCKED_TEXT)
+  }
+  return items.setAgentVisibility(agentId, visibility, reviewed)
 }
 export async function deleteAgent(agentId: string) {
-  return (await store()).deleteAgent(agentId)
+  await (await store()).deleteAgent(agentId)
+  await (await import('./copyLocks')).forgetCopy('agent', agentId)
 }
 export async function getAgentRecord(agentId: string) {
   return (await store()).getAgentRecord(agentId)

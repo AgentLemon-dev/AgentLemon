@@ -1,3 +1,6 @@
+import { LockedNotice, useSavedCopy } from '@/components/me/SavedOrigin'
+import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
+import { choicesFor } from '@/lib/privateAccount'
 import { FolderOpen, Loader2, Upload } from 'lucide-react'
 import {
   useDeferredValue,
@@ -104,8 +107,10 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   const { reviewBeforeSharing, publishingReview } =
     usePublishingReview<SkillManifest>()
   const { user, needsEmailVerification } = useAuth()
+  const isPrivate = useAccountPrivate()
   const { go } = useRoute()
   const editing = editId !== null
+  const savedCopy = useSavedCopy('skill', editId ?? '')
   const ids = useId()
   const officialUid = useOfficialUid(!!user)
 
@@ -277,6 +282,12 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     [checked],
   )
 
+  // A draft that was Public falls back to Friends once the account is private.
+  useEffect(() => {
+    if (isPrivate && draft.visibility === 'public')
+      setDraft((current) => ({ ...current, visibility: 'friends' }))
+  }, [isPrivate, draft.visibility])
+
   function update(patch: Partial<SkillDraft>) {
     setDraft((current) => ({ ...current, ...patch }))
     setSaved(null)
@@ -445,11 +456,12 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   async function savePrepared(manifest: SkillManifest) {
     setSaving(true)
     try {
-      const result = await saveSkill(
-        skillsApi,
-        manifest,
-        moveFrom ? null : live,
-      )
+      const save = () => saveSkill(skillsApi, manifest, moveFrom ? null : live)
+      const result = moveFrom
+        ? await (
+            await import('@/services/copyLocks')
+          ).createCopyAtAddress('skill', moveFrom, manifest.id, save)
+        : await save()
       if (result.kind === 'created') {
         flash = result.message
         if (moveFrom && live) {
@@ -509,6 +521,19 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   }
 
   /* ----- rendering ----- */
+
+  // A copy of an item removed as harmful can only be deleted.
+  if (editing && savedCopy.locked)
+    return (
+      <div className="mt-4 space-y-3">
+        <LockedNotice />
+        <p>
+          <Link to="/me" className={textLink}>
+            Go to My items
+          </Link>
+        </p>
+      </div>
+    )
 
   if (load.state === 'loading' || (editing && officialUid === undefined))
     return (
@@ -848,8 +873,8 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             Who can see this skill?
           </legend>
           <div className="space-y-2">
-            {SKILL_VISIBILITY_CHOICES.map(
-              ({ value, label, line, icon: Icon }) => (
+            {choicesFor(SKILL_VISIBILITY_CHOICES, isPrivate).map(
+              ({ value, label, line, icon: Icon, disabled }) => (
                 <label
                   key={value}
                   className="flex cursor-pointer gap-3 rounded-3xl border border-line bg-surface p-4 has-[:checked]:border-accent-fg has-[:checked]:bg-accent/10"
@@ -859,6 +884,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
                     name={`${ids}-visibility`}
                     value={value}
                     checked={draft.visibility === value}
+                    disabled={disabled}
                     onChange={() => update({ visibility: value })}
                     className="mt-1 size-4 accent-[var(--lm-accent)]"
                   />

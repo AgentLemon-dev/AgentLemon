@@ -167,6 +167,7 @@ export function AgentDetailModal({
   const install = (
     <InstallDialog
       kind="Agent"
+      copy={{ kind: 'agent', id: agent.id }}
       name={agent.name}
       directText={agentInstallText(agent)}
       restricted={!installable}

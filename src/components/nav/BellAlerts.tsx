@@ -1,6 +1,4 @@
-import { Check, Copy } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { copyText, COPY_CONFIRMATION_MS } from '@/lib/clipboard'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   findSavedUpdates,
   FOLLOWERS_SEEN_KEY,
@@ -8,7 +6,6 @@ import {
   followRequestAlerts,
   markSeen,
   stampFirstSeen,
-  savedUpdatePrompt,
   type BellAlert,
   type FollowRequestAlert,
   type NewFollowersAlert,
@@ -17,6 +14,7 @@ import {
   type PublicItem,
 } from '@/lib/bellAlerts'
 import { agentRepository } from '@/lib/agentRepository'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { skillRepository } from '@/lib/skillRepository'
 import { Link } from '@/router/Router'
 
@@ -87,6 +85,8 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
         const keys = (saves?.items ?? []).filter(
           (key) => !key.startsWith('council:'),
         )
+        // Nothing liked: forget old versions, so liking again starts fresh.
+        if (saves && keys.length === 0) saved = {}
         if (keys.length > 0 && doc) {
           const [skills, agents] = await Promise.all([
             skillRepository.listSkills(),
@@ -98,12 +98,16 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
               current.set(`skill:${s.id}`, {
                 version: s.version,
                 name: s.name,
+                author: s.author.handle,
+                authorUid: s.author.uid,
                 updated: s.stats.updated_at,
               })
             for (const a of agents)
               current.set(`agent:${a.id}`, {
                 version: a.version,
                 name: a.name,
+                author: a.author.handle,
+                authorUid: a.author.uid,
                 updated: a.stats.updated_at,
               })
             const result = findSavedUpdates(keys, current, saved, pins.keys)
@@ -259,7 +263,29 @@ export function useBellAlerts(uid: string, pins: PinInfo | null) {
     [persist, remove],
   )
 
-  return { alerts, pinAt, people, remove, dismissSaved, dismissFollowers }
+  // Nothing from someone the person has blocked.
+  const blocked = useBlockedUsers()
+  const shown = useMemo(
+    () =>
+      alerts.filter(
+        (alert) =>
+          alert.kind !== 'saved-version' ||
+          !isBlockedUser(blocked, {
+            uid: alert.authorUid,
+            handle: alert.author,
+          }),
+      ),
+    [alerts, blocked],
+  )
+
+  return {
+    alerts: shown,
+    pinAt,
+    people,
+    remove,
+    dismissSaved,
+    dismissFollowers,
+  }
 }
 
 const pill =
@@ -267,6 +293,7 @@ const pill =
 const primary =
   'inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink'
 
+/** A liked item was updated. It follows the author, so nothing to choose. */
 export function SavedAlertRow({
   alert,
   onDismiss,
@@ -276,36 +303,19 @@ export function SavedAlertRow({
   onDismiss: (alert: SavedVersionAlert) => void
   onNavigate: () => void
 }) {
-  const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
-  async function copy() {
-    const result = await copyText(savedUpdatePrompt(alert))
-    if (result === 'copied') {
-      setCopied(true)
-      setFailed(false)
-      window.setTimeout(() => setCopied(false), COPY_CONFIRMATION_MS)
-    } else setFailed(true)
-  }
   return (
     <li className="space-y-2 border-b border-line px-4 py-3.5 last:border-b-0 max-md:rounded-2xl max-md:border-0 max-md:bg-surface">
       <p className="[overflow-wrap:anywhere]">
         <span className="mr-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-muted">
-          saved {alert.itemKind}
+          {alert.itemKind}
         </span>
         <span className="font-semibold">{alert.name}</span>
       </p>
-      <p className="font-mono text-[13px] text-fg-muted">
-        v{alert.from} → v{alert.to}
+      <p className="text-sm text-fg-muted">
+        {alert.itemKind === 'skill' ? 'A skill' : 'An agent'} you liked was
+        updated{alert.author ? ` by @${alert.author}` : ''}
       </p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void copy()} className={primary}>
-          {copied ? (
-            <Check className="size-4" aria-hidden="true" />
-          ) : (
-            <Copy className="size-4" aria-hidden="true" />
-          )}
-          {copied ? 'Copied' : 'Copy prompt'}
-        </button>
         <Link
           to={
             alert.itemKind === 'skill'
@@ -321,11 +331,6 @@ export function SavedAlertRow({
           Dismiss
         </button>
       </div>
-      {failed && (
-        <p role="alert" className="text-xs text-danger-text">
-          Could not copy. Try again.
-        </p>
-      )}
     </li>
   )
 }

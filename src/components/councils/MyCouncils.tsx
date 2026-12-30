@@ -1,3 +1,4 @@
+import { SavedOrigin } from '@/components/me/SavedOrigin'
 import { OwnStatus } from '@/components/verification/OwnStatus'
 import { useEffect, useState } from 'react'
 import { ReviewNote } from '@/components/review/ReviewNote'
@@ -129,6 +130,7 @@ export function MyCouncils({
             <p className="mt-1 break-all font-mono text-xs text-fg-muted">
               {item.id} · {item.members.length} members
             </p>
+            {!owner && <SavedOrigin kind="council" id={item.id} />}
             <p className="mt-2 line-clamp-3 text-sm text-fg-muted">
               {item.description}
             </p>

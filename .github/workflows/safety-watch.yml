@@ -1,7 +1,9 @@
 name: Safety watch
 
-# Hides items that reach 3 reports (docs/SAFETY_REVIEW.md). It only ever sets a
-# live item back to pending; an admin restores or takes it down on /review.
+# Hides items that reach 3 reports (docs/SAFETY_REVIEW.md): a live item goes back
+# to pending, and an admin restores or takes it down on /review. It also sets
+# shared copies of pulled items to private and deletes their edits waiting for
+# review (scripts/pulledCopies.ts). That reads private saved-copies records.
 on:
   schedule:
     - cron: '*/15 * * * *'

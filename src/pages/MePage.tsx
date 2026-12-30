@@ -79,7 +79,7 @@ export default function MePage() {
     { value: 'councils', label: 'Councils', count: counts.councils },
     {
       value: 'saved',
-      label: 'Bookmarks',
+      label: 'Liked',
       count: {
         count: savedCount ?? 0,
         hasMore: false,
@@ -133,10 +133,7 @@ export default function MePage() {
             My items
           </h2>
           <p className="mt-2 max-w-2xl text-fg-muted">
-            Your copies of agents, skills, and councils live here.{' '}
-            <strong className="font-medium text-fg">Bookmarks</strong> are links
-            to other people’s public items, and they update when the author
-            does.{' '}
+            Everything you made or saved lives here.{' '}
             <Link
               to="/stacks"
               className="font-medium text-accent-fg underline-offset-4 hover:underline"
@@ -185,7 +182,7 @@ export default function MePage() {
                   id="me-agents"
                   className="text-lg text-fg text-2xl font-semibold"
                 >
-                  Agents you made
+                  Your agents
                 </h2>
                 <Link to="/studio" className={primaryButton}>
                   New agent
@@ -203,7 +200,7 @@ export default function MePage() {
                   id="me-skills"
                   className="text-lg text-fg text-2xl font-semibold"
                 >
-                  Skills you made
+                  Your skills
                 </h2>
                 <Link to="/skills/new" className={primaryButton}>
                   New skill
@@ -236,13 +233,12 @@ export default function MePage() {
               className="space-y-3"
             >
               <h2 id="me-saved" className="text-2xl font-semibold text-fg">
-                Bookmarks
+                Liked
               </h2>
               <p className="text-fg-muted">
-                Links to other people’s public items. A bookmark follows the
-                author’s updates. To keep your own copy, press Save on the item
-                instead. The setting below decides who sees this tab on your
-                profile.
+                Items you gave a thumbs up. They always show the author’s
+                current version. One that is taken down drops off. To keep your
+                own copy, press Save on the item.
               </p>
               <MySaved onCount={setSavedCount} />
             </section>

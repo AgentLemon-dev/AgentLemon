@@ -518,5 +518,29 @@ export async function councilStore() {
   const { db, auth } = getFirebaseServices()
   await auth.authStateReady()
   if (!auth.currentUser) throw new Error('Sign in to access your councils.')
-  return createCouncilStore(db, auth.currentUser.uid)
+  const items = createCouncilStore(db, auth.currentUser.uid)
+  // The site's edits and shares refuse a locked copy (README section 4,
+  // 2026-12-29).
+  const locks = () => import('./copyLocks')
+  return {
+    ...items,
+    async update(...args: Parameters<typeof items.update>) {
+      await (await locks()).assertUnlocked('council', args[0].id)
+      return items.update(...args)
+    },
+    async setVisibility(...args: Parameters<typeof items.setVisibility>) {
+      const [id, visibility] = args
+      if (await (await locks()).isLocked('council', id)) {
+        const { opensWider, LOCKED_TEXT } = await import('../lib/pulled')
+        const live = await items.get(id)
+        if (!live || opensWider(live.visibility, visibility))
+          throw new Error(LOCKED_TEXT)
+      }
+      return items.setVisibility(...args)
+    },
+    async delete(id: string) {
+      await items.delete(id)
+      await (await locks()).forgetCopy('council', id)
+    },
+  }
 }

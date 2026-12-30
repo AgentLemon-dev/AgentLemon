@@ -184,7 +184,7 @@ export function WorkCategories({
                 aria-pressed={layout === value}
                 onClick={() => pickLayout(value)}
                 className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
+                  'inline-flex h-9 items-center gap-1.5 rounded-full px-3 sm:px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
                   layout === value
                     ? 'bg-fg text-page'
                     : 'text-fg-muted hover:text-fg',
@@ -246,8 +246,7 @@ export function WorkCategories({
         (total === 0 ? (
           <p className="text-fg-muted">
             You have no items yet. Save one from an AI chat, or open a public
-            skill, agent or council and choose Make my version. It shows up
-            here.
+            skill, agent or council and choose Save. It shows up here.
           </p>
         ) : (
           <StackGraph

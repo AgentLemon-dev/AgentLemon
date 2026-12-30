@@ -96,6 +96,7 @@ export function SkillDetail({
   const install = (
     <InstallDialog
       kind="Skill"
+      copy={{ kind: 'skill', id: skill.id }}
       name={skillTitle(skill)}
       directText={files && skillInstallText({ ...skill, files })}
       connectedText={connectable ? loadPrompt(skill) : undefined}

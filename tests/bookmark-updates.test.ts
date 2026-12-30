@@ -219,7 +219,7 @@ function setupNotices() {
 }
 
 test('get_my_stack and account_status list newer versions of the other bookmarks', async () => {
-  const { client, other, savedOnly } = setupNotices()
+  const { client, other } = setupNotices()
   const { access_token } = await client.connect()
   const call = async (name: string, args: object = {}) =>
     toolBody(await client.send(rpc(name, args), '/account/mcp', access_token))
@@ -227,31 +227,24 @@ test('get_my_stack and account_status list newer versions of the other bookmarks
   const items = (mine.notices as { item: string; where: string }[]).map(
     ({ item, where }) => `${item} ${where}`,
   )
-  assert.deepEqual(
-    items.sort(),
-    [
-      `agent:${other.id} other_stack`,
-      `agent:${savedOnly.id} saved_only`,
-    ].sort(),
-  )
+  // The Liked list is a site thing: it never reaches an AI.
+  assert.deepEqual(items, [`agent:${other.id} other_stack`])
   // The Claude-stack bookmark is covered by the pinned list, not repeated here.
   assert.ok(!items.some((line) => line.startsWith(key)))
   assert.match(mine.brief, /Newer versions of the user's other bookmarks/)
   assert.match(mine.brief, /Never switch on your own/)
   const status = await call('account_status')
-  assert.equal((status.notices as unknown[]).length, 3)
+  assert.equal((status.notices as unknown[]).length, 2)
   assert.match(status.notices_instruction, /update_bookmark/)
 })
 
-test('answering a saved-only notice marks it seen and stops it', async () => {
+test('a liked item is not a bookmark to the AI, and nothing is written for it', async () => {
   const { client, savedOnly, seen } = setupNotices()
   const { access_token } = await client.connect()
   const call = async (name: string, args: object = {}) =>
     toolBody(await client.send(rpc(name, args), '/account/mcp', access_token))
   const item = `agent:${savedOnly.id}`
   const done = await call('update_bookmark', { item, answer: 'stay' })
-  assert.equal(done.changed, true)
-  assert.equal(seen()[item], savedOnly.version)
-  const mine = await call('get_my_stack')
-  assert.ok(!(mine.notices as { item: string }[]).some((n) => n.item === item))
+  assert.equal(done.changed, false)
+  assert.equal(seen()[item], '0.0.1')
 })

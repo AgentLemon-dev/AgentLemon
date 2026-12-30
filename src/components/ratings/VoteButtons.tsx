@@ -10,6 +10,11 @@ import {
   type VoteValue,
 } from '@/services/ratings'
 
+async function keepLiked(kind: ItemKind, id: string, liked: boolean) {
+  const { setLiked } = await import('@/services/profileSaves')
+  await setLiked(`${kind}:${id}`, liked)
+}
+
 interface VoteButtonsProps {
   kind: ItemKind
   itemId: string
@@ -54,6 +59,8 @@ export function VoteButtons({
       })
       .then((val) => {
         if (active) setUserVote(val)
+        // A thumbs up given before the Liked list existed joins it when seen.
+        if (val === 'up') void keepLiked(kind, itemId, true).catch(() => {})
       })
       .catch(() => {})
 
@@ -93,6 +100,10 @@ export function VoteButtons({
       const { getFirebaseServices } = await import('@/lib/firebase')
       const { db } = getFirebaseServices()
       const result = await castVote(db, kind, itemId, uid, targetValue)
+      // The vote stands even if the list cannot be written.
+      void keepLiked(kind, itemId, result.userVote === 'up').catch(
+        (error: Error) => setMessage(error.message),
+      )
       // An agent's down count is not stored on the agent (only the exporter
       // counts it), so the transaction cannot return it: keep the local one.
       const down = kind === 'agent' ? optimisticDown : result.thumbs_down

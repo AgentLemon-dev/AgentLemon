@@ -1,3 +1,4 @@
+import { useCopyUpdates } from '@/components/nav/CopyUpdates'
 import { Plus, Route, Settings, X } from 'lucide-react'
 import { useState, type DragEvent } from 'react'
 import type { CoverageActions } from '@/components/stacks/CoverageControls'
@@ -44,6 +45,10 @@ export function AiBoard({
 }) {
   const [over, setOver] = useState<string | null>(null)
   const [now] = useState(() => Date.now())
+  const { updates } = useCopyUpdates()
+  const changed = new Set<string>(
+    updates.flatMap((update) => update.parts.map((part) => part.key)),
+  )
   const keyOf = (item: LoadedItem) => `${item.kind}:${item.id}` as ItemKey
   const loadedBy = (key: ItemKey) => placementOf(doc, key)?.stacks ?? []
   const columns = [
@@ -216,6 +221,9 @@ export function AiBoard({
                             <span className="min-w-0 truncate">
                               <span className="capitalize">{item.kind}</span>
                               {item.bookmark && ' · Bookmark'}
+                              {changed.has(key) && (
+                                <b className="text-fg"> · Update</b>
+                              )}
                               {' · '}
                               {categoryOf(key)}
                             </span>

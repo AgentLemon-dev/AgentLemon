@@ -5,6 +5,8 @@ import { AgentGrid } from '@/components/AgentGrid'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
 import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
+import { useVisibleLiked } from '@/components/profile/likedRows'
+import type { SavedKey } from '@/lib/profileSaves'
 import { FollowButton } from '@/components/profile/FollowButton'
 import { authorProfile } from '@/components/profile/authorProfile'
 import {
@@ -42,6 +44,8 @@ type Extras = {
   /** Null when the owner hides the Saved tab from this visitor. */
   saves: ProfileSaves | null
   stacks: PublicStack[]
+  /** A private account that has not approved this visitor. */
+  hidden: boolean
 }
 
 /**
@@ -49,6 +53,8 @@ type Extras = {
  * signed-out visitor still sees name, handle and public items for zero
  * Firestore reads. Bio, photo, banner and friends-only items need a sign-in.
  */
+const NOTHING: readonly SavedKey[] = []
+
 export default function ProfilePage() {
   const { route, location } = useRoute()
   const { status, user } = useAuth()
@@ -117,6 +123,7 @@ export default function ProfilePage() {
             friend: false,
             saves: null,
             stacks: [],
+            hidden: false,
           })
         return
       }
@@ -149,6 +156,7 @@ export default function ProfilePage() {
             (mine?.status === 'active' && theirs?.status === 'active'),
           saves,
           stacks,
+          hidden: isPrivate && other && mine?.status !== 'active',
         })
     })().catch(() => live && setExtras(null))
     return () => {
@@ -163,6 +171,7 @@ export default function ProfilePage() {
     [],
   )
 
+  const liked = useVisibleLiked(extras?.saves?.items ?? NOTHING)
   const opened = profile?.agents.find((agent) => agent.id === openId) ?? null
   const status2 = failed ? 'error' : profile ? 'ready' : 'loading'
   const name =
@@ -205,15 +214,15 @@ export default function ProfilePage() {
       ? [
           {
             id: 'saved' as const,
-            label: 'Bookmarks',
-            count: { label: 'bookmarks', value: extras.saves.items.length },
+            label: 'Liked',
+            count: { label: 'liked', value: liked.rows?.length ?? null },
           },
         ]
       : []),
   ]
   const cleanHandle = displayAuthorHandle(handle)
   const empty = (kind: string) => (
-    <p className="rounded-3xl bg-surface p-10 text-center text-fg-muted">
+    <p className="rounded-3xl bg-surface p-10 text-center wrap-anywhere text-fg-muted">
       No public {kind} from @{cleanHandle} yet.
     </p>
   )
@@ -253,7 +262,10 @@ export default function ProfilePage() {
           name={name}
           handle={cleanHandle}
           isPrivate={extras?.isPrivate}
-          googleUrl={extras?.googleUrl ?? null}
+          // A hidden choice of picture must not be replaced by the sign-in photo.
+          googleUrl={
+            extras?.details?.photoHidden ? null : (extras?.googleUrl ?? null)
+          }
           details={extras?.details ?? null}
           itemCounts={itemCounts}
           followCounts={
@@ -291,11 +303,13 @@ export default function ProfilePage() {
             )
           }
           note={
-            status === 'signed-in'
-              ? friendUid
-                ? 'Counts include items shared with friends. You are friends, so you can open them.'
-                : 'Counts show what you can open: public items, and friends-only items if you are friends.'
-              : 'Counts show public items. Sign in to follow, add friends, and see bios and photos.'
+            extras?.hidden
+              ? 'Bio, links and stacks are shown only to approved followers.'
+              : status === 'signed-in'
+                ? friendUid
+                  ? 'Counts include items shared with friends. You are friends, so you can open them.'
+                  : 'Counts show what you can open: public items, and friends-only items if you are friends.'
+                : 'Counts show public items. Sign in to follow, add friends, and see bios and photos.'
           }
         />
 
@@ -347,12 +361,13 @@ export default function ProfilePage() {
                 stacks={extras.stacks}
                 owner={`@${cleanHandle}`}
                 canCopy={extras.uid !== me}
+                friendUid={friendUid}
               />
             ) : null}
             {tab === 'saved' && extras?.saves && (
               <SavedItems
                 keys={extras.saves.items}
-                emptyText={`@${cleanHandle} has not saved anything yet.`}
+                emptyText={`@${cleanHandle} has not liked anything yet.`}
               />
             )}
             {tab === 'councils' && (
