@@ -58,7 +58,7 @@ Verified by the orchestrator on 2026-11-17 at the P2-17 merge: `npm run lint`, `
 | Live URL | https://agentlemon.web.app (second Hosting site `agentlemon` in the same project). Old: https://agentforge-b10db.web.app |
 | Catalog URL | https://agentlemon.web.app/catalog.json (the old address serves the same file) |
 | Auth domain | `agentlemon.web.app` (changed 2026-11-18; `agentforge-b10db.firebaseapp.com` before) |
-| Plan | Spark (no cost) |
+| Plan | Blaze (pay as you go), with spending limits ([section 3](#3-invariants), rule 2) |
 | Firestore | Database `(default)`, location `nam5`, currently empty |
 | MCP server install | `npx -y https://agentlemon.web.app/mcp/agentlemon-registry-0.3.11.tgz`. Not on the npm registry, by decision |
 | Remote connector | 0.2.2 at https://agentlemon-connector.lesslimit.workers.dev/account/mcp, the only address the site shows (the old public `/mcp` still answers for existing setups) (Cloudflare Workers, free plan, account subdomain `lesslimit`). The old `agentforge-connector` Worker was deleted on 2026-12-11 |
@@ -70,7 +70,7 @@ Verified by the orchestrator on 2026-11-17 at the P2-17 merge: `npm run lint`, `
 
 ```
                       ┌─────────────────────────────────────────────┐
-                      │  Firebase (Spark plan, $0)                  │
+                      │  Firebase (Blaze plan, spending limits)     │
  Browser ───────────▶ │  Hosting: React SPA + catalog.json snapshot │
                       │  Firestore: accounts, private and friends   │
                       │             agents, review queue, stars     │
@@ -104,7 +104,7 @@ There are two ways in for an AI app, and both read the same `catalog.json`:
 | Remote connector answers a search | `catalog.json` from Hosting, cached briefly in the Worker | 0 |
 | Publish, vote, comment, friend | Firestore writes behind security rules | n/a |
 
-The Spark plan allows 50,000 document reads and 20,000 writes per day, 1 GiB of Firestore storage, and 360 MB per day of Hosting transfer. A collection query bills one read per document returned, which is why public browsing never touches Firestore.
+The free daily allowance is 50,000 document reads and 20,000 writes per day, 1 GiB of Firestore storage, and 360 MB per day of Hosting transfer. A collection query bills one read per document returned, which is why public browsing never touches Firestore.
 
 ### MCP install contract
 
@@ -132,7 +132,7 @@ The hourly Firestore export reads roughly **approved agents + snapshots** docume
 These hold through Phase 3. Breaking one requires the owner's explicit sign-off, recorded in the decision log.
 
 1. **No server-side inference.** AgentForge never calls a model and never proxies a model call. Exception (owner decision 2026-12-12): a scheduled GitHub Action may send public submissions to a free model API to screen them for safety. That call is never part of the site, never serves a user's own request, and never proxies one. Second exception (owner decision 2026-12-22): the same job may also ask the free model for a search name and description for each public item that passed review, to give it a crawlable page; the call reads only public text and the answer is never a verdict.
-2. **No paid infrastructure.** Firebase stays on Spark, which means no Cloud Functions. One free-tier hosted service is permitted: the remote connector on Cloudflare Workers ([section 7.6](#76-remote-connector)). It must run on a plan that pauses at its limit instead of billing, and it stores nothing: no database, no key-value store, no logs of user content. It may sign a user in and act with that user's own Firebase permissions, so the security rules still decide what it can read and write; it never holds admin power. Any credential it needs between calls is encrypted and held by the user's AI app, not by us (amended 2026-11-18, P3-1).
+2. **Paid infrastructure stays limited.** Firebase is on the Blaze plan with spending limits: an email at $5 in a month, AI review and public stack name screening wait at $10, and billing is turned off at $25, which the owner can raise for one month at a time. No Cloud Functions, with one exception: the spending limiter that acts on those limits, kept in the private `AgentLemon-dev/AgentLemon-backups` repository. One free-tier hosted service is permitted: the remote connector on Cloudflare Workers ([section 7.6](#76-remote-connector)). It must run on a plan that pauses at its limit instead of billing, and it stores nothing: no database, no key-value store, no logs of user content. It may sign a user in and act with that user's own Firebase permissions, so the security rules still decide what it can read and write; it never holds admin power. Any credential it needs between calls is encrypted and held by the user's AI app, not by us (amended 2026-11-18, P3-1).
 3. **Public browsing costs zero Firestore reads for signed-out visitors.** It is served from `catalog.json`. Signed-in people also get live counts, comments and new or edited items from Firestore (at most 10 items per kind, refetched at most every 2 minutes).
 4. **No client can make an agent public by itself.** A manifest reaches `catalog.json` only through the review path in `P2-7`. The review path is an admin or, from 2026-12-12, the automatic reviewer described in `docs/SAFETY_REVIEW.md`.
 5. **Installed agents are version-pinned.** A manifest never mutates under a user.
@@ -148,6 +148,7 @@ Binding. Newest first. Add to it, do not rewrite history.
 
 | Date | Decision |
 | --- | --- |
+| 2026-12-29 | **Firebase moves from Spark to Blaze, with spending limits (Aidan, 2026-12-21: "I say switching, that's my written okay for to switch that rule. To change it to Blaze."). The Cloud Functions exception for the spending limiter is proposed in this pull request, and merging it is the approval.** Limits: an email at $5 in a month, a pause at $10 (see the 2026-12-27 row), and billing off at $25, which the owner can raise for one month at a time (more than $100 has to be typed twice). Google's cost reports can lag, so a month can end above $25. Turning billing off puts the project back on the free plan, and the site can stop working in part or in full. All other Cloud Functions stay banned. According to Aidan's notes, the $25 shutoff was tested on 2026-12-27: billing turned off and was turned back on. Changes section 3 rule 2, the plan in section 1 and the diagram in section 2 |
 | 2026-12-29 | **"Register your company" is a full button beside the tour on the Enterprise landing page (Tommy, project chat, 2026-12-29: "Please make the fix and add register your company etc... please merge. also make sure take a quick tour is in yellow like it is there"; touches this section).** The tour stays the yellow button. `/enterprise?setup` opens for everyone: it lists the steps when signed out, and offers to sign out when someone uses a personal email. Who may register has not changed. |
 | 2026-12-29 | **Anyone can tour a sample Enterprise workspace without signing up (Tommy, project thread, 2026-12-29: "add a demo page that doesnt require a work email ... We wont let people upload or download from it, but it just lets them take a walkthrough"; merging the pull request is the approval; touches this section).** `/enterprise?tour` walks through the two doors, the library and employee access with made-up data held in the page. It never calls Firestore, and adding and downloading are turned off. For signed-out visitors it is the landing page's main button; the demo workspace that needs a verified work email stays as a link beside it. No access rule changed. |
 | 2026-12-29 | **Enterprise workspaces open on two big doors (Tommy, project chat, 2026-12-29: "I like B 2 big doors"; "I like the employee access page"; "I want a mix of cards and grouped by team. make it cards but group them by team"; merging the pull request is the approval; touches this section).** Administrators choose between Company library and Employee access, and members go straight to the library. The library shows cards grouped by team, using the item field that was called Category. No access rule changed. |
