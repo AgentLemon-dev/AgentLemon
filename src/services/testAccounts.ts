@@ -204,6 +204,17 @@ export async function wipeOwnAccount(uid: string): Promise<string[]> {
     'saved_copies',
   ])
     await step(name, () => deleteDoc(doc(db, 'users', uid, 'private', name)))
+  await step('profile pictures', async () => {
+    if (!(await getDoc(doc(db, 'config/pictures'))).exists()) return
+    const { removePicture } = await import('./pictures')
+    await setDoc(doc(db, 'picture_wipes', uid), { at: serverTimestamp() })
+    const { wakeJobs } = await import('./wakeJobs')
+    wakeJobs({ kind: 'picture', id: 'wipe' })
+    await Promise.all([
+      removePicture(uid, 'photo'),
+      removePicture(uid, 'banner'),
+    ])
+  })
   await wipeProfileRecords(async (name) => {
     const before = problems.length
     await step(name, () => deleteDoc(doc(db, name, uid)))

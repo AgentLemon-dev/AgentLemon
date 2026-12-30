@@ -15,6 +15,11 @@ import { Link, useRoute } from '@/router/Router'
 
 // Its own chunk: a visitor who is not signed in never downloads the profile,
 // email, connector, and account code.
+const PictureSwitch = lazy(() =>
+  import('@/components/profile/PictureControls').then((m) => ({
+    default: m.PictureSwitch,
+  })),
+)
 const AccountSections = lazy(
   () => import('@/components/settings/AccountSections'),
 )
@@ -100,6 +105,7 @@ export default function SettingsPage() {
             <p aria-busy="true">Loading your account.</p>
           ) : signedIn ? (
             <Suspense fallback={<p aria-busy="true">Loading your settings.</p>}>
+              {isAdmin && section === 'testaccounts' && <PictureSwitch />}
               <AccountSections section={section} />
             </Suspense>
           ) : (

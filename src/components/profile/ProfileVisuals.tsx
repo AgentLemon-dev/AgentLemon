@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { avatarPreset, bannerPreset, GOOGLE_AVATAR } from '@/lib/profilePresets'
 import { cn } from '@/components/ui'
 
-/** The cover strip at the top of a profile. A preset, so nothing is uploaded. */
+/** The cover strip at the top of a profile. The preset stays underneath if loading fails. */
 export function ProfileBanner({
   id,
+  uploaded,
   className,
 }: {
   id: string | null | undefined
+  uploaded?: string
   className?: string
 }) {
   const preset = bannerPreset(id)
@@ -19,7 +21,17 @@ export function ProfileBanner({
       data-own-look
       className={cn('w-full', className)}
       style={{ background: preset.background }}
-    />
+    >
+      {uploaded && (
+        <div
+          className="h-full w-full bg-cover bg-center"
+          style={{
+            backgroundImage: `url("${uploaded}")`,
+            borderRadius: 'inherit',
+          }}
+        />
+      )}
+    </div>
   )
 }
 
@@ -55,33 +67,36 @@ export function AvatarGlyph({ id, size }: { id: string; size: number }) {
  */
 export function ProfileAvatar({
   name,
+  uploaded,
   googleUrl,
   choice,
   size,
   ring = false,
 }: {
   name: string
+  uploaded?: string
   googleUrl: string | null
   choice: string | null | undefined
   size: number
   /** A ring in the page color, for sitting on top of the banner. */
   ring?: boolean
 }) {
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string>()
   const wanted = choice ?? GOOGLE_AVATAR
   const photo =
-    wanted === GOOGLE_AVATAR && googleUrl && /^https:\/\//.test(googleUrl)
+    uploaded ??
+    (wanted === GOOGLE_AVATAR && googleUrl && /^https:\/\//.test(googleUrl)
       ? googleUrl
-      : null
+      : null)
   const frame = ring ? 'pf-avatar-ring' : ''
-  if (photo && !failed)
+  if (photo && failed !== photo)
     return (
       <img
         src={photo}
         alt=""
         referrerPolicy="no-referrer"
         data-avatar
-        onError={() => setFailed(true)}
+        onError={() => setFailed(photo)}
         width={size}
         height={size}
         style={{ width: size, height: size }}

@@ -1,0 +1,27 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /waiting/{uid}/{id} {
+      function valid() {
+        let ticket = firestore.get(/databases/(default)/documents/picture_jobs/$(uid)).data;
+        return ticket.id == id && ticket.state == 'pending'
+          && request.time < ticket.at + duration.value(10, 'm')
+          && request.resource.size > 0
+          && request.resource.size <= (ticket.kind == 'photo' ? 200000 : 500000)
+          && request.resource.contentType == 'image/jpeg'
+          && request.resource.contentEncoding == null
+          && firestore.get(/databases/(default)/documents/config/pictures).data.enabled == true;
+      }
+      allow create: if request.auth != null && request.auth.uid == uid && valid();
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /approved/{uid}/{kind}/{id} {
+      function published() {
+        let current = firestore.get(/databases/(default)/documents/picture_images/$(uid + '_' + kind)).data;
+        return current.id == id && current.removed == false
+          && !firestore.exists(/databases/(default)/documents/picture_bans/$(current.hash));
+      }
+      allow get: if request.auth != null && published();
+    }
+  }
+}

@@ -1,0 +1,47 @@
+name: Profile pictures
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: profile-pictures
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main' && vars.PICTURE_BUCKET_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund --silent
+      - name: Review and clean up
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/pictures.json
+        run: |
+          umask 077
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          export GOOGLE_CLOUD_PROJECT=$(jq -er .project_id "$GOOGLE_APPLICATION_CREDENTIALS")
+          node_modules/.bin/tsx scripts/runPictures.ts
+      - name: Update failure issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Profile picture review failed
+          STATUS: ${{ job.status }}
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $TITLE" --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
+          if [ "$STATUS" = success ]; then
+            if [ -n "$open" ]; then gh issue close "$open" --repo "$GITHUB_REPOSITORY"; fi
+          elif [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "Check review and deletion promptly. Do not post member information here."
+          fi

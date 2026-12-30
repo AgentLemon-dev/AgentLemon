@@ -21,19 +21,22 @@ import {
   bannerPreset,
 } from '@/lib/profilePresets'
 import { Link } from '@/router/Router'
+import { PictureEditor } from './PictureControls'
 import { AvatarGlyph, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
 
 /**
  * Edit bio, links, banner and photo. Name, username and privacy stay in
- * Settings. Only preset ids are stored: no upload, no storage cost.
+ * Settings. Uploaded pictures have their own moderation queue.
  */
 export function EditProfileDialog({
+  uid,
   initial,
   name,
   googleUrl,
   onClose,
   onSaved,
 }: {
+  uid: string
   initial: ProfileDetails
   name: string
   googleUrl: string | null
@@ -125,6 +128,7 @@ export function EditProfileDialog({
 
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Banner</legend>
+          <PictureEditor uid={uid} kind="banner" />
           <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
             {BANNER_PRESETS.map((preset) => (
               <button
@@ -157,6 +161,7 @@ export function EditProfileDialog({
 
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Photo</legend>
+          <PictureEditor uid={uid} kind="photo" />
           <div className="mt-2 flex flex-wrap gap-2">
             {googleUrl && (
               <button
