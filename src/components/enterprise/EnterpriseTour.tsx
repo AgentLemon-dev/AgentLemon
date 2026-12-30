@@ -373,21 +373,7 @@ function TourFinish() {
   return (
     <>
       <h2 className="text-2xl font-semibold">Where to go next</h2>
-      <div className="mt-4 grid gap-4 md:grid-cols-3">
-        <section className={choice}>
-          <h3 className="text-lg font-semibold tracking-normal">
-            Try it with your own files
-          </h3>
-          <p className="text-base">
-            Open a private demo workspace. You need a work email for this one.
-          </p>
-          <Link
-            to="/enterprise?demo"
-            className={cn(primaryButtonClass, 'mt-auto')}
-          >
-            Try a demo workspace
-          </Link>
-        </section>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         <section className={choice}>
           <h3 className="text-lg font-semibold tracking-normal">
             Set up your company
@@ -397,7 +383,7 @@ function TourFinish() {
           </p>
           <Link
             to="/enterprise?setup"
-            className={cn(secondaryButtonClass, 'mt-auto')}
+            className={cn(primaryButtonClass, 'mt-auto')}
           >
             Register your company
           </Link>

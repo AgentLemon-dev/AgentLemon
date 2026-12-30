@@ -50,7 +50,9 @@ for (const width of [1440, 375]) {
       name: 'A private secure library for your team’s AI agents and skills',
     })
     const sample = main.getByRole('region', { name: 'Sample company library' })
+    // The landing page does not link to the demo, but its address still works.
     const demo = link('Try a demo workspace')
+    const visitDemo = () => page.goto(preview + '/enterprise?demo')
     const tour = link('Take a quick tour')
     const back = link('Back to Enterprise Beta')
     const open = link('Open your workspace')
@@ -84,7 +86,7 @@ for (const width of [1440, 375]) {
         return phone ? card.top >= box.bottom : card.left >= box.right
       }, width === 375)
       assert.ok(beside)
-      await demo.waitFor()
+      assert.equal(await demo.count(), 0)
       await tour.waitFor()
       const walkthrough = button('Book a walkthrough')
       await walkthrough.click()
@@ -110,7 +112,6 @@ for (const width of [1440, 375]) {
     const card = await notice.boundingBox()
     for (const action of [
       tour,
-      demo,
       button('Book a walkthrough'),
       link('Register your company'),
       button('Already registered? Sign in'),
@@ -152,7 +153,7 @@ for (const width of [1440, 375]) {
       .getByRole('button', { name: 'Close', exact: true })
       .click()
     await back.click()
-    await demo.click()
+    await visitDemo()
     await main.getByRole('heading', { name: 'Enterprise Demo' }).waitFor()
     await button('Create an account').waitFor()
     await back.click()
@@ -183,7 +184,7 @@ for (const width of [1440, 375]) {
       ),
       button('Send verification email').click(),
     ])
-    await demo.click()
+    await visitDemo()
     await button('Send verification email').waitFor()
     await back.click()
     await accounts.updateUser(uid, { emailVerified: true })
@@ -265,7 +266,6 @@ for (const width of [1440, 375]) {
     try {
       await main.getByText('Restoring session…').waitFor()
       assert.equal(await button('Already registered? Sign in').count(), 0)
-      assert.equal(await demo.count(), 0)
       assert.equal(await open.count(), 0)
     } finally {
       release()
@@ -397,7 +397,7 @@ for (const width of [1440, 375]) {
     await checkLanding()
     assert.equal(await open.count(), 0)
 
-    await demo.click()
+    await visitDemo()
     await main
       .getByText(domain + ' · Enterprise Demo · Administrator')
       .waitFor()
@@ -616,8 +616,7 @@ for (const width of [1440, 375]) {
       .click()
     assert.ok(await book.evaluate((el) => el === document.activeElement))
     assert.deepEqual(problems, [])
-    await link('Try a demo workspace').click()
-    await title('Enterprise Demo').waitFor()
+    assert.equal(await link('Try a demo workspace').count(), 0)
     await page.goto(preview + '/enterprise?tour=unknown')
     await link('Leave the tour').click()
     await link('Take a quick tour').waitFor()

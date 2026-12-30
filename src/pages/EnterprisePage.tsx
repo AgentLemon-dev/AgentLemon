@@ -110,21 +110,15 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
 
             {signedOut ? <StartActions /> : children}
 
-            <div className="flex flex-wrap gap-x-6">
+            <div
+              className={cn(
+                'flex flex-wrap gap-x-6',
+                (signedOut || personal) && '-mt-5',
+              )}
+            >
               {auth.user && !personal && (
                 <Link className={textAction} to="/enterprise?tour">
                   Take a quick tour
-                </Link>
-              )}
-              {auth.status !== 'restoring' && (
-                <Link
-                  className={textAction}
-                  to="/enterprise?demo"
-                  aria-describedby={
-                    signedOut ? 'enterprise-demo-requirement' : undefined
-                  }
-                >
-                  Try a demo workspace
                 </Link>
               )}
               <button
@@ -137,14 +131,6 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
                 Book a walkthrough
               </button>
             </div>
-            {signedOut && (
-              <p
-                id="enterprise-demo-requirement"
-                className="-mt-3 text-sm text-fg-muted"
-              >
-                The demo workspace requires a verified work email.
-              </p>
-            )}
           </div>
 
           <section
@@ -196,37 +182,33 @@ function StartActions() {
   return (
     <div className="mt-1">
       <div className="flex flex-wrap gap-3">
-        <Link
-          to="/enterprise?tour"
-          className={primaryButtonClass}
-          aria-describedby="enterprise-tour-note"
-        >
+        <Link to="/enterprise?tour" className={primaryButtonClass}>
           Take a quick tour
           <ArrowIcon />
         </Link>
         <Link
           to="/enterprise?setup"
-          className={cn(secondaryButtonClass, 'border-2 border-fg')}
+          className={cn(secondaryButtonClass, 'border border-line')}
         >
           Register your company
         </Link>
-        <button
-          type="button"
-          className={cn(secondaryButtonClass, 'border-2 border-fg')}
-          onClick={() => {
-            // The sign-in window opens over the workspace page, so signing in
-            // leads straight there.
-            go(workspacePath)
-            if (!auth.user)
-              auth.openSignIn({ reason: 'Sign in using your company email.' })
-          }}
-        >
-          Already registered? Sign in
-        </button>
       </div>
-      <p id="enterprise-tour-note" className="mt-2 text-sm text-fg-muted">
-        The tour needs no sign-up or work email.
-      </p>
+      <button
+        type="button"
+        className="group mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg"
+        onClick={() => {
+          // The sign-in window opens over the workspace page, so signing in
+          // leads straight there.
+          go(workspacePath)
+          if (!auth.user)
+            auth.openSignIn({ reason: 'Sign in using your company email.' })
+        }}
+      >
+        Already registered?{' '}
+        <span className="font-semibold text-fg underline underline-offset-4 group-hover:text-accent-fg">
+          Sign in
+        </span>
+      </button>
     </div>
   )
 }
