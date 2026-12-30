@@ -1,0 +1,91 @@
+name: Abuse watch
+
+# Alerts when the database serves far more documents than real people cause
+# (docs/ACCOUNT_FREEZE.md). Opens one GitHub issue; it never freezes anyone.
+# Needs the service account to have the Monitoring Viewer role. Until then the
+# job fails loudly instead of staying quiet. The connector Worker starts it
+# every 10 minutes; GitHub's own timer, which fires only every few hours here,
+# is the backup.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: abuse-watch
+  cancel-in-progress: false
+
+env:
+  FIREBASE_PROJECT: agentforge-b10db
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check for credentials
+        id: creds
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$SA" ]; then
+            printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set. Reads are not being watched."
+            exit 1
+          fi
+      - name: Compare the last hour of reads with normal
+        id: watch
+        if: steps.creds.outputs.present == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+          ISSUE_BODY_FILE: ${{ runner.temp }}/issue.md
+          ABUSE_FLOOR: ${{ vars.ABUSE_FLOOR }}
+          ABUSE_DAY_FLOOR: ${{ vars.ABUSE_DAY_FLOOR }}
+          ABUSE_MULTIPLIER: ${{ vars.ABUSE_MULTIPLIER }}
+        run: npx tsx scripts/abuseWatch.ts
+      - name: Open or update the alert issue
+        if: steps.watch.outputs.alert == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ runner.temp }}/issue.md
+        run: |
+          export TITLE="Database reads are far above normal"
+          # Only an issue this workflow opened counts: anyone can use the title.
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
+          if [ -z "$number" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$BODY" --assignee aarmenia10
+          else
+            last=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number" --jq '.updated_at')
+            age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+            if [ "$age" -gt 21600 ]; then
+              gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$BODY"
+            fi
+          fi
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
+      - name: Raise the alarm
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Read alert check is failing
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The check for unusual database reads did not finish, so a spike would go unnoticed. Close this once a run succeeds. Run: $RUN"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
+          if [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --assignee aarmenia10
+          fi

@@ -4,11 +4,28 @@
  */
 
 /**
- * Which wording of the Terms of Service and Privacy Policy a person agreed to.
- * Change it whenever either text changes; people agree again at their next
- * sign-in. While the wording is a placeholder it reads `draft`.
+ * Which wording is live, one per document. Change the one whose text changes (a
+ * date such as '2027-01-15' works); everyone is then asked to agree again, the
+ * next time they open the site signed in. While the wording is a placeholder
+ * both read `draft`.
  */
-export const LEGAL_VERSION = 'draft'
+export const TERMS_VERSION: string = 'draft'
+export const PRIVACY_VERSION: string = 'draft'
+
+/** What a person's agreement records: both versions, so either one can change. */
+export function legalVersion(terms: string, privacy: string): string {
+  return `${terms}+${privacy}`
+}
+export const LEGAL_VERSION = legalVersion(TERMS_VERSION, PRIVACY_VERSION)
+
+/**
+ * This browser's note that this person's stored agreement is current, so the
+ * record is read once per wording and not on every page load. The name starts
+ * `agentlemon` and holds the uid, so clearBrowserMemory removes it.
+ */
+export function agreedKey(uid: string): string {
+  return `agentlemon.terms-ok.${uid}`
+}
 
 /** The sentence beside the sign-in and sign-up tick box. */
 export const AGREEMENT_TEXT_BEFORE = "I'm 13 or older, I agree to the "
@@ -133,18 +150,19 @@ export function parseReportNumber(text: string): string | null {
 }
 
 /**
- * Stops a production build while the legal wording is still a placeholder, so
+ * Stops a production build while either wording is still a placeholder, so
  * unfinished Terms and Privacy pages cannot go live and nobody is recorded as
  * agreeing to a version called "draft". A build for the main branch (a deploy
  * or the hourly export) fails; a pull request build does not.
  */
 export function legalNotReadyForDeploy(
   env: Record<string, string | undefined>,
-  version = LEGAL_VERSION,
+  terms = TERMS_VERSION,
+  privacy = PRIVACY_VERSION,
 ): string | null {
-  if (version !== 'draft') return null
+  if (terms !== 'draft' && privacy !== 'draft') return null
   const onMain = env.GITHUB_REF === 'refs/heads/main'
   const isPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
   if (!onMain || isPullRequest) return null
-  return 'LEGAL_VERSION in src/lib/legal.ts is still "draft". Put the final Terms and Privacy wording in, set a real version, then build again.'
+  return 'TERMS_VERSION or PRIVACY_VERSION in src/lib/legal.ts is still "draft". Put the final wording in, set real versions, then build again.'
 }

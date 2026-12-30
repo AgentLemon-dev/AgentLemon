@@ -37,6 +37,7 @@ test('a rejected skill folder is recoverable and a late drop cannot replace a ne
   const auth = page.getByRole('dialog', { name: 'Sign in to AgentLemon' })
   await auth.getByLabel('Email', { exact: true }).fill(email)
   await auth.getByLabel('Password', { exact: true }).fill(password)
+  await auth.getByRole('checkbox', { name: /13 or older/ }).check()
   await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('button', { name: 'Upload files', exact: true }).click()
   const dropZone = page

@@ -2,8 +2,8 @@
  * Copy a public stack into your own stacks (README section 4, 2026-12-12). The
  * copy is a new stack of your own: you can rename, recolor, move and delete it
  * like any other. Its items are your own private
- * copies (Make my version, README section 4, 2026-12-17), up to 100, placed in
- * the new stack. Councils cannot be copied yet and are skipped.
+ * copies (Save, README section 4, 2026-12-17), up to 100, placed in
+ * the new stack. A council is copied with its members (2026-12-29).
  */
 import type { PublicStack } from './profileStacks'
 import { STACK_NAME_MAX } from './stacks'
@@ -24,7 +24,8 @@ export interface CopyPlan {
     name: string
     author: string
   }[]
-  skippedCouncils: number
+  /** Public councils are copied with their members. */
+  councils: string[]
   /** Items that are no longer public. */
   unavailable: number
 }
@@ -35,13 +36,13 @@ export function planStackCopy(
 ): CopyPlan {
   const suffix = ' (copy)'
   const items: CopyPlan['items'] = []
-  let skippedCouncils = 0
+  const councils: string[] = []
   let unavailable = 0
   for (const key of stack.items) {
     const [kind, ...rest] = key.split(':')
     const id = rest.join(':')
     if (kind === 'council') {
-      skippedCouncils += 1
+      councils.push(id)
       continue
     }
     const found = catalog.get(key)
@@ -54,7 +55,7 @@ export function planStackCopy(
   return {
     name: stack.name.slice(0, STACK_NAME_MAX - suffix.length) + suffix,
     items,
-    skippedCouncils,
+    councils,
     unavailable,
   }
 }

@@ -1,4 +1,4 @@
-import { LEGAL_VERSION } from '@/lib/legal'
+import { PRIVACY_VERSION, TERMS_VERSION } from '@/lib/legal'
 
 export type LegalKind = 'terms' | 'privacy'
 
@@ -23,7 +23,10 @@ export function LegalDocument({ kind }: { kind: LegalKind }) {
       </p>
       <p>
         Version in effect:{' '}
-        <span data-testid="legal-version">{LEGAL_VERSION}</span>.
+        <span data-testid="legal-version">
+          {kind === 'terms' ? TERMS_VERSION : PRIVACY_VERSION}
+        </span>
+        .
       </p>
       <p>
         Questions in the meantime? Use the Report content link at the bottom of

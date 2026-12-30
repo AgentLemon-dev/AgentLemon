@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import type { FriendItem } from '@/services/friendKeys'
 import type { PublicStack } from '@/lib/profileStacks'
 import { appLabel } from '@/lib/stacks'
 import { CopyStackButton } from './CopyStackButton'
@@ -12,12 +14,27 @@ export function PublicStacks({
   stacks,
   owner,
   canCopy,
+  friendUid = null,
 }: {
   stacks: readonly PublicStack[]
   owner: string
   /** False on your own profile: you already have these. */
   canCopy: boolean
+  /** Set when the viewer is this person's friend. */
+  friendUid?: string | null
 }) {
+  const [shared, setShared] = useState<FriendItem[]>()
+  useEffect(() => {
+    if (!friendUid) return
+    let live = true
+    import('@/services/friendKeys')
+      .then((api) => api.loadFriendItems(friendUid))
+      .then((items) => live && setShared(items))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [friendUid])
   return (
     <div className="space-y-8">
       {stacks.map((stack) => (
@@ -40,7 +57,8 @@ export function PublicStacks({
           {canCopy && <CopyStackButton stack={stack} />}
           <SavedItems
             keys={stack.items}
-            emptyText={`${owner} has no public items on this stack yet.`}
+            shared={shared}
+            emptyText={`${owner} has no items on this stack that you can open.`}
           />
         </section>
       ))}

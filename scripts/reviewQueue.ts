@@ -6,6 +6,7 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { contentHash, reviewText } from './aiReview'
 import type { ReviewKind, ReviewRecord } from './aiReview'
 import type { Candidate } from './safetyReview'
+import { SEED_OWNER, readOfficial } from './officialAccount'
 
 const COLLECTIONS: Record<ReviewKind, string> = {
   agent: 'agents',
@@ -14,10 +15,15 @@ const COLLECTIONS: Record<ReviewKind, string> = {
 }
 const KINDS = Object.keys(COLLECTIONS) as ReviewKind[]
 /** The maintainers' own seed items are never screened. */
-export const SEED_OWNER = 'agentforge'
+export { SEED_OWNER }
 
+/** Admins, the seed owner and the official account skip the model. */
 export async function isAdminUid(db: Firestore, uid: string) {
-  return uid === SEED_OWNER || (await db.doc(`admins/${uid}`).get()).exists
+  return (
+    uid === SEED_OWNER ||
+    (await db.doc(`admins/${uid}`).get()).exists ||
+    (await readOfficial(db))?.uid === uid
+  )
 }
 
 export const requestKey = (kind: string, id: string) => `${kind}_${id}`
@@ -71,13 +77,24 @@ const VERIFICATION = 'moderation_state/verification'
  * Keeps one small list of Verified and Unverified items, so the catalog build
  * reads one document instead of every verdict. Pending items are in neither.
  */
-export async function recordVerdict(db: Firestore, key: string, state: string) {
+export async function recordVerdict(
+  db: Firestore,
+  key: string,
+  state: string,
+  hash?: string,
+) {
   const add = (on: boolean) =>
     on ? FieldValue.arrayUnion(key) : FieldValue.arrayRemove(key)
+  const verified = state === 'approved'
   await db.doc(VERIFICATION).set(
     {
-      verified: add(state === 'approved'),
+      verified: add(verified),
       unverified: add(state === 'rejected' || state === 'unsure'),
+      // The fingerprint of the exact text this verdict covers. Kept only while
+      // the item is Verified.
+      hashes: {
+        [key]: verified && hash ? hash : FieldValue.delete(),
+      },
     },
     { merge: true },
   )
@@ -90,7 +107,69 @@ export async function readVerification(db: Firestore) {
   return {
     verified: list(data.verified) as string[],
     unverified: list(data.unverified) as string[],
+    hashes: Object.fromEntries(
+      Object.entries(
+        (data.hashes && typeof data.hashes === 'object'
+          ? data.hashes
+          : {}) as Record<string, unknown>,
+      ).filter(([, value]) => typeof value === 'string'),
+    ) as Record<string, string>,
   }
+}
+
+/**
+ * Older Verified items have no stored fingerprint. Each one's verdict document
+ * already holds the fingerprint of the text it read, so copy it over. Items
+ * with no such document stay as they are and are counted by the export.
+ */
+export async function fillMissingHashes(db: Firestore): Promise<number> {
+  // Once only. Without the marker, an item that has no verdict document would
+  // be read again on every run.
+  const marker = db.doc('moderation_state/hash_backfill')
+  if ((await marker.get()).exists) return 0
+  const { verified, hashes } = await readVerification(db)
+  let filled = 0
+  for (const key of verified) {
+    if (hashes[key]) continue
+    const hash = (await db.doc(`safety_reviews/${key}`).get()).get(
+      'content_hash',
+    )
+    if (typeof hash !== 'string' || !hash) continue
+    await db.doc(VERIFICATION).set({ hashes: { [key]: hash } }, { merge: true })
+    filled += 1
+  }
+  await marker.set({ done_at: new Date().toISOString(), filled })
+  return filled
+}
+
+/**
+ * Puts a Verified item whose published text changed back in the queue: no
+ * longer Verified, and read again by the next run. Used by the export.
+ */
+export async function requeueStale(
+  db: Firestore,
+  key: string,
+  kind: ReviewKind,
+  id: string,
+  hash: string,
+) {
+  // Merge, so the owner and other fields of the old verdict stay (account
+  // deletion finds verdicts by owner).
+  await db.doc(`safety_reviews/${key}`).set(
+    {
+      kind,
+      item_id: id,
+      edit: false,
+      content_hash: hash,
+      linter_version: 'requeue',
+      state: 'queued',
+      reasons: [],
+      model: null,
+      reviewed_at: new Date().toISOString(),
+    },
+    { merge: true },
+  )
+  await recordVerdict(db, key, 'queued')
 }
 
 export async function finishRequest(db: Firestore, c: Candidate) {

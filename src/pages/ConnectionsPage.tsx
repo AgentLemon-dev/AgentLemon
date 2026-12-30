@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useBlockedUsers } from '@/lib/blockedUsers'
 import { useAuth } from '@/auth/AuthProvider'
 import { PersonRow, type PersonInfo } from '@/components/friends/PersonRow'
 import RequireAccount from '@/components/RequireAccount'
@@ -39,7 +40,9 @@ function Connections() {
     new URLSearchParams(location.search).get('tab') === 'following'
       ? 'following'
       : 'followers'
-  const [uids, setUids] = useState<string[]>([])
+  const [allUids, setUids] = useState<string[]>([])
+  const blockedUsers = useBlockedUsers()
+  const uids = allUids.filter((uid) => !blockedUsers.uids.has(uid))
   const [people, setPeople] = useState<Record<string, PersonInfo>>({})
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)

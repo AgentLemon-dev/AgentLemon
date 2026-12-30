@@ -7,7 +7,9 @@ import { rememberProfile } from '@/components/profile/profileMemory'
 import { UsernameForm } from '@/components/profile/UsernameForm'
 import { PreferencesSection } from '@/components/settings/PreferencesSection'
 import { FollowSettings } from '@/components/settings/FollowSettings'
+import { BlockedPeople } from '@/components/settings/BlockedPeople'
 import { EmailSettings } from '@/components/settings/EmailSettings'
+import { DeleteAccount } from '@/components/settings/DeleteAccount'
 import { ConnectedApps } from '@/components/settings/ConnectedApps'
 import type { SettingsSectionId } from '@/components/settings/sections'
 import { SettingsSection as Section } from '@/components/settings/SettingsSection'
@@ -92,7 +94,10 @@ export default function AccountSections({
                 {load.profile ? (
                   <p className="mb-4">
                     People see you as{' '}
-                    <Link to={`/u/${load.profile.handle}`} className={textLink}>
+                    <Link
+                      to={`/u/${load.profile.handle}`}
+                      className={`${textLink} wrap-anywhere`}
+                    >
                       @{load.profile.handle}
                     </Link>
                     .
@@ -125,6 +130,12 @@ export default function AccountSections({
       {section === 'privacy' && (
         <Section id="settings-privacy" title="Privacy and followers">
           <FollowSettings />
+        </Section>
+      )}
+
+      {section === 'blocked' && (
+        <Section id="settings-blocked" title="Blocked people">
+          <BlockedPeople />
         </Section>
       )}
 
@@ -171,6 +182,7 @@ export default function AccountSections({
               {signOutError}
             </p>
           )}
+          <DeleteAccount />
         </Section>
       )}
     </>

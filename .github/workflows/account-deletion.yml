@@ -1,0 +1,101 @@
+name: Account deletion
+
+# Finishes the account deletions people ask for in Settings, Account
+# (docs/ACCOUNT_DELETION.md). Each request is the document
+# `account_deletions/<account id>`. The job erases that person's data and
+# sign-in and, an hour later, finishes and removes the request. The sweep of
+# what single deletions leave behind (old versions of deleted items, hidden
+# comment text) runs only when a person starts it by hand.
+# The connector Worker starts this every 30 minutes with dry_run=false. GitHub's
+# own timer, which fires only every few hours here, is the backup.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Count what would be erased and change nothing'
+        type: boolean
+        default: true
+      sweep:
+        description: 'Also sweep leftovers of deleted items'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+  # Only for the alarm at the end.
+  issues: write
+
+concurrency:
+  group: account-deletion
+  cancel-in-progress: false
+
+env:
+  FIREBASE_PROJECT: agentforge-b10db
+
+jobs:
+  erase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check for credentials
+        id: creds
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$SA" ]; then
+            printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            # People were promised a deletion, so skipping quietly is a failure.
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set. Nothing was erased."
+            exit 1
+          fi
+      - name: Erase requested accounts
+        id: erase
+        if: steps.creds.outputs.present == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+          # A timer run really erases. A run started by hand is a dry run unless
+          # the person unticks it; the Worker sends dry_run=false.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          # The sweep also erases leftovers of items deleted before this
+          # shipped, so it never runs on a timer. Only a person starting a
+          # manual run can choose it, and that run is a dry run by default.
+          SWEEP: ${{ github.event_name == 'workflow_dispatch' && inputs.sweep }}
+        run: npx tsx scripts/processAccountDeletions.ts
+      # Starts the export now so an erased public item leaves the catalog
+      # without waiting for the next hourly run.
+      - name: Rebuild the catalog
+        if: ${{ !cancelled() && steps.erase.outputs.finished != '' && steps.erase.outputs.finished != '0' && (github.event_name == 'schedule' || !inputs.dry_run) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main -f scheduled=true
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
+      # One open issue at a time, assigned to the owner so GitHub notifies them.
+      # The repository is public: the issue says that a run failed, never whose
+      # request it was. cancelled() covers a run that hits the time limit.
+      - name: Raise the alarm
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Account deletion failed
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="An account deletion run did not finish, so a deletion request may be stuck. Failed requests are tried again on a later run. Do not close this until the stuck request is gone from account_deletions: later runs skip it for an hour and pass. Run: $RUN"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,author --jq '[.[] | select(.title == env.TITLE and .author.is_bot)][0].number // empty')
+          # Failed requests retry about hourly, so an open issue is left alone.
+          if [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --assignee aarmenia10
+          fi

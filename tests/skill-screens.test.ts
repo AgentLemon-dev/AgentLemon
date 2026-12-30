@@ -44,6 +44,7 @@ import { reviewFindings } from '../src/components/skills/reviewFindings'
 import {
   createSkillRepository,
   querySkills,
+  skillCategories,
   DEFAULT_SKILL_QUERY,
 } from '../src/lib/skillRepository'
 import { SKILL_MAX_FILE_BYTES } from '../src/lib/skillSchema'
@@ -463,7 +464,7 @@ test('the public list reads skills.json only, and a missing file is an empty lis
     ['pdf-forms'],
   )
   assert.deepEqual(
-    querySkills(list.skills, { ...DEFAULT_SKILL_QUERY, tag: 'finance' }).map(
+    querySkills(list.skills, { ...DEFAULT_SKILL_QUERY, tags: ['finance'] }).map(
       (s) => s.id,
     ),
     ['old'],
@@ -998,4 +999,44 @@ test('a new private skill gets a hidden address; sharing it picks a real one', (
   assert.equal(usesHiddenId(shared, avoid), false)
   assert.equal(effectiveId(shared, avoid), 'pdf-forms-kim')
   assert.match(hiddenId('x'.repeat(70)), /^x{59}-[a-z0-9]{4}$/)
+})
+
+test('the Skills page categories come from real tags, so none is empty', () => {
+  const tagged = (id: string, tags: string[]) =>
+    indexEntry(record({ id, name: id, tags }))
+  const skills = [
+    tagged('a', ['finance', 'study']),
+    tagged('b', ['finance', 'study', 'sample']),
+    tagged('c', ['finance', 'career']),
+    tagged('d', ['career', 'one-off']),
+  ]
+  const categories = skillCategories(skills)
+  assert.deepEqual(categories, [
+    { tag: 'finance', label: 'Finance', count: 3 },
+    { tag: 'career', label: 'Career', count: 2 },
+    { tag: 'study', label: 'Study', count: 2 },
+  ])
+  for (const { tag, count } of categories)
+    assert.equal(
+      querySkills(skills, { ...DEFAULT_SKILL_QUERY, tags: [tag] }).length,
+      count,
+    )
+})
+
+test('several picked categories match skills that have any of them', () => {
+  const tagged = (id: string, tags: string[]) =>
+    indexEntry(record({ id, name: id, tags }))
+  const skills = [
+    tagged('a', ['finance']),
+    tagged('b', ['study']),
+    tagged('c', ['career']),
+    tagged('d', ['finance', 'study']),
+  ]
+  const ids = (tags: string[]) =>
+    querySkills(skills, { ...DEFAULT_SKILL_QUERY, tags, sort: 'name' }).map(
+      (s) => s.id,
+    )
+  assert.deepEqual(ids(['finance', 'study']), ['a', 'b', 'd'])
+  assert.deepEqual(ids(['study']), ['b', 'd'])
+  assert.deepEqual(ids([]), ['a', 'b', 'c', 'd'])
 })

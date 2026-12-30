@@ -3,6 +3,13 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function verifiedEmail() { return signedIn() && request.auth.token.email_verified == true; }
+    // A frozen account (docs/ACCOUNT_FREEZE.md) cannot write where activeVerified()
+    // is used: follows, chat posts, item and chat reports, review requests and
+    // deletion requests. It adds one billed read, so it is on those writes only,
+    // never on reads. Votes, comments, publishing and other writes are not
+    // checked here; the freeze job disables the sign-in for those.
+    function frozenAccount(uid) { return exists(/databases/$(database)/documents/frozen_accounts/$(uid)); }
+    function activeVerified() { return verifiedEmail() && !frozenAccount(request.auth.uid); }
     function bounded() { return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 50; }
     function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function handlePath(handle) { return /databases/$(database)/documents/handles/$(handle); }
@@ -10,15 +17,91 @@ service cloud.firestore {
     function privacyPath(uid) { return /databases/$(database)/documents/account_privacy/$(uid); }
     function followPath(target, follower) { return /databases/$(database)/documents/users/$(target)/followers/$(follower); }
     function accountPrivate(uid) { return exists(privacyPath(uid)) && get(privacyPath(uid)).data.private == true; }
+    // Who may see what a private account keeps back (its follower lists, bio,
+    // links and public stacks): the owner and followers the owner approved.
+    function canSeePrivate(uid) {
+      return !accountPrivate(uid)
+        || request.auth.uid == uid
+        || exists(followPath(uid, request.auth.uid))
+           && get(followPath(uid, request.auth.uid)).data.status == 'active';
+    }
+    // A private account cannot make anything Public: not items, not bookmarks.
+    // Friends and Private stay open. Costs a read only for Public writes.
+    function mayShare(visibility) {
+      return visibility != 'public' || !accountPrivate(request.auth.uid);
+    }
     function validHandle(handle) {
       return handle is string && handle.matches('^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$')
         && !(handle in ['agentforge', 'agentlemon', 'admin', 'support']);
+    }
+    // The official AgentLemon account (README section 4, 2026-12-28).
+    // official_account/current holds its id; missing or empty means there is
+    // none, and every rule below behaves as it did before this setting existed.
+    function officialDoc() { return /databases/$(database)/documents/official_account/current; }
+    function isOfficialUid(uid) {
+      return uid is string && uid.size() > 0 && exists(officialDoc())
+        && get(officialDoc()).data.get('uid', '') == uid;
+    }
+    // Only the official account may use the username "agentlemon".
+    function validHandleFor(handle, uid) {
+      return validHandle(handle)
+        || (handle == 'agentlemon' && isOfficialUid(uid));
+    }
+    // Sample addresses (src/lib/reservedIds.ts; tests/official-account.test.ts
+    // keeps these lists in step). Only the official account may create an item
+    // on one. Existing items on a sample address are left as they are.
+    function reservedAgentId(id) {
+      return id in [
+      'academic-paper-synthesizer', 'assignment-rubric-reviewer', 'bug-reproduction-coach',
+      'campaign-brief-crew', 'career-transition-mapper', 'churn-risk-forecaster',
+      'code-change-review-coach', 'contract-plain-language-reviewer', 'corpus-evidence-reviewer',
+      'course-project-planner', 'customer-case-resolution-coach', 'debt-payoff-strategy-coach',
+      'decision-evidence-mapper', 'exam-prep-coach', 'executive-strategy-memo',
+      'fastapi-mcp-scaffolder', 'financial-model-reviewer', 'freelance-scope-and-quote-planner',
+      'household-money-review-coach', 'incident-hypothesis-review', 'interview-theme-synthesizer',
+      'job-offer-compensation-coach', 'k8s-manifest-hardening', 'money-goals-planner',
+      'networking-outreach-coach', 'podcast-episode-producer', 'portfolio-rebalancing-coach',
+      'postgres-index-tuner', 'presentation-coach', 'python-regex-deobfuscator',
+      'react19-tailwind-modernizer', 'release-readiness-coach', 'research-claim-auditor',
+      'research-scope-interviewer', 'scholarship-application-planner', 'sec-10k-auditor',
+      'solidity-reentrancy-guard', 'spreadsheet-automation-builder', 'story-continuity-editor',
+      'thirteen-week-cash-flow-planner', 'valuation-analyst', 'vendor-quote-decision-coach',
+      'weekly-business-review-facilitator', 'workflow-handoff-designer'
+      ];
+    }
+    function reservedSkillId(id) {
+      return id in [
+      'binomial-option-pricing', 'black-scholes-option-pricing', 'bond-pricing-duration-convexity',
+      'break-even-analysis', 'capital-budgeting-npv-irr', 'capm-beta-regression',
+      'cheat-sheet-builder', 'comparable-companies-analysis', 'concept-explainer',
+      'cover-letter-drafter', 'dcf-valuation-model', 'earnings-report-summary',
+      'economic-calendar-brief', 'email-reply-drafter', 'email-to-action-items',
+      'fed-decision-explainer', 'flashcard-maker', 'interview-prep-questions',
+      'job-posting-analyzer', 'lbo-model', 'lecture-notes-cleanup', 'loan-amortization-schedule',
+      'market-close-brief', 'market-open-brief', 'meeting-notes-cleanup', 'mistake-log-review',
+      'monte-carlo-simulation', 'morning-news-brief', 'portfolio-optimization-efficient-frontier',
+      'practice-exam-simulator', 'practice-quiz-maker', 'research-source-check',
+      'resume-bullet-rewriter', 'sensitivity-and-scenario-tables', 'spaced-review-planner',
+      'stock-snapshot', 'study-packet-builder', 'three-statement-model', 'value-at-risk',
+      'wacc-calculator', 'weak-spot-finder', 'weekly-plan'
+      ];
+    }
+    function reservedCouncilId(id) {
+      return id in [
+      'bug-fix-council', 'career-pivot-council', 'exam-prep-council', 'financial-model-council',
+      'household-money-review-council', 'investment-memo-council', 'job-application-council',
+      'podcast-episode-council', 'research-brief-council', 'small-business-cash-review-council',
+      'student-capstone-council'
+      ];
+    }
+    function mayUseAddress(reserved) {
+      return !reserved || isOfficialUid(request.auth.uid);
     }
     function validProfile(uid) {
       let data = request.resource.data;
       return data.keys().hasAll(['handle', 'display_name', 'avatar_url', 'created_at'])
         && data.keys().hasOnly(['handle', 'display_name', 'avatar_url', 'created_at'])
-        && validHandle(data.handle)
+        && validHandleFor(data.handle, uid)
         && data.display_name is string && data.display_name.size() > 0 && data.display_name.size() <= 100
         && data.display_name.matches('.*[^ ].*')
         && (data.avatar_url == null || (data.avatar_url is string && data.avatar_url.size() <= 2048 && data.avatar_url.matches('https://.+')))
@@ -89,6 +172,15 @@ service cloud.firestore {
         && data.version is string && data.version.size() > 0 && data.version.size() <= 40
         && data.agreed_at is timestamp && data.agreed_at == request.time;
     }
+    // Where saved copies came from (README section 4, 2026-12-29). Shape and
+    // size only; readSavedCopies in src/lib/savedCopies.ts checks every entry.
+    function validSavedCopies(data) {
+      return data.keys().hasOnly(['saved_copies_schema_version', 'copies', 'updated_at'])
+        && data.keys().hasAll(['saved_copies_schema_version', 'copies', 'updated_at'])
+        && data.saved_copies_schema_version == 1
+        && data.copies is map && data.copies.size() <= 600
+        && data.updated_at is string && data.updated_at.size() <= 40;
+    }
     function validPrivateDoc(doc, data) {
       return (doc == 'preferences' && validPreferences(data))
         || (doc == 'stacks' && validStacks(data))
@@ -96,6 +188,7 @@ service cloud.firestore {
         || (doc == 'stack_pins' && validStackPins(data))
         || (doc == 'bell_seen' && validBellSeen(data))
         || (doc == 'work_categories' && validWorkCategories(data))
+        || (doc == 'saved_copies' && validSavedCopies(data))
         || (doc == 'terms_agreement' && validTermsAgreement(data));
     }
     match /users/{uid} {
@@ -133,19 +226,12 @@ service cloud.firestore {
       }
       match /followers/{follower} {
         function followData() { return request.resource.data; }
-        function canSeeFollowers() {
-          return !accountPrivate(uid)
-            || exists(followPath(uid, request.auth.uid))
-               && get(followPath(uid, request.auth.uid)).data.status == 'active'
-            || exists(relationshipPath(uid, request.auth.uid))
-               && get(relationshipPath(uid, request.auth.uid)).data.status == 'accepted'; // legacy, see legacyFriend
-        }
         allow get: if signedIn() && (request.auth.uid in [uid, follower]
-          || resource.data.status == 'active' && canSeeFollowers());
+          || resource.data.status == 'active' && canSeePrivate(uid));
         // Not bounded(): count() queries carry no limit. The client always pages.
         allow list: if signedIn()
-          && (request.auth.uid == uid || resource.data.status == 'active' && canSeeFollowers());
-        allow create: if verifiedEmail() && request.auth.uid == follower && follower != uid
+          && (request.auth.uid == uid || resource.data.status == 'active' && canSeePrivate(uid));
+        allow create: if activeVerified() && request.auth.uid == follower && follower != uid
           && followData().keys().hasOnly(['follower_uid', 'target_uid', 'status', 'created_at'])
           && followData().keys().hasAll(['follower_uid', 'target_uid', 'status', 'created_at'])
           && followData().follower_uid == follower && followData().target_uid == uid
@@ -164,11 +250,11 @@ service cloud.firestore {
       }
       match /private/{doc} {
         allow read: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'terms_agreement'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies', 'terms_agreement'];
         allow create, update: if signedIn() && request.auth.uid == uid
           && validPrivateDoc(doc, request.resource.data);
         allow delete: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'terms_agreement'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies', 'terms_agreement'];
       }
       match /chat_blocks/{blockedUid} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
@@ -180,8 +266,32 @@ service cloud.firestore {
           && !existsAfter(followPath(uid, blockedUid));
       }
     }
+    // Items removed as harmful, so saved copies can be locked (README section
+    // 4, 2026-12-29). Keys only; admins write it.
+    match /pulled_items/current {
+      allow get: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['keys', 'updated_at'])
+        && request.resource.data.keys is list
+        && request.resource.data.keys.size() <= 2000
+        && request.resource.data.updated_at is string;
+    }
     // One-way follows and public/private accounts. A private account holds new
     // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.
+    // A person's request to erase their account (README section 4, 2026-12-27).
+    // Only the scheduled job reads, changes or removes it, with Admin access. A
+    // person can ask once, never an admin account, and only within 10 minutes of
+    // signing in, so a borrowed, still-open session cannot erase an account.
+    match /account_deletions/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && !frozenAccount(uid)
+        && request.resource.data.keys().hasOnly(['requested_at'])
+        && request.resource.data.requested_at == request.time
+        && !exists(/databases/$(database)/documents/admins/$(uid))
+        && !isOfficialUid(uid)
+        && request.auth.token.auth_time * 1000 > request.time.toMillis() - 600000;
+      allow list, update, delete: if false;
+    }
     match /account_privacy/{uid} {
       allow get: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid
@@ -190,8 +300,11 @@ service cloud.firestore {
         && request.resource.data.private is bool;
       allow delete: if signedIn() && request.auth.uid == uid;
     }
-    // Bio, links, banner and avatar choice. Preset ids only: nothing is uploaded.
-    // Signed-in people can read it; only the owner can write it.
+    // Banner and avatar choice. Preset ids only: nothing is uploaded. Signed-in
+    // people can read it, so a private account still shows its picture. Older
+    // documents also hold the bio and links; while they do, a private account's
+    // document is readable only by the owner and approved followers.
+    // Only the owner can write it.
     match /profile_details/{uid} {
       function validDetails() {
         let d = request.resource.data;
@@ -203,14 +316,31 @@ service cloud.firestore {
           && d.avatar is string && d.avatar.size() >= 1 && d.avatar.size() <= 24
           && d.updated_at == request.time;
       }
-      allow get: if signedIn();
+      allow get: if signedIn() && (resource == null
+        || resource.data.get('bio', '') == '' && resource.data.get('links', []).size() == 0
+        || canSeePrivate(uid));
       allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validDetails();
       allow delete: if signedIn() && request.auth.uid == uid;
     }
-    // Bookmarks of public items for the Saved tab: keys like agent:<id>, never copies.
-    // The owner chooses who can read: everyone signed in, friends (mutual follows), or only themselves.
-    match /profile_saves/{uid} {
-      function validSaves() {
+    // Bio and links, in their own document so a private account can hide them
+    // while its picture stays visible.
+    match /profile_about/{uid} {
+      function validAbout() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['bio', 'links', 'updated_at'])
+          && d.keys().hasAll(['bio', 'links', 'updated_at'])
+          && d.bio is string && d.bio.size() <= 240
+          && d.links is list && d.links.size() <= 4
+          && d.updated_at == request.time;
+      }
+      allow get: if signedIn() && canSeePrivate(uid);
+      allow create, update: if signedIn() && request.auth.uid == uid && exists(userPath(uid)) && validAbout();
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    // The Liked list (README section 4, 2026-12-29): keys like agent:<id> of
+    // items the owner gave a thumbs up. Same readers as the old Bookmarks.
+    match /liked/{uid} {
+      function validLiked() {
         let d = request.resource.data;
         return d.keys().hasOnly(['items', 'visibility', 'updated_at'])
           && d.keys().hasAll(['items', 'visibility', 'updated_at'])
@@ -219,10 +349,20 @@ service cloud.firestore {
           && d.updated_at == request.time;
       }
       allow get: if signedIn() && (request.auth.uid == uid
-        || resource.data.visibility == 'public'
+        || resource.data.visibility == 'public' && !accountPrivate(uid)
+        || resource.data.visibility == 'public' && mutualFollow(uid, request.auth.uid)
         || resource.data.visibility == 'friends' && currentFriend(uid));
-      allow create, update: if signedIn() && request.auth.uid == uid && validSaves();
+      // A private account cannot switch to Public. One that already was may
+      // keep its list up to date until it changes the choice.
+      allow create, update: if signedIn() && request.auth.uid == uid && validLiked()
+        && (mayShare(request.resource.data.visibility)
+          || resource != null && resource.data.visibility == 'public');
       allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    // The old Bookmarks, replaced by `liked` (README section 4, 2026-12-29).
+    // Nothing on the site shows or edits them, so only the owner can read one.
+    match /profile_saves/{uid} {
+      allow get, delete: if signedIn() && request.auth.uid == uid;
     }
     // Public stacks on a profile (README section 4, 2026-12-12): a snapshot of names and
     // keys of PUBLIC items only. The owner's private stacks document is never exposed.
@@ -234,7 +374,8 @@ service cloud.firestore {
           && d.stacks is list && d.stacks.size() <= 12
           && d.updated_at == request.time;
       }
-      allow get: if signedIn();
+      // A private account's shared stacks reach approved followers only.
+      allow get: if signedIn() && canSeePrivate(uid);
       allow create, update: if signedIn() && request.auth.uid == uid && validPublicStacks();
       allow delete: if signedIn() && request.auth.uid == uid;
     }
@@ -244,11 +385,13 @@ service cloud.firestore {
     }
     match /handles/{handle} {
       allow get: if signedIn();
-      allow create: if signedIn() && validHandle(handle)
+      allow create: if signedIn() && validHandleFor(handle, request.auth.uid)
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid
         && getAfter(userPath(request.auth.uid)).data.handle == handle;
+      // The official account also keeps its old username, so nobody takes it.
       allow delete: if signedIn() && resource.data.uid == request.auth.uid
+        && !(handle == 'agentlemonhq' && isOfficialUid(request.auth.uid))
         && (!existsAfter(userPath(request.auth.uid))
           || getAfter(userPath(request.auth.uid)).data.handle != handle);
     }
@@ -382,8 +525,36 @@ service cloud.firestore {
       return !exists(config) || get(config).data.allow_self_approval == true || request.auth.uid != owner;
     }
     match /config/{configId} { allow read, write: if false; }
+    // The one setting: {uid}. Signed-in people may read it (the editors need to
+    // know whose items keep their sample addresses). Nobody can write it from
+    // the site; it is set with Admin access by scripts/officialAccount.ts.
+    // official_account/private ({email}) is for the rules only: no one reads it.
+    match /official_account/{docId} {
+      allow get: if signedIn() && docId == 'current';
+      allow list, write: if false;
+    }
+    function isOfficialEmail(email) {
+      return exists(/databases/$(database)/documents/official_account/private)
+        && get(/databases/$(database)/documents/official_account/private).data.get('email', '') == email;
+    }
     function isAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    // Freeze (docs/ACCOUNT_FREEZE.md). Only an admin writes, never for an admin
+    // account. The frozen person may read their own entry, to be told why the
+    // site stopped working, which is why this uses request.auth directly.
+    match /frozen_accounts/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+      allow list: if isAdmin() && bounded();
+      allow create: if isAdmin() && validChatUid(uid)
+        && !exists(/databases/$(database)/documents/admins/$(uid))
+        && !isOfficialUid(uid)
+        && request.resource.data.keys().hasOnly(['frozen_at', 'frozen_by', 'note'])
+        && request.resource.data.frozen_at == request.time
+        && request.resource.data.frozen_by == request.auth.uid
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
     match /admins/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
@@ -395,7 +566,8 @@ service cloud.firestore {
     function testAccountPath(email) { return /databases/$(database)/documents/test_accounts/$(email); }
     function ownTestEmail(email) { return verifiedEmail() && request.auth.token.email.lower() == email; }
     function isTestAccount() {
-      return verifiedEmail() && exists(testAccountPath(request.auth.token.email.lower()));
+      return verifiedEmail() && !isOfficialUid(request.auth.uid)
+        && exists(testAccountPath(request.auth.token.email.lower()));
     }
     match /test_accounts/{email} {
       function validTestAccount() {
@@ -409,8 +581,9 @@ service cloud.firestore {
       }
       allow get: if ownTestEmail(email) || isAdmin();
       allow list: if isAdmin() && bounded();
-      allow create: if isAdmin() && validTestAccount();
-      allow update: if (isAdmin() && validTestAccount())
+      // The official account is never listed, by its email or its id.
+      allow create: if isAdmin() && validTestAccount() && !isOfficialEmail(email);
+      allow update: if (isAdmin() && validTestAccount() && !isOfficialEmail(email))
         || (ownTestEmail(email)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wiped_at'])
           && request.resource.data.wiped_at == request.time);
@@ -432,7 +605,7 @@ service cloud.firestore {
     }
     function readableAgent(data) {
       return (signedIn() && data.owner_uid == request.auth.uid)
-        || (data.visibility == 'public' && (data.review_status == 'approved' || isAdmin()))
+        || (signedIn() && data.visibility == 'public' && (data.review_status == 'approved' || isAdmin()))
         || (data.visibility == 'friends' && currentFriend(data.owner_uid));
     }
     function validAgent(data, agentId) {
@@ -484,6 +657,7 @@ service cloud.firestore {
         && !existsAfter(editPath(agentId))
         && after.owner_uid == before.owner_uid
         && after.author.verified == before.author.verified
+        && mayShare(after.visibility)
         && after.review_status == 'pending'
         && after.stats.stars == before.stats.stars && after.stats.views == before.stats.views
         && (after.shared_with == before.shared_with || after.shared_with == [])
@@ -525,7 +699,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(agentPath(agentId)).data;
         let edit = request.resource.data;
-        return ownsLive() && liveApproved(live) && validAgent(edit, agentId)
+        return ownsLive() && mayShare('public') && liveApproved(live) && validAgent(edit, agentId)
           && ownIdentity(edit) && edit.visibility == 'public' && edit.review_status == 'pending'
           && edit.version != live.version && edit.owner_uid == live.owner_uid
           && edit.author.verified == live.author.verified
@@ -552,7 +726,7 @@ service cloud.firestore {
     function validComment(data) {
       return data.keys().hasOnly(['author_uid', 'author_handle', 'body', 'created_at', 'deleted'])
         && data.author_uid == request.auth.uid
-        && validHandle(data.author_handle)
+        && validHandleFor(data.author_handle, request.auth.uid)
         && exists(userPath(request.auth.uid))
         && data.author_handle == get(userPath(request.auth.uid)).data.handle
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
@@ -630,10 +804,12 @@ service cloud.firestore {
       allow get: if (signedIn() && !exists(agentPath(agentId))) || readableAgent(resource.data);
       allow list: if bounded() && readableAgent(resource.data);
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
+        && mayShare(request.resource.data.visibility)
         && request.resource.data.review_status == 'pending'
         && request.resource.data.author.verified == false
         && request.resource.data.stats.stars == 0 && request.resource.data.stats.views == 0
         && request.resource.data.shared_with == []
+        && mayUseAddress(reservedAgentId(agentId))
         && validAgent(request.resource.data, agentId);
       allow update: if isAgentVoteDelta()
         ? (signedIn() && readableAgent(resource.data)
@@ -675,8 +851,8 @@ service cloud.firestore {
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
       }
       match /comments/{commentId} {
-        allow get: if readableAgent(get(agentPath(agentId)).data);
-        allow list: if bounded() && readableAgent(get(agentPath(agentId)).data);
+        allow get: if signedIn() && readableAgent(get(agentPath(agentId)).data);
+        allow list: if signedIn() && bounded() && readableAgent(get(agentPath(agentId)).data);
         allow create: if signedIn() && verifiedEmail()
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
@@ -684,20 +860,20 @@ service cloud.firestore {
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('comments', 'agents_' + agentId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
-          && request.resource.data.deleted == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'body'])
+          && request.resource.data.deleted == true && request.resource.data.body == ''
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('comments', 'agents_' + agentId));
         allow delete: if false;
       }
       match /reports/{userId} {
         allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
         allow list: if isAdmin() && bounded();
-        allow create: if verifiedEmail() && request.auth.uid == userId
+        allow create: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
           && validReport(request.resource.data)
           && request.resource.data.created_at == request.time;
-        allow update: if verifiedEmail() && request.auth.uid == userId
+        allow update: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
           && validReport(request.resource.data)
@@ -782,6 +958,7 @@ service cloud.firestore {
         && !existsAfter(skillEditPath(skillId))
         && after.owner_uid == before.owner_uid
         && after.author.verified == before.author.verified
+        && mayShare(after.visibility)
         && after.review_status == 'pending'
         && keepsSkillCounts(after, before)
         && (ownIdentity(after) || (after.author == before.author
@@ -825,7 +1002,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(skillPath(skillId)).data;
         let edit = request.resource.data;
-        return ownsLive() && liveApproved(live) && validSkill(edit, skillId)
+        return ownsLive() && mayShare('public') && liveApproved(live) && validSkill(edit, skillId)
           && ownIdentity(edit) && edit.visibility == 'public' && edit.review_status == 'pending'
           && edit.version != live.version && edit.owner_uid == live.owner_uid
           && edit.author.verified == live.author.verified
@@ -855,10 +1032,12 @@ service cloud.firestore {
       allow get: if (signedIn() && !exists(skillPath(skillId))) || readableAgent(resource.data);
       allow list: if boundedSkills() && readableAgent(resource.data);
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
+        && mayShare(request.resource.data.visibility)
         && request.resource.data.review_status == 'pending'
         && request.resource.data.author.verified == false
         && request.resource.data.stats.get('thumbs_up', 0) == 0
         && request.resource.data.stats.get('thumbs_down', 0) == 0
+        && mayUseAddress(reservedSkillId(skillId))
         && validSkill(request.resource.data, skillId);
       allow update: if (((!liveApproved(resource.data) && !liveApproved(request.resource.data))
             || exportMarked('skills', skillId))
@@ -893,8 +1072,8 @@ service cloud.firestore {
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
       }
       match /comments/{commentId} {
-        allow get: if readableAgent(get(skillPath(skillId)).data);
-        allow list: if bounded() && readableAgent(get(skillPath(skillId)).data);
+        allow get: if signedIn() && readableAgent(get(skillPath(skillId)).data);
+        allow list: if signedIn() && bounded() && readableAgent(get(skillPath(skillId)).data);
         allow create: if signedIn() && verifiedEmail()
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid
@@ -902,20 +1081,20 @@ service cloud.firestore {
           && noBlockedWords(request.resource.data.body)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('comments', 'skills_' + skillId));
         allow update: if (isAdmin() || (signedIn() && request.auth.uid == resource.data.author_uid))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
-          && request.resource.data.deleted == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'body'])
+          && request.resource.data.deleted == true && request.resource.data.body == ''
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('comments', 'skills_' + skillId));
         allow delete: if false;
       }
       match /reports/{userId} {
         allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
         allow list: if isAdmin() && bounded();
-        allow create: if verifiedEmail() && request.auth.uid == userId
+        allow create: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid
           && validReport(request.resource.data)
           && request.resource.data.created_at == request.time;
-        allow update: if verifiedEmail() && request.auth.uid == userId
+        allow update: if activeVerified() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid
           && validReport(request.resource.data)
@@ -1042,6 +1221,7 @@ service cloud.firestore {
         && a.get('origin_app', '') == b.get('origin_app', '') && a.review_status == 'pending'
         && (!liveApproved(b) || (a.visibility != 'public'
           && a.diff(b).affectedKeys().hasOnly(['visibility', 'review_status'])))
+        && mayShare(a.visibility)
         && !existsAfter(councilEditPath(id)) && validCouncil(a, id) && councilSharing(a);
     }
     function councilReview(id) {
@@ -1081,6 +1261,8 @@ service cloud.firestore {
       allow create: if verifiedEmail() && ownIdentity(request.resource.data)
         && request.resource.data.author.name == get(userPath(request.auth.uid)).data.display_name
         && request.resource.data.author.verified == false && request.resource.data.review_status == 'pending'
+        && mayShare(request.resource.data.visibility)
+        && mayUseAddress(reservedCouncilId(id))
         && validCouncil(request.resource.data, id) && councilSharing(request.resource.data);
       allow update: if ((!liveApproved(resource.data) && !liveApproved(request.resource.data))
           || councilExportMarked('councils', id))
@@ -1093,12 +1275,12 @@ service cloud.firestore {
       // Same shape and limits as agent and skill reports (docs/RATINGS.md 2.4).
       allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
       allow list: if isAdmin() && bounded();
-      allow create: if verifiedEmail() && request.auth.uid == userId
+      allow create: if activeVerified() && request.auth.uid == userId
         && readableAgent(get(councilPath(id)).data)
         && request.auth.uid != get(councilPath(id)).data.owner_uid
         && validReport(request.resource.data)
         && request.resource.data.created_at == request.time;
-      allow update: if verifiedEmail() && request.auth.uid == userId
+      allow update: if activeVerified() && request.auth.uid == userId
         && readableAgent(get(councilPath(id)).data)
         && request.auth.uid != get(councilPath(id)).data.owner_uid
         && validReport(request.resource.data)
@@ -1109,7 +1291,7 @@ service cloud.firestore {
       function validEdit() {
         let live = get(councilPath(id)).data;
         let edit = request.resource.data;
-        return councilOwns(live) && verifiedEmail() && liveApproved(live) && validCouncil(edit, id)
+        return councilOwns(live) && verifiedEmail() && mayShare('public') && liveApproved(live) && validCouncil(edit, id)
           && edit.owner_uid == live.owner_uid && edit.author == live.author && edit.version != live.version
           && edit.get('saved_from_chat', false) == live.get('saved_from_chat', false)
           && edit.get('origin_app', '') == live.get('origin_app', '')
@@ -1173,7 +1355,7 @@ service cloud.firestore {
           && ownsRequestedItem(data);
       }
       allow get: if signedIn() && (resource.data.owner_uid == request.auth.uid || isAdmin());
-      allow create: if verifiedEmail() && validRequest(request.resource.data);
+      allow create: if activeVerified() && validRequest(request.resource.data);
       allow delete: if isAdmin();
     }
     match /council_versions/{pin} {
@@ -1491,6 +1673,13 @@ service cloud.firestore {
         && (items.size() < 2 || validChatItem(items[1]))
         && (items.size() < 3 || validChatItem(items[2]));
     }
+    // A chat ban outlives the account: when a banned person deletes their
+    // account, the job copies the ban to chat_bans/<SHA-256 of their lower-case
+    // email> (README section 4, 2026-12-27). Admins list and lift it like any ban.
+    function emailNotBanned() {
+      return !('email' in request.auth.token)
+        || noActiveChatRestriction(chatBanPath(hashing.sha256(request.auth.token.email.lower()).toHexString().lower()));
+    }
     function noActiveChatRestriction(path) {
       return !exists(path) || (get(path).data.ends_at != null && get(path).data.ends_at <= request.time);
     }
@@ -1507,11 +1696,12 @@ service cloud.firestore {
       return publicPremadeRoom(room) && room.archived == false
         && messageId.matches('[a-zA-Z0-9]{20}')
         && data.keys().hasOnly(['author_uid', 'author_handle', 'text', 'items', 'created_at', 'deleted'])
-        && data.author_uid == uid && validHandle(data.author_handle)
+        && data.author_uid == uid && validHandleFor(data.author_handle, uid)
         && get(userPath(uid)).data.handle == data.author_handle
         && validChatText(data.text, 1000) && validChatItems(data.items)
         && data.created_at == request.time && data.deleted == false
         && noActiveChatRestriction(chatBanPath(uid))
+        && emailNotBanned()
         && noActiveChatRestriction(chatMutePath(roomId, uid))
         && next.last_message_id == messageId && next.last_post_at == request.time
         && (!exists(rate) || get(rate).data.last_post_at + duration.value(room.slow_mode_seconds, 's') <= request.time);
@@ -1544,7 +1734,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow get: if readableChatRoom(roomId);
         allow list: if bounded() && readableChatRoom(roomId);
-        allow create: if verifiedEmail() && validChatPost(roomId, messageId, request.resource.data);
+        allow create: if activeVerified() && validChatPost(roomId, messageId, request.resource.data);
         // Keep the timestamp and author for the thread, while removing the content.
         allow update: if readableChatRoom(roomId)
           && (request.auth.uid == resource.data.author_uid || isAdmin())
@@ -1553,7 +1743,7 @@ service cloud.firestore {
           && request.resource.data.text == '' && request.resource.data.items == [];
 
         match /chat_reports/{reporterUid} {
-          allow create: if signedIn() && request.auth.uid == reporterUid
+          allow create: if signedIn() && request.auth.uid == reporterUid && !frozenAccount(reporterUid)
             && validChatReport(roomId, messageId, request.resource.data);
           allow update: if isAdmin() && resource.data.dismissed == false
             && request.resource.data.dismissed == true
@@ -1562,7 +1752,7 @@ service cloud.firestore {
       }
       match /rate_limits/{uid} {
         allow get: if signedIn() && request.auth.uid == uid;
-        allow create, update: if verifiedEmail() && request.auth.uid == uid
+        allow create, update: if activeVerified() && request.auth.uid == uid
           && validChatRate(roomId, request.resource.data);
       }
       match /mutes/{uid} {

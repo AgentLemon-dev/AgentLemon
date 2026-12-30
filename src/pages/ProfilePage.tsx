@@ -3,6 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { AgentGrid } from '@/components/AgentGrid'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
+import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
+import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
+import { useVisibleLiked } from '@/components/profile/likedRows'
+import type { SavedKey } from '@/lib/profileSaves'
 import { FollowButton } from '@/components/profile/FollowButton'
 import { authorProfile } from '@/components/profile/authorProfile'
 import {
@@ -40,6 +44,8 @@ type Extras = {
   /** Null when the owner hides the Saved tab from this visitor. */
   saves: ProfileSaves | null
   stacks: PublicStack[]
+  /** A private account that has not approved this visitor. */
+  hidden: boolean
 }
 
 /**
@@ -47,6 +53,8 @@ type Extras = {
  * signed-out visitor still sees name, handle and public items for zero
  * Firestore reads. Bio, photo, banner and friends-only items need a sign-in.
  */
+const NOTHING: readonly SavedKey[] = []
+
 export default function ProfilePage() {
   const { route, location } = useRoute()
   const { status, user } = useAuth()
@@ -60,6 +68,7 @@ export default function ProfilePage() {
   const [followers, setFollowers] = useState<number | null>(null)
   const [extras, setExtras] = useState<Extras | null>(null)
   const lists = usePublicLists(handle)
+  const blockedUsers = useBlockedUsers()
 
   useEffect(() => {
     let active = true
@@ -114,6 +123,7 @@ export default function ProfilePage() {
             friend: false,
             saves: null,
             stacks: [],
+            hidden: false,
           })
         return
       }
@@ -146,6 +156,7 @@ export default function ProfilePage() {
             (mine?.status === 'active' && theirs?.status === 'active'),
           saves,
           stacks,
+          hidden: isPrivate && other && mine?.status !== 'active',
         })
     })().catch(() => live && setExtras(null))
     return () => {
@@ -160,6 +171,7 @@ export default function ProfilePage() {
     [],
   )
 
+  const liked = useVisibleLiked(extras?.saves?.items ?? NOTHING)
   const opened = profile?.agents.find((agent) => agent.id === openId) ?? null
   const status2 = failed ? 'error' : profile ? 'ready' : 'loading'
   const name =
@@ -202,18 +214,46 @@ export default function ProfilePage() {
       ? [
           {
             id: 'saved' as const,
-            label: 'Bookmarks',
-            count: { label: 'bookmarks', value: extras.saves.items.length },
+            label: 'Liked',
+            count: { label: 'liked', value: liked.rows?.length ?? null },
           },
         ]
       : []),
   ]
   const cleanHandle = displayAuthorHandle(handle)
   const empty = (kind: string) => (
-    <p className="rounded-3xl bg-surface p-10 text-center text-fg-muted">
+    <p className="rounded-3xl bg-surface p-10 text-center wrap-anywhere text-fg-muted">
       No public {kind} from @{cleanHandle} yet.
     </p>
   )
+
+  if (
+    !mine &&
+    isBlockedUser(blockedUsers, { uid: extras?.uid ?? knownUid, handle })
+  )
+    return (
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24 pt-10 sm:px-6 sm:pt-14">
+        <h1 className="mb-4 text-3xl font-semibold tracking-[-0.02em]">
+          @{cleanHandle}
+        </h1>
+        <div
+          role="status"
+          className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-sm"
+        >
+          <p className="font-medium text-fg">You blocked @{cleanHandle}.</p>
+          <p className="text-fg-muted">
+            Their items, comments and messages are hidden from you, and they
+            cannot follow you. Unblock them to see their profile again. You can
+            also manage blocks in Settings under Blocked people.
+          </p>
+          <BlockPersonButton
+            uid={extras?.uid ?? knownUid}
+            handle={handle}
+            className={secondaryButton}
+          />
+        </div>
+      </main>
+    )
 
   return (
     <>
@@ -222,7 +262,10 @@ export default function ProfilePage() {
           name={name}
           handle={cleanHandle}
           isPrivate={extras?.isPrivate}
-          googleUrl={extras?.googleUrl ?? null}
+          // A hidden choice of picture must not be replaced by the sign-in photo.
+          googleUrl={
+            extras?.details?.photoHidden ? null : (extras?.googleUrl ?? null)
+          }
           details={extras?.details ?? null}
           itemCounts={itemCounts}
           followCounts={
@@ -241,23 +284,32 @@ export default function ProfilePage() {
                 <Pencil className="size-4" aria-hidden="true" />
                 Edit your profile
               </Link>
-            ) : profile ? (
+            ) : (
               <>
-                <FollowButton
+                {profile && (
+                  <FollowButton
+                    handle={handle}
+                    authorUid={profile.uid}
+                    showCount={false}
+                    onFollowers={onFollowers}
+                  />
+                )}
+                <BlockPersonButton
+                  uid={extras?.uid ?? knownUid}
                   handle={handle}
-                  authorUid={profile.uid}
-                  showCount={false}
-                  onFollowers={onFollowers}
+                  className={secondaryButton}
                 />
               </>
-            ) : undefined
+            )
           }
           note={
-            status === 'signed-in'
-              ? friendUid
-                ? 'Counts include items shared with friends. You are friends, so you can open them.'
-                : 'Counts show what you can open: public items, and friends-only items if you are friends.'
-              : 'Counts show public items. Sign in to follow, add friends, and see bios and photos.'
+            extras?.hidden
+              ? 'Bio, links and stacks are shown only to approved followers.'
+              : status === 'signed-in'
+                ? friendUid
+                  ? 'Counts include items shared with friends. You are friends, so you can open them.'
+                  : 'Counts show what you can open: public items, and friends-only items if you are friends.'
+                : 'Counts show public items. Sign in to follow, add friends, and see bios and photos.'
           }
         />
 
@@ -309,12 +361,13 @@ export default function ProfilePage() {
                 stacks={extras.stacks}
                 owner={`@${cleanHandle}`}
                 canCopy={extras.uid !== me}
+                friendUid={friendUid}
               />
             ) : null}
             {tab === 'saved' && extras?.saves && (
               <SavedItems
                 keys={extras.saves.items}
-                emptyText={`@${cleanHandle} has not saved anything yet.`}
+                emptyText={`@${cleanHandle} has not liked anything yet.`}
               />
             )}
             {tab === 'councils' && (

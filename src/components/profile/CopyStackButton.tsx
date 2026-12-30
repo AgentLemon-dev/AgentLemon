@@ -54,16 +54,24 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
         createdId = result.stack.id
         return result.doc
       })
-      const wanted = plan.items.slice(0, COPY_MAX)
+      const { publicCouncils } = await import('@/services/councilPublic')
+      const councils: { kind: 'council'; id: string }[] = []
+      for (const id of plan.councils)
+        await publicCouncils.get(id).then(
+          () => councils.push({ kind: 'council', id }),
+          () => {},
+        )
+      const wanted = [...plan.items, ...councils].slice(0, COPY_MAX)
       const made = await makeCopiesInStacks(user, wanted, [createdId])
       const skipped =
-        plan.skippedCouncils +
-        plan.unavailable +
-        (plan.items.length - made.length)
+        plan.items.length +
+        plan.councils.length +
+        plan.unavailable -
+        made.length
       setDone(
         `Copied as "${plan.name}" with ${made.length} of your own ${made.length === 1 ? 'copy' : 'copies'}.` +
           (skipped > 0
-            ? ` ${skipped} could not be copied (councils or items that are no longer public).`
+            ? ` ${skipped} could not be copied (no longer public).`
             : ''),
       )
     } catch (caught) {

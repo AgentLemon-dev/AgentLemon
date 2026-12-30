@@ -1,10 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as React from 'react'
 import {
   hasAgreedToCurrent,
   isReportNumber,
+  legalVersion,
+  PRIVACY_VERSION,
+  TERMS_VERSION,
   legalNotReadyForDeploy,
   LEGAL_VERSION,
   newReportNumber,
@@ -109,32 +113,59 @@ test('legal pages render their text without a browser, and hold placeholder text
       React.createElement(LegalDocument, { kind }),
     )
     assert.match(html, /placeholder/i)
-    assert.match(html, new RegExp(LEGAL_VERSION))
+    assert.match(html, /draft/)
     assert.ok(html.length < 800, 'no draft policy wording is committed')
   }
 })
 
 test('a placeholder wording cannot be built for main, but a pull request can', () => {
   const main = { GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'push' }
-  assert.match(legalNotReadyForDeploy(main, 'draft') ?? '', /still "draft"/)
-  assert.match(
-    legalNotReadyForDeploy(
-      { ...main, GITHUB_EVENT_NAME: 'schedule' },
-      'draft',
-    ) ?? '',
-    /draft/,
+  const blocked = (env: Record<string, string>, t: string, p: string) =>
+    legalNotReadyForDeploy(env, t, p) !== null
+  assert.ok(blocked(main, 'draft', 'draft'))
+  // Either document still being a placeholder is enough to stop it.
+  assert.ok(blocked(main, '2027-01-15', 'draft'))
+  assert.ok(blocked(main, 'draft', '2027-01-15'))
+  assert.ok(
+    blocked({ ...main, GITHUB_EVENT_NAME: 'schedule' }, 'draft', 'draft'),
   )
-  assert.equal(
-    legalNotReadyForDeploy(
-      { ...main, GITHUB_EVENT_NAME: 'pull_request' },
-      'draft',
-    ),
-    null,
+  const pr = { ...main, GITHUB_EVENT_NAME: 'pull_request' }
+  assert.ok(!blocked(pr, 'draft', 'draft'))
+  assert.ok(!blocked({ GITHUB_REF: 'refs/heads/other' }, 'draft', 'draft'))
+  assert.ok(!blocked({}, 'draft', 'draft'))
+  assert.ok(!blocked(main, '2027-01-15', '2027-01-15'))
+})
+
+test('a new version of either document is a new agreement', () => {
+  const before = legalVersion('v1', 'v1')
+  assert.ok(hasAgreedToCurrent({ version: before }, legalVersion('v1', 'v1')))
+  assert.ok(!hasAgreedToCurrent({ version: before }, legalVersion('v2', 'v1')))
+  assert.ok(!hasAgreedToCurrent({ version: before }, legalVersion('v1', 'v2')))
+  // The stored version must fit the security rule's limit.
+  assert.ok(legalVersion('2027-01-15', '2027-01-15').length <= 40)
+})
+
+// The wording of each document is pinned to its version. If you changed the
+// text, set a new TERMS_VERSION or PRIVACY_VERSION in src/lib/legal.ts (so
+// everyone is asked to agree again) and update the pin here.
+test('changing the wording needs a new version', () => {
+  const pinned = {
+    terms: ['draft', 'aecdd294405e6bbc'],
+    privacy: ['draft', 'ce87879e0d303120'],
+  }
+  const actual = Object.fromEntries(
+    (['terms', 'privacy'] as const).map((kind) => [
+      kind,
+      [
+        kind === 'terms' ? TERMS_VERSION : PRIVACY_VERSION,
+        createHash('sha256')
+          .update(
+            renderToStaticMarkup(React.createElement(LegalDocument, { kind })),
+          )
+          .digest('hex')
+          .slice(0, 16),
+      ],
+    ]),
   )
-  assert.equal(
-    legalNotReadyForDeploy({ GITHUB_REF: 'refs/heads/other' }, 'draft'),
-    null,
-  )
-  assert.equal(legalNotReadyForDeploy({}, 'draft'), null)
-  assert.equal(legalNotReadyForDeploy(main, '2027-01-15'), null)
+  assert.deepEqual(actual, pinned)
 })

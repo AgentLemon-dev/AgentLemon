@@ -537,13 +537,11 @@ test('account calls stay within the Firestore budget, overwrite nothing, and pre
     assert.deepEqual(client.calls, ['connector_grants/alice', ...calls])
     return result
   }
-  // Plus the three owner-only reads behind update notices (2026-12-17).
+  // Plus the one owner-only read behind update notices: the older pins.
   assert.deepEqual(
     await invoke('account_status', {}, [
       'users/alice',
       'users/alice/private/stack_pins',
-      'profile_saves/alice',
-      'users/alice/private/bell_seen',
     ]),
     {
       handle: 'alice',
@@ -611,6 +609,8 @@ test('account calls stay within the Firestore budget, overwrite nothing, and pre
   assert.equal(duplicate.existing.id, manifest.id)
   const full = await invoke('get_item', { kind: 'agent', id: manifest.id }, [
     'agents/new-agent',
+    // Is this copy locked as harmful? (2026-12-29)
+    'pulled_items/current',
     'users/alice/private/stacks',
   ])
   assert.equal(full.agent.author.handle, 'alice')
@@ -647,6 +647,7 @@ test('account calls stay within the Firestore budget, overwrite nothing, and pre
     (
       await invoke('get_item', { kind: 'skill', id: scripted.id }, [
         'skills/pdf-forms',
+        'pulled_items/current',
         'users/alice/private/stacks',
       ])
     ).notice,

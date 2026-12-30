@@ -37,5 +37,5 @@ test('the reviewer, the connector and the site all check reserved ids', () => {
     'packages/connector/src/accountTools.ts',
     'src/components/skills/skillDraft.ts',
   ])
-    assert.match(readFileSync(file, 'utf8'), /isReservedId\(/, file)
+    assert.match(readFileSync(file, 'utf8'), /isReserved(Id|For)\(/, file)
 })

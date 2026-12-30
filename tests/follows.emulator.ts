@@ -166,14 +166,15 @@ test('follows and private accounts', async (t) => {
       },
     )
     await t.test(
-      'friends of a private account can read its follows',
+      'an old friend record does not open a private account',
       async () => {
         await assertSucceeds(s('dave').setPrivate(false))
         await assertSucceeds(s('bob').setPrivate(true))
         await s('erin')
           .follow('bob')
           .then((r) => assert.equal(r, 'pending'))
-        await assertSucceeds(s('dave').listFollowers('bob', 'active'))
+        // An old friend record gives nothing; only an approved follow does.
+        await assertFails(s('dave').listFollowers('bob', 'active'))
         await assertFails(s('carol').listFollowers('bob', 'active'))
       },
     )

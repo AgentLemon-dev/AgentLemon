@@ -22,11 +22,19 @@ export default {
     ctx: ExecutionContext,
   ) => {
     // Two crons in wrangler.toml: hourly export, and the reviews every
-    // minute. The reports watch only needs every fifth minute.
-    const watch = new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0
+    // minute (with the account freeze job). The reports watch only needs every
+    // fifth minute, the read alert every tenth, account deletions every
+    // thirtieth.
+    const minute = new Date(controller.scheduledTime).getUTCMinutes()
     ctx.waitUntil(
       controller.cron === REVIEW_CRON
-        ? triggerReviews(env, fetch, watch)
+        ? triggerReviews(
+            env,
+            fetch,
+            minute % 5 === 0,
+            minute % 30 === 0,
+            minute % 10 === 0,
+          )
         : triggerExport(env),
     )
   },

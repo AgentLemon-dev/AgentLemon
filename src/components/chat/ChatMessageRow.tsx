@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Ellipsis } from 'lucide-react'
 import { cn } from '@/components/ui'
+import { isOfficialAccount } from '@/lib/blockedUsers'
 import { CHAT_LINK_REL, chatItemKey, chatParts } from '@/lib/chat'
 import type { HomeItem } from '@/lib/homeFeed'
 import { Link } from '@/router/Router'
@@ -51,7 +52,14 @@ export function ChatMessageRow({
 
   const date = message.created_at.toDate()
   const actions: MessageAction[] = ['report']
-  if (uid !== message.author_uid) actions.push('block')
+  if (
+    uid !== message.author_uid &&
+    !isOfficialAccount({
+      uid: message.author_uid,
+      handle: message.author_handle,
+    })
+  )
+    actions.push('block')
   if (admin || uid === message.author_uid) actions.push('delete')
   if (admin) actions.push('mute', 'ban')
   const parts = message.deleted ? [] : chatParts(message.text)

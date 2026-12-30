@@ -2,16 +2,21 @@ import { lazy, Suspense, useLayoutEffect, type ComponentType } from 'react'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
+import { BlocksSync } from './components/blocks/BlocksSync'
 import { BottomTabs } from './components/nav/BottomTabs'
 import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
 import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink'
+import { useAuth } from './auth/AuthProvider'
 import { HomePage } from './pages/HomePage'
 import { Link, useRoute } from './router/Router'
 import { legacyRedirect, type RouteName } from './router/routes'
 
 // Every page but the home page is its own chunk. None of them, and nothing
 // that reaches Firebase, is in the startup bundle (tests/auth-ui.test.ts).
+const FrozenNotice = lazy(() => import('./components/nav/FrozenNotice'))
+// Signed-in people only, so it is not in the startup bundle.
+const TermsGate = lazy(() => import('./components/legal/TermsGate'))
 const RoomsPage = lazy(() => import('./pages/RoomsPage'))
 const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   agents: lazy(() => import('./pages/AgentsPage')),
@@ -51,6 +56,7 @@ const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
 /** The shell: nav, the routed page, the footer. */
 export default function App() {
   const { route, location, go } = useRoute()
+  const { user } = useAuth()
 
   // The catalog moved to /agents, so an old /?agent=<id> link goes there.
   const redirect = legacyRedirect(
@@ -70,6 +76,15 @@ export default function App() {
     <div className="flex min-h-dvh flex-col max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <TopNav />
       <FirstVisitPrompt />
+      {user && (
+        <Suspense fallback={null}>
+          <TermsGate key={user.uid} uid={user.uid} />
+        </Suspense>
+      )}
+      <BlocksSync />
+      <Suspense fallback={null}>
+        <FrozenNotice />
+      </Suspense>
 
       {redirect ? (
         <PageHold />

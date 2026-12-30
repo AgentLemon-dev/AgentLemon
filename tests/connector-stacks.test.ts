@@ -91,6 +91,8 @@ test('saves from Claude land in the Claude stack and show in the activity log', 
   assert.deepEqual(client.calls, [
     'connector_grants/alice',
     'skills/pdf-forms',
+    // Is this copy locked? One read while nothing is on the removed list.
+    'pulled_items/current',
     // A masked read of the stacks doc; the log is appended without a read.
     'users/alice/private/stacks',
     'commit',
@@ -147,6 +149,54 @@ test('saves from Claude land in the Claude stack and show in the activity log', 
   const unknown = await call('get_my_stack', { stack: 'gemini' })
   assert.equal(unknown.stack, null)
   assert.equal(unknown.stacks.length, 2)
+})
+
+test('a saved copy of a removed item is never loaded or listed on a stack', async () => {
+  const { client, seed } = setup()
+  const { access_token } = await client.connect()
+  const call = async (name: string, args: object = {}) =>
+    toolBody(await client.send(rpc(name, args), '/account/mcp', access_token))
+  const at = new Date(client.now()).toISOString()
+  seed(createStarterDoc([], at))
+  await call('save_skill', { skill: skill() })
+  const put = (path: string, value: object) =>
+    client.documents.set(client.projectRoot + path, {
+      fields: (encode(value) as { mapValue: { fields: object } }).mapValue
+        .fields,
+      updateTime: 'seed',
+    })
+  put('users/alice/private/saved_copies', {
+    saved_copies_schema_version: 1,
+    copies: {
+      'skill:pdf-forms': {
+        source: 'skill:bad-original',
+        version: '1.0.0',
+        name: 'PDF forms',
+        author: 'someone',
+        follow: true,
+        saved_at: at,
+      },
+    },
+    updated_at: at,
+  })
+  put('pulled_items/current', { keys: ['skill:bad-original'], updated_at: at })
+
+  const load = await client.send(
+    rpc('get_item', { kind: 'skill', id: 'pdf-forms' }),
+    '/account/mcp',
+    access_token,
+  )
+  const text = JSON.stringify(await load.json())
+  assert.match(text, /removed as harmful/)
+  assert.doesNotMatch(text, /SKILL\.md/)
+
+  const mine = await call('get_my_stack')
+  assert.deepEqual(mine.items, [])
+  assert.doesNotMatch(mine.brief, /pdf-forms/)
+  assert.match(mine.brief, /removed as harmful/)
+
+  const listed = await call('list_my_items', { kind: 'skill' })
+  assert.match(listed.items[0].locked, /removed as harmful/)
 })
 
 test('several stacks ask, a failed placement never fails the save, and council members are placed', async () => {

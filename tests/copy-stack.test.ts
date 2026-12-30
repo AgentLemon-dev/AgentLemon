@@ -21,7 +21,7 @@ test('a copy pins public skills and agents at their current version', () => {
     plan.items.map((i) => `${i.kind}:${i.id}@${i.version} by ${i.author}`),
     ['skill:a@1.0.0 by Ann', 'agent:b@2.0.0 by Bo'],
   )
-  assert.equal(plan.skippedCouncils, 1)
+  assert.equal(plan.councils.length, 1)
   assert.equal(plan.unavailable, 1)
 })
 

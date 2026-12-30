@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { getFirestore } from 'firebase-admin/firestore'
+import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -48,6 +48,9 @@ for (const width of [1440, 375]) {
       emailVerified: true,
     })
     const page = await browser.newPage({ viewport: { width, height } })
+    await page.addInitScript(() =>
+      localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+    )
 
     // 1. The box is on sign-in and sign-up, and nothing works until it is ticked.
     await page.goto(`${preview}/skills/new`, { waitUntil: 'load' })
@@ -87,7 +90,7 @@ for (const width of [1440, 375]) {
     }
     assert.ok(record.exists, 'agreement record was written')
     assert.equal(record.get('terms_schema_version'), 1)
-    assert.equal(record.get('version'), 'draft')
+    assert.equal(record.get('version'), 'draft+draft')
     assert.ok(
       Math.abs(record.get('agreed_at').toMillis() - Date.now()) < 60_000,
       'agreed_at is the server time',
@@ -105,6 +108,7 @@ for (const width of [1440, 375]) {
         await footer.getByRole('link', { name, exact: true }).isVisible(),
         name,
       )
+    await page.getByText('AI made simple for everyone.').waitFor()
     await footer.scrollIntoViewIfNeeded()
     await shot(page, `${width}-4-footer`)
     await footer.getByRole('link', { name: 'Terms', exact: true }).click()
@@ -115,7 +119,85 @@ for (const width of [1440, 375]) {
     await page.getByRole('heading', { name: 'Privacy Policy' }).waitFor()
     await shot(page, `${width}-6-privacy`)
 
-    // 4. A signed-out visitor reports content and gets a number.
+    // 4. Someone already signed in with no agreement, or an older one, is asked.
+    const gate = page
+      .locator('dialog')
+      .filter({ hasText: 'Agree and continue' })
+    const agreementRef = db.doc(`users/${uid}/private/terms_agreement`)
+    const forget = () =>
+      page.evaluate(
+        (id) => localStorage.removeItem(`agentlemon.terms-ok.${id}`),
+        uid,
+      )
+    const expectStored = async (version) => {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        if ((await agreementRef.get()).get('version') === version) return
+        await page.waitForTimeout(250)
+      }
+      assert.fail(`no agreement for ${version}`)
+    }
+
+    // Agreed already: opening another page asks nothing.
+    await page.goto(`${preview}/about`, { waitUntil: 'load' })
+    await page.waitForTimeout(1500)
+    assert.equal(await gate.count(), 0)
+
+    await agreementRef.delete()
+    await forget()
+    await page.reload({ waitUntil: 'load' })
+    await gate.waitFor()
+    await gate.getByRole('heading', { name: 'Before you continue' }).waitFor()
+    await shot(page, `${width}-10-ask-signed-in-member`)
+    await gate.getByRole('button', { name: 'Agree and continue' }).click()
+    await gate.getByText('Tick the box to continue.').waitFor()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    assert.ok(await gate.isVisible(), 'Escape does not dismiss it')
+    // Both documents stay readable.
+    await page.goto(`${preview}/terms`, { waitUntil: 'load' })
+    await page.getByRole('heading', { name: 'Terms of Service' }).waitFor()
+    await page.waitForTimeout(1500)
+    assert.equal(await gate.count(), 0)
+
+    // An older version on record: told it changed.
+    await agreementRef.set({
+      terms_schema_version: 1,
+      version: 'older+draft',
+      agreed_at: FieldValue.serverTimestamp(),
+    })
+    await forget()
+    await page.goto(`${preview}/about`, { waitUntil: 'load' })
+    await gate
+      .getByRole('heading', { name: 'Our terms have changed' })
+      .waitFor()
+    await shot(page, `${width}-11-terms-changed`)
+    await gate
+      .getByRole('button', { name: 'Delete my account instead' })
+      .click()
+    const remove = gate.getByRole('button', {
+      name: 'Delete my account',
+      exact: true,
+    })
+    await remove.waitFor()
+    await remove.scrollIntoViewIfNeeded()
+    await shot(page, `${width}-12-delete-instead`)
+    await gate.getByRole('checkbox', { name: AGREEMENT }).check()
+    await gate.getByRole('button', { name: 'Agree and continue' }).click()
+    await gate.waitFor({ state: 'hidden' })
+    await expectStored('draft+draft')
+    await page.reload({ waitUntil: 'load' })
+    await page.waitForTimeout(1500)
+    assert.equal(await gate.count(), 0)
+
+    // Sign out from the question.
+    await agreementRef.delete()
+    await forget()
+    await page.reload({ waitUntil: 'load' })
+    await gate.getByRole('button', { name: 'Sign out' }).click()
+    await gate.waitFor({ state: 'hidden' })
+
+    // 5. A signed-out visitor reports content and gets a number.
     const guest = await browser.newPage({ viewport: { width, height } })
     await guest.addInitScript(() =>
       localStorage.setItem('agentlemon.firstVisit.seen', '1'),

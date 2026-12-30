@@ -12,6 +12,7 @@ export function BugReportFooterLink() {
   const triggerId = useId()
   const [open, setOpen] = useState(false)
   const [showForm, setShowForm] = useState(false)
+  const [fromPage, setFromPage] = useState('')
   const sent = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
 
@@ -36,8 +37,15 @@ export function BugReportFooterLink() {
           )
             return
           event.preventDefault()
-          if (window.matchMedia('(max-width: 767px)').matches) go('/report-bug')
+          const from = window.location.pathname
+          if (window.matchMedia('(max-width: 767px)').matches)
+            go(
+              from === '/report-bug'
+                ? from
+                : `/report-bug?from=${encodeURIComponent(from)}`,
+            )
           else {
+            setFromPage(from)
             setShowForm(true)
             setOpen(true)
           }
@@ -81,6 +89,8 @@ export function BugReportFooterLink() {
           {showForm && (
             <Suspense fallback={<p>Loading report form…</p>}>
               <BugReportForm
+                key={fromPage}
+                initialPage={fromPage}
                 onSubmitted={() => {
                   sent.current = true
                 }}

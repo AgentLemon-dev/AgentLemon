@@ -15,7 +15,6 @@ import { withAuthDeadline } from './authDeadline'
 import { readBrowserTraits } from './googleSignIn'
 import { loadAuthService } from './loadAuthService'
 import { takeGoogleRedirect } from './redirectFlag'
-import { takeTick } from '@/lib/legal'
 import { hasSessionHint, setSessionHint } from './session'
 
 /**
@@ -86,21 +85,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
   const [user, setUser] = useState<AuthUser | null>(null)
   const [dialog, setDialog] = useState<AuthContextValue['dialog']>(null)
-
-  // The tick box was ticked in this tab before signing in (possibly before a
-  // Google redirect). Once we know who signed in, store which wording they
-  // agreed to in their own private document. Loaded only when there is a tick.
-  const uid = user?.uid
-  useEffect(() => {
-    if (!uid) return
-    const ticked = takeTick(window.sessionStorage)
-    if (ticked === null) return
-    void import('@/services/termsAgreement')
-      .then(({ recordTermsAgreement }) => recordTermsAgreement(uid))
-      .catch(() => {
-        // Not stored; the person is asked again at their next sign-in.
-      })
-  }, [uid])
 
   // Subscribe once. For a visitor with no remembered session this loads no
   // Firebase code: the service reports "signed out" from memory.
