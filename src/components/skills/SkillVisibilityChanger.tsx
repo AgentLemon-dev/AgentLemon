@@ -2,6 +2,7 @@ import { useCompanyLimits } from '@/lib/companyLimits'
 import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
 import { choicesFor } from '@/lib/privateAccount'
 import { useId, useState } from 'react'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
 import type { SkillRecord } from '@/types/skill'
 import { ScriptNotice } from './ScriptNotice'
@@ -52,7 +53,7 @@ export function SkillVisibilityChanger({
       consequences.push('It leaves the review queue.')
     if (choice === 'public')
       consequences.push(
-        'It goes to the review queue. A person reviews it first, then it appears within about an hour.',
+        "It goes to the review queue. It can be public, marked Pending verification, before Agent Lemon's check finishes.",
       )
     if (choice === 'friends')
       consequences.push('Your accepted friends can see it right away.')
@@ -99,6 +100,7 @@ export function SkillVisibilityChanger({
           Edit before sharing. Private is still allowed.
         </p>
       )}
+      {choice === 'public' && <PublishRightsNote />}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"

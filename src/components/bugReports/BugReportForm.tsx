@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
+import { PrivacyNote } from '@/components/legal/LegalNotes'
 import { primaryButtonClass } from '@/components/ui'
 import { BugReportRateLimitError, submitBugReport } from '@/services/bugReports'
 import { useTheme } from '@/theme/ThemeProvider'
@@ -184,6 +185,7 @@ export function BugReportForm({
           {error}
         </p>
       )}
+      <PrivacyNote />
       <button
         type="submit"
         disabled={submitting}

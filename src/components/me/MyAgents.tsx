@@ -211,7 +211,7 @@ function AgentRow({
       setChanging(null)
       setMessage(
         visibility === 'public'
-          ? 'Sent for review. It goes live after the automatic review approves it, usually within the hour.'
+          ? "Sent for review. It can be public, marked Pending verification, before Agent Lemon's check finishes."
           : record.visibility === 'public' &&
               record.review_status === 'approved'
             ? 'Changed. It leaves the public catalog on the next refresh, within about an hour.'

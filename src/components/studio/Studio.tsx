@@ -63,6 +63,7 @@ import {
   checkSelfContained,
   type SelfContainedWarning,
 } from '@/lib/selfContained'
+import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import { usePublishingReview } from '@/components/me/PublishingReview'
 import type { AgentManifest } from '@/types/agent'
 import { StepBasics, StepPrompt, StepTools } from './Steps'
@@ -790,6 +791,7 @@ export function Studio({ editId }: { editId: string | null }) {
         <h2 id="studio-save-title" className="text-lg font-semibold text-fg">
           Publish Agent
         </h2>
+        {draft.visibility === 'public' && <PublishRightsNote />}
 
         <p className="text-xs text-fg-muted">
           {findings.length === 0
@@ -988,7 +990,7 @@ function savedMessage(
   live: AgentRecord | null,
 ): string {
   if (staged)
-    return `Your edit is waiting for review. Version ${live?.version ?? ''} stays live until a reviewer approves the new one, which then appears within about an hour.`
+    return `Your edit is waiting for review. Version ${live?.version ?? ''} stays live until the new one is published. The new one can show as Pending verification before Agent Lemon's check finishes.`
   const wasLive =
     live?.visibility === 'public' && live.review_status === 'approved'
   if (visibility === 'private')
@@ -999,7 +1001,7 @@ function savedMessage(
     return wasLive
       ? 'Saved for friends. It leaves the public catalog on the next refresh, within about an hour.'
       : 'Saved. Your friends can see it now.'
-  return 'Submitted for review. A person reviews it first; once approved, it appears in the catalog within about an hour.'
+  return "Submitted for review. It can be public, marked Pending verification, before Agent Lemon's check finishes."
 }
 
 function EditBanner({
