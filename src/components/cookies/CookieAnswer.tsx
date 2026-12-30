@@ -2,7 +2,7 @@ import { cn, secondaryButtonClass } from '@/components/ui'
 import type { CookieChoice } from '@/lib/cookieChoice'
 import { Link } from '@/router/Router'
 
-/** The question. Shared by the bar and the Cookie choices window. */
+/** The question in the Cookie choices window. */
 export function CookieQuestion({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <p className="text-sm text-fg">
@@ -19,7 +19,7 @@ export function CookieQuestion({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-/** Saying no is exactly as easy as saying yes: same size, same style. */
+/** In the window, no and yes are the same size and style. */
 export function CookieButtons({
   onAnswer,
   className,

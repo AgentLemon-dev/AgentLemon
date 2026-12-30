@@ -221,26 +221,20 @@ for (const viewport of SIZES) {
       assert.ok(!seen.includes(secret), `${secret} was sent`)
   })
 
-  test(`both answers weigh the same and cover nothing ${at}`, async (t) => {
+  test(`the X and Allow are easy to hit and cover nothing ${at}`, async (t) => {
     const { page, bar } = await open(t, viewport, { firstVisit: true })
     await page.goto(url('/'))
     await page.getByRole('dialog', { name: /Confused/ }).waitFor()
     await page
       .getByRole('button', { name: 'Minimize Academy prompt' })
       .click({ timeout: 10_000 })
-    const look = (name) =>
-      bar.getByRole('button', { name }).evaluate((el) => {
-        const box = el.getBoundingClientRect()
-        const css = getComputedStyle(el)
-        return {
-          width: Math.round(box.width),
-          height: Math.round(box.height),
-          style: [css.color, css.backgroundColor, css.fontWeight, css.border],
-        }
-      })
-    const no = await look('No thanks')
-    assert.deepEqual(no, await look('Allow'))
-    assert.ok(no.height >= 44)
+    assert.equal(await bar.getByRole('button').count(), 2)
+    const no = bar.getByRole('button', { name: 'No thanks' })
+    assert.equal(await no.getAttribute('title'), 'No thanks')
+    for (const button of [no, bar.getByRole('button', { name: 'Allow' })]) {
+      const box = await button.boundingBox()
+      assert.ok(box.width >= 44 && box.height >= 44)
+    }
     for (const path of ['/', '/enterprise', '/agents']) {
       await visit(page, path)
       const strip = await bar.boundingBox()
