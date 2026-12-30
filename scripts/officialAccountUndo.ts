@@ -26,6 +26,7 @@ import {
   describe,
   loadSeeds,
   openDb,
+  resolveUid,
   type Op,
   type Plan,
   type Seeds,
@@ -116,10 +117,7 @@ export async function planUndo(
     } else if (snap.exists && snap.get('owner_uid') === SEED_OWNER)
       bump(`${kind}s already back`)
     else if (!snap.exists) bump(`${kind}s not stored (nothing to hand back)`)
-    else
-      plan.problems.push(
-        `${kind} ${s.id}: held by someone else (${String(snap.get('owner_uid'))}).`,
-      )
+    else plan.problems.push(`${kind} ${s.id}: held by someone else.`)
     const versions = await db
       .collection(COLLECTIONS[kind].versions)
       .where('id', '==', s.id)
@@ -227,10 +225,11 @@ const option = (name: string) => {
 }
 
 async function main() {
-  const uid = option('uid') ?? process.env.OFFICIAL_ACCOUNT_UID
-  if (!uid || uid.includes('/'))
-    throw new Error('Give the account id with --uid.')
   const db = await openDb()
+  const uid = await resolveUid(
+    db,
+    option('uid') ?? process.env.OFFICIAL_ACCOUNT_UID,
+  )
   const seeds = await loadSeeds()
   const plan = await undo(db, seeds, uid, {
     apply: flag('apply'),
