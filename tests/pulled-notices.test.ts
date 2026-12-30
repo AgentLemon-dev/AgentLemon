@@ -5,7 +5,7 @@ import {
   loadDismissedPulled,
   saveDismissedPulled,
 } from '../src/lib/pulledNotices'
-import { hiddenKeys } from '../src/lib/pulledState'
+import { restoredKeys } from '../src/lib/pulledState'
 
 const none = { liked: [], pinned: new Set<string>(), copies: [] }
 const find = (
@@ -63,22 +63,20 @@ test('a restored item shows again, and only its locked copy still alerts', () =>
   assert.equal(copy?.how, 'copy')
 })
 
-test('hidden until approved again or until a newer build', () => {
-  const changed = '2026-01-01T12:00:00.000Z'
-  const listed = new Set(['skill:bad'])
-  const before = '2026-01-01T11:00:00.000Z'
-  const live = (readAt: string) => ({
-    skills: [{ id: 'bad' }],
-    agents: [],
-    readAt: Date.parse(readAt),
-  })
-  const hidden = (built: string, delta: ReturnType<typeof live> | null) =>
-    hiddenKeys(listed, changed, built, delta as never).has('skill:bad')
-  assert.equal(hidden(before, null), true)
-  // A query sent before the take-down proves nothing.
-  assert.equal(hidden(before, live('2026-01-01T11:59:00.000Z')), true)
-  assert.equal(hidden(before, live('2026-01-01T12:01:00.000Z')), false)
-  assert.equal(hidden('2026-01-01T12:10:00.000Z', null), false)
+test('an item is back only when its own record says public', async () => {
+  const looked: string[] = []
+  const back = await restoredKeys(
+    new Set(['skill:fixed', 'skill:down', 'skill:unread', 'skill:gone']),
+    new Set(['skill:fixed', 'skill:down', 'skill:unread', 'skill:other']),
+    async (key) => {
+      looked.push(key)
+      if (key === 'skill:unread') throw new Error('denied')
+      return key === 'skill:fixed'
+    },
+  )
+  assert.deepEqual([...back], ['skill:fixed'])
+  // Only listed items the catalog holds cost a read.
+  assert.deepEqual(looked.sort(), ['skill:down', 'skill:fixed', 'skill:unread'])
 })
 
 test('releasing everything forgets the dismissals', () => {
