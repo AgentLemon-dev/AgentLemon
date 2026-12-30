@@ -51,6 +51,7 @@ for (const width of [1440, 375]) {
     })
     const sample = main.getByRole('region', { name: 'Sample company library' })
     const demo = link('Try a demo workspace')
+    const tour = link('Take a quick tour')
     const back = link('Back to Enterprise Beta')
     const open = link('Open your workspace')
     const heading = (name) =>
@@ -84,6 +85,7 @@ for (const width of [1440, 375]) {
       }, width === 375)
       assert.ok(beside)
       await demo.waitFor()
+      await tour.waitFor()
       const walkthrough = button('Book a walkthrough')
       await walkthrough.click()
       const dialog = page.getByRole('dialog', { name: 'Request a Demo' })
@@ -107,6 +109,7 @@ for (const width of [1440, 375]) {
     assert.equal(await notice.count(), 1)
     const card = await notice.boundingBox()
     for (const action of [
+      tour,
       demo,
       button('Book a walkthrough'),
       button('Register your company'),
@@ -469,3 +472,93 @@ test('A personal email is told to use a work email for the demo', async (t) => {
   for (const name of ['Open workspace', 'Back to my demo'])
     assert.equal(await main.getByRole('button', { name }).count(), 0)
 })
+
+for (const width of [1440, 375]) {
+  test(`Anyone can take the tour without an account at ${width}px`, async (t) => {
+    const browser = await chromium.launch({
+      channel: process.env.CHROME_CHANNEL,
+    })
+    t.after(() => browser.close())
+    const page = await browser.newPage({ viewport: { width, height: 900 } })
+    page.setDefaultTimeout(12000)
+    const problems = []
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('download', () => problems.push('a file was downloaded'))
+    page.on('request', (request) => {
+      if (/firestore|:8080/i.test(request.url()))
+        problems.push('the database was called: ' + request.url())
+    })
+    const main = page.getByRole('main')
+    const button = (name) => main.getByRole('button', { name, exact: true })
+    const link = (name) => main.getByRole('link', { name, exact: true })
+    const title = (name) =>
+      main.getByRole('heading', { level: 1, name, exact: true })
+    async function arrived(name) {
+      await title(name).waitFor()
+      assert.ok(
+        await title(name).evaluate((el) => el === document.activeElement),
+      )
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      )
+      assert.equal(await main.locator('input[type=file]').count(), 0)
+    }
+
+    await page.goto(preview + '/enterprise')
+    const welcome = page.getByRole('dialog', {
+      name: 'Confused? Try AgentLemon Academy',
+    })
+    await welcome.waitFor()
+    await page.keyboard.press('Escape')
+    await welcome.waitFor({ state: 'detached' })
+    await link('Take a quick tour').click()
+    await arrived('Sample company workspace')
+    await main.getByText('2 waiting', { exact: true }).waitFor()
+    await main.getByRole('link', { name: /^Company library/ }).click()
+    await arrived('Company library')
+
+    // Files stay out of reach: every button that would move one is off.
+    assert.ok(await button('Add an agent or skill').isDisabled())
+    const downloads = main.getByRole('button', { name: /^Download / })
+    assert.equal(await downloads.count(), 5)
+    for (const download of await downloads.all())
+      assert.ok(await download.isDisabled())
+    await button('Finance').click()
+    assert.equal(await downloads.count(), 2)
+    await main.getByRole('searchbox').fill('nothing like it')
+    await main.getByText('Nothing matches your search.').waitFor()
+
+    await link('Next').click()
+    await arrived('Employee access')
+    await button('Approve jordan@example.com').click()
+    await button('Turn off access for jordan@example.com').click()
+    await main.getByText('Member · Access is off').waitFor()
+    await button('Decline casey@example.com').click()
+    await main.getByText(/No one is waiting/).waitFor()
+    // The home screen follows along, and a reload starts over.
+    await page.goBack()
+    await page.goBack()
+    await arrived('Sample company workspace')
+    await main.getByText('3 people can use this workspace.').waitFor()
+    await page.reload()
+    await main.getByText('2 waiting', { exact: true }).waitFor()
+
+    await page.goto(preview + '/enterprise?tour=finish')
+    await button('Register your company').waitFor()
+    const book = button('Book a walkthrough')
+    await book.click()
+    await page
+      .getByRole('dialog', { name: 'Request a Demo' })
+      .getByRole('button', { name: 'Close demo request' })
+      .click()
+    assert.ok(await book.evaluate((el) => el === document.activeElement))
+    assert.deepEqual(problems, [])
+    await link('Try a demo workspace').click()
+    await title('Enterprise Demo').waitFor()
+    await page.goto(preview + '/enterprise?tour=unknown')
+    await link('Leave the tour').click()
+    await link('Take a quick tour').waitFor()
+  })
+}

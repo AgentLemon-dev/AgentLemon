@@ -39,6 +39,23 @@ import {
   secondaryButtonClass,
 } from '@/components/ui'
 import { EnterpriseBetaNotice } from '@/components/enterprise/EnterpriseBetaNotice'
+import {
+  EnterpriseTour,
+  tourStep,
+} from '@/components/enterprise/EnterpriseTour'
+import {
+  count,
+  Door,
+  groupByTeam,
+  input,
+  panel,
+  Person,
+  row,
+  rows,
+  TeamButtons,
+  TeamCards,
+  textAction,
+} from '@/components/enterprise/workspaceParts'
 import { BookOpen, Users } from 'lucide-react'
 import RequestDemo from '@/components/RequestDemo'
 import {
@@ -49,17 +66,11 @@ import {
 } from '@/lib/enterpriseVerification'
 import { getFirebaseServices } from '@/lib/firebase'
 
-const input = 'w-full rounded-xl border border-line bg-surface-2 p-2'
-const panel = 'space-y-3 rounded-2xl border border-line/55 bg-surface-2 p-4'
-
 const sampleLibrary = [
   { name: 'Board Memo Editor', kind: 'skill', label: 'Skill' },
   { name: 'Financial Model Reviewer', kind: 'agent', label: 'Agent' },
   { name: 'New Hire Briefing', kind: 'skill', label: 'Skill' },
 ] as const
-
-const textAction =
-  'inline-flex min-h-11 items-center text-sm font-semibold text-fg underline underline-offset-4 hover:text-accent-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg'
 
 function EnterpriseLanding({ children }: { children?: ReactNode }) {
   const auth = useAuth()
@@ -107,18 +118,18 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
             {signedOut ? (
               <div className="mt-1">
                 <Link
-                  to="/enterprise?demo"
+                  to="/enterprise?tour"
                   className={primaryButtonClass}
-                  aria-describedby="enterprise-demo-requirement"
+                  aria-describedby="enterprise-tour-note"
                 >
-                  Try a demo workspace
+                  Take a quick tour
                   <ArrowIcon />
                 </Link>
                 <p
-                  id="enterprise-demo-requirement"
+                  id="enterprise-tour-note"
                   className="mt-2 text-sm text-fg-muted"
                 >
-                  Requires a verified work email
+                  No sign-up or work email needed
                 </p>
               </div>
             ) : (
@@ -127,7 +138,18 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
 
             <div className="flex flex-wrap gap-x-6">
               {auth.status === 'signed-in' && (
-                <Link className={textAction} to="/enterprise?demo">
+                <Link className={textAction} to="/enterprise?tour">
+                  Take a quick tour
+                </Link>
+              )}
+              {auth.status !== 'restoring' && (
+                <Link
+                  className={textAction}
+                  to="/enterprise?demo"
+                  aria-describedby={
+                    signedOut ? 'enterprise-demo-requirement' : undefined
+                  }
+                >
                   Try a demo workspace
                 </Link>
               )}
@@ -155,6 +177,14 @@ function EnterpriseLanding({ children }: { children?: ReactNode }) {
                 </button>
               )}
             </div>
+            {signedOut && (
+              <p
+                id="enterprise-demo-requirement"
+                className="-mt-3 text-sm text-fg-muted"
+              >
+                The demo workspace requires a verified work email.
+              </p>
+            )}
           </div>
 
           <section
@@ -287,17 +317,21 @@ export default function EnterprisePage() {
 
   // The router treats a new query string as the same page, so moving between
   // the workspace screens has to announce the new heading here.
-  const lastView = useRef(view)
+  const tour = params.has('tour') ? tourStep(params.get('tour')) : undefined
+  const screen = tour ? `tour ${tour}` : view
+  const lastScreen = useRef(screen)
   useEffect(() => {
-    if (lastView.current === view) return
-    lastView.current = view
+    if (lastScreen.current === screen) return
+    lastScreen.current = screen
     window.scrollTo(0, 0)
     document
       .querySelector<HTMLElement>('main h1')
       ?.focus({ preventScroll: true })
-  }, [view])
+  }, [screen])
 
   const restoring = <p role="status">Restoring session…</p>
+
+  if (tour) return <EnterpriseTour step={tour} />
 
   if (params.has('demo')) {
     return (
@@ -1171,142 +1205,79 @@ function Repository({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      {allTeams.length > 1 && (
-        <div
-          role="group"
-          aria-label="Show a team"
-          className="flex flex-wrap gap-2"
-        >
-          {[{ key: '', name: 'All teams' }, ...allTeams].map(
-            ({ key, name }) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={key === chosen}
-                className={cn(
-                  'min-h-11 max-w-full rounded-full border border-line px-4 text-sm font-semibold break-words',
-                  key === chosen
-                    ? 'bg-accent text-accent-ink'
-                    : 'bg-surface text-fg',
-                )}
-                onClick={() => setTeam(key)}
-              >
-                {name}
-              </button>
-            ),
-          )}
-        </div>
-      )}
+      <TeamButtons teams={allTeams} chosen={chosen} onChoose={setTeam} />
       {items.length === 0 ? (
         <p>Nothing here yet. Add the first agent or skill for your team.</p>
       ) : (
         shown.length === 0 && <p>Nothing matches your search.</p>
       )}
-      {shown.map(({ key, name, items }) => (
-        <section
-          key={key}
-          aria-labelledby={`team-${key}`}
-          className="space-y-3 pt-4"
-        >
-          <h3
-            id={`team-${key}`}
-            className="text-xl font-semibold tracking-normal break-words"
-          >
-            {name}{' '}
-            <span className="text-sm font-normal text-fg-muted">
-              {count(items.length, 'item', 'items')}
-            </span>
-          </h3>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
-            {items.map((item) => (
-              <li
-                className="flex min-w-0 flex-col gap-2 rounded-2xl border border-line bg-surface p-5"
-                key={item.id}
-              >
-                <p className="flex items-center gap-2 text-fg-muted">
-                  <KindDots kind={item.kind === 'skill' ? 'skill' : 'agent'} />
-                  {item.kind === 'skill' ? 'Skill' : 'Agent'}
-                </p>
-                <h4 className="text-lg font-semibold tracking-normal break-words">
-                  {item.name}
-                </h4>
-                <p className="line-clamp-4 text-base break-words">
-                  {item.description}
-                </p>
-                <p className="text-xs break-words text-fg-muted">
-                  {[item.creator, item.createdAt?.toDate().toLocaleDateString()]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-                <div className="mt-auto flex flex-wrap items-center gap-x-4 pt-2">
-                  <button
-                    type="button"
-                    className={secondaryButtonClass}
-                    aria-label={`Download ${item.name}`}
-                    disabled={busy}
-                    onClick={() =>
-                      void act(async () => {
-                        const current = (
-                          await getDocFromServer(doc(org, 'items', item.id))
-                        ).data()
-                        if (!current) throw new Error('Not found')
-                        const bytes = Uint8Array.from(
-                          (current.file as Bytes).toUint8Array(),
-                        )
-                        const url = URL.createObjectURL(
-                          new Blob([bytes], {
-                            type: 'application/octet-stream',
-                          }),
-                        )
-                        const link = document.createElement('a')
-                        link.href = url
-                        link.download = current.filename
-                        link.click()
-                        setTimeout(() => URL.revokeObjectURL(url), 1000)
-                      })
-                    }
-                  >
-                    Download
-                  </button>
-                  {(admin || item.owner === uid) && (
-                    <>
-                      <button
-                        type="button"
-                        className={textAction}
-                        aria-label={`Edit ${item.name}`}
-                        onClick={() => {
-                          setEditing(item.id)
-                          setName(item.name)
-                          setDescription(item.description)
-                          setCategory(item.category)
-                          setKind(item.kind)
-                          setFile(null)
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className={textAction}
-                        aria-label={`Delete ${item.name}`}
-                        disabled={busy}
-                        onClick={() => {
-                          if (confirm('Delete this private item?'))
-                            void act(() =>
-                              deleteDoc(doc(org, 'items', item.id)),
-                            )
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <TeamCards
+        teams={shown}
+        actions={(item) => (
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              aria-label={`Download ${item.name}`}
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  const current = (
+                    await getDocFromServer(doc(org, 'items', item.id))
+                  ).data()
+                  if (!current) throw new Error('Not found')
+                  const bytes = Uint8Array.from(
+                    (current.file as Bytes).toUint8Array(),
+                  )
+                  const url = URL.createObjectURL(
+                    new Blob([bytes], {
+                      type: 'application/octet-stream',
+                    }),
+                  )
+                  const link = document.createElement('a')
+                  link.href = url
+                  link.download = current.filename
+                  link.click()
+                  setTimeout(() => URL.revokeObjectURL(url), 1000)
+                })
+              }
+            >
+              Download
+            </button>
+            {(admin || item.owner === uid) && (
+              <>
+                <button
+                  type="button"
+                  className={textAction}
+                  aria-label={`Edit ${item.name}`}
+                  onClick={() => {
+                    setEditing(item.id)
+                    setName(item.name)
+                    setDescription(item.description)
+                    setCategory(item.category)
+                    setKind(item.kind)
+                    setFile(null)
+                  }}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className={textAction}
+                  aria-label={`Delete ${item.name}`}
+                  disabled={busy}
+                  onClick={() => {
+                    if (confirm('Delete this private item?'))
+                      void act(() => deleteDoc(doc(org, 'items', item.id)))
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </>
+        )}
+      />
       {refreshButton('Refresh library')}
     </section>
   )
@@ -1472,106 +1443,4 @@ function Repository({
   )
 }
 
-const rows = 'divide-y divide-line/55 border-y border-line/55 empty:hidden'
-const row = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4'
-
-/**
- * Items by team, both A to Z, with the ones that name no team last. "finance"
- * and "Finance" are one team.
- */
-function groupByTeam<T extends DocumentData>(items: T[]) {
-  const teams = new Map<string, { key: string; name: string; items: T[] }>()
-  const sorted = [...items].sort((a, b) =>
-    String(a.name).localeCompare(String(b.name)),
-  )
-  for (const item of sorted) {
-    const text = String(item.category ?? '').trim()
-    const name = text.charAt(0).toUpperCase() + text.slice(1)
-    const key = name.toLowerCase() || 'no-team'
-    const team = teams.get(key) ?? { key, name: name || 'No team', items: [] }
-    team.items.push(item)
-    teams.set(key, team)
-  }
-  return [...teams.values()].sort(
-    (a, b) =>
-      Number(a.key === 'no-team') - Number(b.key === 'no-team') ||
-      a.name.localeCompare(b.name),
-  )
-}
-
 const focusField = (field: HTMLElement | null) => field?.focus()
-
-const count = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`
-
-function Door({
-  to,
-  title,
-  icon,
-  badge,
-  className,
-  children,
-}: {
-  to: string
-  title: string
-  icon: ReactNode
-  badge?: ReactNode
-  className: string
-  children: ReactNode
-}) {
-  return (
-    <Link
-      to={to}
-      className={cn(
-        'flex min-h-56 flex-col justify-between gap-6 rounded-2xl border border-line p-6 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-fg md:min-h-96 md:p-9',
-        className,
-      )}
-    >
-      <span className="flex items-start justify-between gap-3">
-        {icon}
-        {badge && (
-          <span className="rounded-full bg-fg px-3 py-1 text-sm font-semibold text-surface">
-            {badge}
-          </span>
-        )}
-      </span>
-      <span className="flex flex-col gap-2">
-        <span className="text-2xl font-semibold tracking-[-0.02em] md:text-4xl">
-          {title}
-        </span>
-        <span className="text-base">{children}</span>
-        <span className="text-base font-semibold underline underline-offset-4">
-          Open
-        </span>
-      </span>
-    </Link>
-  )
-}
-
-function Person({
-  email,
-  detail,
-  waiting = false,
-}: {
-  email: string
-  detail?: string
-  waiting?: boolean
-}) {
-  return (
-    <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
-      <span
-        aria-hidden="true"
-        className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-full text-base font-semibold',
-          waiting ? 'bg-accent text-accent-ink' : 'bg-surface-2 text-fg',
-        )}
-      >
-        {email.charAt(0).toUpperCase()}
-      </span>
-      <span className="min-w-0">
-        <span className="block text-base font-semibold break-all">{email}</span>
-        {detail && <span className="text-fg-muted">{detail}</span>}
-      </span>
-    </div>
-  )
-}

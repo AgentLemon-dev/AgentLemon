@@ -37,6 +37,10 @@ The dashboard reads the library and employee lists in bounded pages of 50. Large
 
 Run npm run typecheck, npm run lint, npm test and npm run test:firestore. Verify registration with a real DNS domain in a staging project before deployment.
 
+## Enterprise tour
+
+`/enterprise?tour` is a walkthrough anyone can open without an account. Its four screens (`?tour`, `?tour=library`, `?tour=access`, `?tour=finish`) use made-up data from `src/components/enterprise/EnterpriseTour.tsx` and share their look with the real workspace through `workspaceParts.tsx`. Approvals and access changes last until the page is reloaded. It never calls Firestore, and adding and downloading files are turned off.
+
 ## Enterprise Demo
 
 The Enterprise Demo button opens an independent, owner-scoped workspace after corporate email verification. It does not claim ownership of a domain or provide production Enterprise access. Common consumer email domains are blocked; email-only verification cannot prove company ownership or authorization. Use sample data unless your organization authorizes confidential uploads.
