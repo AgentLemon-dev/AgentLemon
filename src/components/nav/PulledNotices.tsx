@@ -29,6 +29,9 @@ async function find(
   pinned: ReadonlySet<string>,
 ): Promise<Found | null> {
   const pulled = await loadPulled()
+  // Forget dismissals of released items even when the list is now empty. An
+  // undated list means the read failed, which releases nothing.
+  if (pulled.updatedAt) loadDismissedPulled(uid, pulled.keys)
   if (pulled.keys.size === 0)
     return { notices: [], keys: pulled.keys, gone: pulled.keys }
   // Each source stands alone: one failed read must not hide the others.

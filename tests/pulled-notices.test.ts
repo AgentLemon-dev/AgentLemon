@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findPulledNotices } from '../src/lib/pulledNotices'
+import {
+  findPulledNotices,
+  loadDismissedPulled,
+  saveDismissedPulled,
+} from '../src/lib/pulledNotices'
 import { hiddenKeys } from '../src/lib/pulledState'
 
 const none = { liked: [], pinned: new Set<string>(), copies: [] }
@@ -75,4 +79,19 @@ test('hidden until approved again or until a newer build', () => {
   assert.equal(hidden(before, live('2026-01-01T11:59:00.000Z')), true)
   assert.equal(hidden(before, live('2026-01-01T12:01:00.000Z')), false)
   assert.equal(hidden('2026-01-01T12:10:00.000Z', null), false)
+})
+
+test('releasing everything forgets the dismissals', () => {
+  const stored = new Map<string, string>()
+  Object.assign(globalThis, {
+    window: {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+      },
+    },
+  })
+  saveDismissedPulled('me', new Set(['skill:bad']))
+  loadDismissedPulled('me', new Set())
+  assert.equal(loadDismissedPulled('me', new Set(['skill:bad'])).size, 0)
 })

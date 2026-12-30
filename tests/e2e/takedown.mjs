@@ -168,6 +168,23 @@ for (const width of [1440, 375]) {
     assert.equal(await page.getByText('It was removed as harmful.').count(), 0)
     await page.close()
 
+    // Released (the list is now empty), seen, then taken down again: it alerts.
+    await db
+      .doc('pulled_items/current')
+      .set({ keys: [], updated_at: new Date().toISOString() })
+    page = await open('/me')
+    await page.getByRole('button', { name: /^Updates,/ }).click()
+    await page.getByText('v9.0.0').waitFor()
+    await page.waitForTimeout(1500)
+    await page.close()
+    await db
+      .doc('pulled_items/current')
+      .set({ keys: [`skill:${bad.id}`], updated_at: new Date().toISOString() })
+    page = await open('/me')
+    await page.getByRole('button', { name: /^Updates,/ }).click()
+    await page.getByText('You liked this. It was removed as harmful.').waitFor()
+    await page.close()
+
     page = await open(`/skills/${bad.id}`)
     await page.getByRole('heading', { name: 'Skill removed' }).waitFor()
     await shot(page, '4-item-page')
