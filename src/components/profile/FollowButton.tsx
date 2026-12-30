@@ -56,7 +56,7 @@ export function FollowButton({
   /** From the catalog. Null when the author has no public agents. */
   authorUid: string | null
 }) {
-  const { status, user } = useAuth()
+  const { status, user, emailConfirmed } = useAuth()
   const me = user?.uid ?? null
   const mine =
     !!user &&
@@ -161,13 +161,14 @@ export function FollowButton({
       setMessage(COMPANY_OFF_TEXT)
       return
     }
-    if (ready.follow === 'none' && !user.emailVerified) {
+    setBusy(true)
+    if (ready.follow === 'none' && !(await emailConfirmed())) {
+      setBusy(false)
       setMessage(
         'Confirm your email first. Following unlocks once it is confirmed.',
       )
       return
     }
-    setBusy(true)
     try {
       const follows = await import('@/services/follows')
       if (ready.follow === 'none') {

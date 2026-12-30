@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { formatCount } from '@/lib/format'
 import { cn } from '@/components/ui'
+import { ConfirmEmailPrompt } from '@/components/auth/ConfirmEmailPrompt'
 import {
   castVote,
   readUserVote,
@@ -32,7 +33,7 @@ export function VoteButtons({
   initialThumbsDown = 0,
   onVoteChange,
 }: VoteButtonsProps) {
-  const { status, user, openSignIn } = useAuth()
+  const { status, user, openSignIn, emailConfirmed } = useAuth()
   const uid = status === 'signed-in' && user ? user.uid : null
 
   const [thumbsUp, setThumbsUp] = useState(initialThumbsUp)
@@ -40,6 +41,7 @@ export function VoteButtons({
   const [userVote, setUserVote] = useState<VoteValue | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [askConfirm, setAskConfirm] = useState(false)
 
   useEffect(() => {
     setThumbsUp(initialThumbsUp)
@@ -83,6 +85,14 @@ export function VoteButtons({
       setMessage(COMPANY_OFF_TEXT)
       return
     }
+    setMessage(null)
+    if (userVote !== targetValue) {
+      setBusy(true)
+      const confirmed = await emailConfirmed()
+      setBusy(false)
+      setAskConfirm(!confirmed)
+      if (!confirmed) return
+    }
 
     const prevUp = thumbsUp
     const prevDown = thumbsDown
@@ -102,7 +112,6 @@ export function VoteButtons({
     setThumbsDown(optimisticDown)
     setUserVote(nextVote)
     setBusy(true)
-    setMessage(null)
 
     try {
       const { getFirebaseServices } = await import('@/lib/firebase')
@@ -202,6 +211,9 @@ export function VoteButtons({
         </button>
       </div>
 
+      {askConfirm && (
+        <ConfirmEmailPrompt action="vote" className="basis-full" />
+      )}
       {message && (
         <span role="status" className="basis-full text-xs text-fg">
           {message}
