@@ -399,7 +399,36 @@ function DemoWorkspace({ uid, email }: { uid: string; email: string }) {
     const code = new URLSearchParams(window.location.search).get('demo')
     return code && /^[a-zA-Z0-9_-]+$/.test(code) ? code : uid
   })
-  const [target, setTarget] = useState(workspace)
+  const own = workspace === uid
+  const [code, setCode] = useState(own ? '' : workspace)
+  // Counts button presses, so each one checks access again and shows the result.
+  const [opened, setOpened] = useState(0)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (opened === 0) return
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView()
+  }, [opened])
+
+  function openWorkspace(id: string) {
+    setWorkspace(id)
+    setCode(id === uid ? '' : id)
+    setOpened((count) => count + 1)
+  }
+
+  // The rules refuse every demo to these addresses, so offer no buttons.
+  if (isPersonalEmailDomain(email.split('@')[1] ?? ''))
+    return (
+      <div className="space-y-4">
+        <p>Signed in as {email}</p>
+        <p role="status">
+          Demo workspaces need a work email, and you’re signed in with a
+          personal one. Sign out, then sign in with your work email to try the
+          demo.
+        </p>
+      </div>
+    )
+
   return (
     <div className="space-y-4">
       <p>Signed in as {email}</p>
@@ -407,33 +436,41 @@ function DemoWorkspace({ uid, email }: { uid: string; email: string }) {
         className={panel}
         onSubmit={(event) => {
           event.preventDefault()
-          setWorkspace(target.trim())
+          openWorkspace(code)
         }}
       >
         <label className="block">
-          Invited to a workspace? Enter its invitation code.
+          Invited to a coworker’s workspace? Enter its invitation code.
           <input
             className={input}
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
+            value={code}
+            onChange={(e) => setCode(e.target.value.trim())}
             required
-            pattern="[a-zA-Z0-9_-]+"
+            // Browsers ignore the whole pattern unless the hyphen is escaped.
+            pattern="[a-zA-Z0-9_\-]+"
+            title="Use only the code, not a link. Codes have letters, numbers, hyphens and underscores."
           />
         </label>
         <button className={primaryButtonClass}>Open workspace</button>
-        <button
-          type="button"
-          className="ml-3 underline"
-          onClick={() => {
-            setTarget(uid)
-            setWorkspace(uid)
-          }}
-        >
-          My demo
-        </button>
+        {!own && (
+          <button
+            type="button"
+            className="ml-3 underline"
+            onClick={() => openWorkspace(uid)}
+          >
+            Back to my demo
+          </button>
+        )}
       </form>
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="scroll-mt-24 text-2xl font-semibold outline-none"
+      >
+        {own ? 'Your demo workspace' : 'Your coworker’s workspace'}
+      </h2>
       <DemoAccess
-        key={workspace}
+        key={workspace + ':' + opened}
         workspace={workspace}
         uid={uid}
         email={email}

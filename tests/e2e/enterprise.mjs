@@ -369,14 +369,103 @@ for (const width of [1440, 375]) {
     await main
       .getByText(domain + ' · Enterprise Demo · Administrator')
       .waitFor()
+    // Your own demo is already open, so no button offers to open it again.
+    const code = main.getByLabel(/invitation code/)
+    const openDemo = button('Open workspace')
+    const myDemo = button('Back to my demo')
+    const ownDemo = main.getByRole('heading', { name: 'Your demo workspace' })
+    const coworkerDemo = main.getByRole('heading', {
+      name: 'Your coworker’s workspace',
+    })
+    const shown = (heading) =>
+      heading.evaluate((el) => {
+        const { top, bottom } = el.getBoundingClientRect()
+        return (
+          el === document.activeElement && top >= 0 && bottom <= innerHeight
+        )
+      })
+    await ownDemo.waitFor()
+    assert.equal(await code.inputValue(), '')
+    assert.equal(await myDemo.count(), 0)
+    // An empty box or a pasted link is refused in place, never a crash.
+    for (const wrong of ['', 'https://agentlemon.dev/enterprise']) {
+      await code.fill(wrong)
+      await openDemo.click()
+      assert.equal(await code.evaluate((el) => el.validity.valid), false)
+      await ownDemo.waitFor()
+    }
+    // A coworker's code opens their workspace, and the way back works.
+    const boss = await accounts.createUser({
+      email: 'boss@' + domain,
+      password,
+      emailVerified: true,
+    })
+    const coworker = db.collection('enterprise_demos').doc(boss.uid)
+    await coworker.set({
+      owner: boss.uid,
+      email: 'boss@' + domain,
+      domain,
+      name: domain,
+    })
+    await coworker
+      .collection('members')
+      .doc(uid)
+      .set({ email, role: 'member', active: true })
+    await code.fill(` ${boss.uid} `)
+    await openDemo.click()
+    await coworkerDemo.waitFor()
+    await main.getByText(domain + ' · Enterprise Demo · Member').waitFor()
+    assert.ok(await shown(coworkerDemo))
+    await myDemo.click()
+    await ownDemo.waitFor()
+    await main
+      .getByText(domain + ' · Enterprise Demo · Administrator')
+      .waitFor()
+    assert.ok(await shown(ownDemo))
+    assert.equal(await myDemo.count(), 0)
+
     await page.goto(preview + '/enterprise?demo=invite-123')
-    assert.equal(
-      await main.getByLabel(/invitation code/).inputValue(),
-      'invite-123',
-    )
+    assert.equal(await code.inputValue(), 'invite-123')
     await button('Request demo access').waitFor()
     await back.click()
     await hero.waitFor()
     assert.deepEqual(errors, [])
   })
 }
+
+test('A personal email is told to use a work email for the demo', async (t) => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 375, height: 900 } })
+  page.setDefaultTimeout(12000)
+  const email = `person-${Date.now()}@gmail.com`
+  const password = 'a-practice-password'
+  const { uid } = await accounts.createUser({
+    email,
+    password,
+    emailVerified: true,
+  })
+  await page.addInitScript((id) => {
+    localStorage.setItem(
+      'agentlemon.profile.' + id,
+      JSON.stringify({ welcomed: true }),
+    )
+  }, uid)
+  await page.goto(preview + '/enterprise?demo')
+  const welcome = page.getByRole('dialog', {
+    name: 'Confused? Try AgentLemon Academy',
+  })
+  await welcome.waitFor()
+  await page.keyboard.press('Escape')
+  await welcome.waitFor({ state: 'detached' })
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: 'Employee sign in' }).click()
+  const auth = page.getByRole('dialog', { name: 'Sign in to AgentLemon' })
+  await auth.getByLabel('Email', { exact: true }).fill(email)
+  await auth.getByLabel('Password', { exact: true }).fill(password)
+  await auth.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await main.getByText(/Demo workspaces need a work email/).waitFor()
+  // Neither button could do anything for this account.
+  for (const name of ['Open workspace', 'Back to my demo'])
+    assert.equal(await main.getByRole('button', { name }).count(), 0)
+})
