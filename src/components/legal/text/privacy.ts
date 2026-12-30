@@ -142,7 +142,7 @@ A few things stay after you delete your account:
 - **Your account’s ID number:** we keep only the number, in our database and with our backups, so that restoring a backup can’t bring your account back. This has no end date.
 - **Copies other people saved:** if someone saved a copy of your public item, their copy stays with them. So does their private note of where it came from, which has the item’s name and your username.
 - **Company files:** files you added to a company’s Enterprise workspace stay with that company, and they may still show your work email. If you were an administrator there, the company’s list of rule changes keeps your work email and account ID. The company controls its workspace and the records in it, so if you want something there removed, ask the company’s administrator. They can delete files themselves and ask us about the rest.
-- **Reports you sent:** what you sent through our Report content form stays, without your account, contact email or typed signature.
+- **Reports you sent:** what you sent through our Report content form while signed in stays, without your account, contact email or typed signature.
 - **Demo requests:** if you asked for an Enterprise demo, that request stays until you email us and ask us to delete it.
 - **Bans:** if you’re still banned from Rooms when you delete your account, we keep a scrambled copy of your email address so the ban still counts.
 - **Legal records:** we may keep a small record where the law requires it.

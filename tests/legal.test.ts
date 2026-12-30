@@ -168,7 +168,7 @@ test('a new version of either document is a new agreement', () => {
 test('changing the wording needs a new version', () => {
   const pinned = {
     terms: ['draft', 'b8b316235a600a61'],
-    privacy: ['draft', 'acdac70829a23819'],
+    privacy: ['draft', 'd4d81705992f61e4'],
   }
   const actual = Object.fromEntries(
     (['terms', 'privacy'] as const).map((kind) => [
