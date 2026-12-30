@@ -48,6 +48,12 @@ export const MEMBER_FEATURES = [
     help: 'Follow other accounts.',
   },
   {
+    id: 'rooms_open',
+    group: 'Community',
+    name: 'Open rooms',
+    help: 'See the chat rooms and read messages. Turning this off blocks Rooms completely, posting included.',
+  },
+  {
     id: 'rooms',
     group: 'Community',
     name: 'Post in rooms',
@@ -76,6 +82,12 @@ export const MEMBER_FEATURES = [
     group: 'Company library',
     name: 'Add to the company library',
     help: 'Upload agents and skills for the team. Members can only ever edit or delete what they uploaded.',
+  },
+  {
+    id: 'library_download',
+    group: 'Company library',
+    name: 'Download from the company library',
+    help: 'Download the team’s agents and skills. While this is off, members still see what is in the library.',
   },
 ] as const
 

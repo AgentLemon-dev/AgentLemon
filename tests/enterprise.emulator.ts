@@ -15,6 +15,7 @@ import {
   setDoc,
   updateDoc,
   serverTimestamp,
+  writeBatch,
 } from 'firebase/firestore'
 
 test('enterprise rules enforce membership, verified email, and tenant boundaries', async () => {
@@ -59,19 +60,21 @@ test('enterprise rules enforce membership, verified email, and tenant boundaries
       .firestore()
     const anonymous = env.unauthenticatedContext().firestore()
     const path = 'enterprise_orgs/acme.example/items/tool'
-    await assertSucceeds(
-      setDoc(doc(alice, path), {
-        name: 'Internal helper',
-        description: '',
-        category: 'Operations',
-        kind: 'agent',
-        filename: 'tool.txt',
-        owner: 'alice',
-        creator: 'alice@acme.example',
-        createdAt: serverTimestamp(),
-        file: Bytes.fromUint8Array(new Uint8Array([1])),
-      }),
-    )
+    const upload = writeBatch(alice)
+    upload.set(doc(alice, path), {
+      name: 'Internal helper',
+      description: '',
+      category: 'Operations',
+      kind: 'agent',
+      filename: 'tool.txt',
+      owner: 'alice',
+      creator: 'alice@acme.example',
+      createdAt: serverTimestamp(),
+    })
+    upload.set(doc(alice, path.replace('/items/', '/files/')), {
+      file: Bytes.fromUint8Array(new Uint8Array([1])),
+    })
+    await assertSucceeds(upload.commit())
     await assertSucceeds(getDoc(doc(alice, path)))
     for (const db of [bob, other, anonymous, unverified])
       await assertFails(getDoc(doc(db, path)))

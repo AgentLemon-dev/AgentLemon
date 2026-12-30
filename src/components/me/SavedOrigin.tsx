@@ -1,41 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { lockedCopies, LOCKED_TEXT } from '@/lib/pulled'
-import { copyKey, type CopyKind, type SavedCopy } from '@/lib/savedCopies'
-
-interface Saved {
-  copies: Record<string, SavedCopy>
-  locked: ReadonlySet<string>
-}
-
-const NONE: Saved = { copies: {}, locked: new Set() }
-/** One read per person for a screenful of cards. */
-let cache: { uid: string; at: number; value: Promise<Saved> } | null = null
-const FRESH_MS = 15_000
-
-async function load(): Promise<Saved> {
-  const { savedCopiesStore } = await import('@/services/savedCopiesStore')
-  const store = await savedCopiesStore()
-  const doc = await store.load()
-  if (Object.keys(doc.copies).length === 0) return NONE
-  return { copies: doc.copies, locked: lockedCopies(doc, await store.pulled()) }
-}
+import { LOCKED_TEXT } from '@/lib/pulled'
+import { copyKey, type CopyKind } from '@/lib/savedCopies'
+import { NONE_SAVED, recentSaved, type Saved } from '@/lib/savedCopiesCache'
 
 /** Where this item was saved from, and whether it is locked as harmful. */
 export function useSavedCopy(kind: CopyKind, id: string) {
   const { user } = useAuth()
   const uid = user?.uid ?? null
-  const [saved, setSaved] = useState<Saved>(NONE)
+  const [saved, setSaved] = useState<Saved>(NONE_SAVED)
   useEffect(() => {
     if (!uid) return
     let live = true
-    if (!cache || cache.uid !== uid || Date.now() - cache.at > FRESH_MS)
-      cache = { uid, at: Date.now(), value: load() }
-    cache.value.then(
+    recentSaved(uid).then(
       (value) => live && setSaved(value),
-      () => {
-        cache = null
-      },
+      () => undefined,
     )
     return () => {
       live = false

@@ -12,10 +12,14 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
   type Firestore as ClientFirestore,
 } from 'firebase/firestore'
@@ -188,8 +192,11 @@ const about = (db: ClientFirestore, uid: string) =>
     updated_at: serverTimestamp(),
   })
 
-const upload = (db: ClientFirestore, uid: string, id: string) =>
-  setDoc(doc(db, `enterprise_orgs/acme.example/items/${id}`), {
+const library = 'enterprise_orgs/acme.example/'
+const oneByte = { file: Bytes.fromUint8Array(new Uint8Array([1])) }
+const upload = (db: ClientFirestore, uid: string, id: string) => {
+  const batch = writeBatch(db)
+  batch.set(doc(db, `${library}items/${id}`), {
     name: 'Helper',
     description: '',
     category: 'Finance',
@@ -198,8 +205,16 @@ const upload = (db: ClientFirestore, uid: string, id: string) =>
     owner: uid,
     creator: `${uid}@acme.example`,
     createdAt: serverTimestamp(),
-    file: Bytes.fromUint8Array(new Uint8Array([1])),
   })
+  batch.set(doc(db, `${library}files/${id}`), oneByte)
+  return batch.commit()
+}
+const removeItem = (db: ClientFirestore, id: string) => {
+  const batch = writeBatch(db)
+  batch.delete(doc(db, `${library}items/${id}`))
+  batch.delete(doc(db, `${library}files/${id}`))
+  return batch.commit()
+}
 
 test('each switch blocks members and everyone on the domain, never administrators or others', async () => {
   const t = await setup()
@@ -272,7 +287,14 @@ test('members edit and delete only library items they uploaded', async () => {
     await upload(t.boss, 'boss', 'from-boss')
     await upload(t.mel, 'mel', 'from-mel')
     await assertFails(updateDoc(doc(t.mel, item + 'from-boss'), { name: 'X' }))
-    await assertFails(deleteDoc(doc(t.mel, item + 'from-boss')))
+    await assertFails(removeItem(t.mel, 'from-boss'))
+    await assertFails(setDoc(doc(t.mel, library + 'files/from-boss'), oneByte))
+    // An item and its file go together.
+    await assertFails(deleteDoc(doc(t.mel, item + 'from-mel')))
+    await assertFails(deleteDoc(doc(t.mel, library + 'files/from-mel')))
+    await assertSucceeds(
+      setDoc(doc(t.mel, library + 'files/from-mel'), oneByte),
+    )
     await assertSucceeds(
       updateDoc(doc(t.mel, item + 'from-mel'), { name: 'X' }),
     )
@@ -283,7 +305,7 @@ test('members edit and delete only library items they uploaded', async () => {
     await assertSucceeds(
       updateDoc(doc(t.boss, item + 'from-mel'), { name: 'Y' }),
     )
-    await assertSucceeds(deleteDoc(doc(t.mel, item + 'from-mel')))
+    await assertSucceeds(removeItem(t.mel, 'from-mel'))
   } finally {
     await t.done()
   }
@@ -583,6 +605,86 @@ test('only administrators change the rules, and every change is recorded', async
     await assert.rejects(
       createAgentStore(t.boss, 'boss').createAgent(agent('late', 'public')),
     )
+  } finally {
+    await t.done()
+  }
+})
+
+test('blocking rooms stops members reading and posting', async () => {
+  const t = await setup()
+  try {
+    await post(t.outsider, 'outsider')
+    const list = (db: ClientFirestore) =>
+      getDocs(
+        query(
+          collection(db, 'chat_rooms'),
+          where('kind', '==', 'premade'),
+          where('visibility', '==', 'public'),
+          limit(50),
+        ),
+      )
+    const messages = (db: ClientFirestore) =>
+      getDocs(query(collection(db, 'chat_rooms/general/messages'), limit(50)))
+    const room = (db: ClientFirestore) => getDoc(doc(db, 'chat_rooms/general'))
+    const reads = [list, messages, room]
+    for (const read of reads) await assertSucceeds(read(t.mel))
+    await t.flip('rooms_open', false)
+    for (const read of reads) {
+      await assertFails(read(t.mel))
+      await assertFails(read(t.joiner))
+      await assertSucceeds(read(t.boss))
+      await assertSucceeds(read(t.outsider))
+    }
+    await assert.rejects(post(t.mel, 'mel'))
+    await t.flip('rooms_open', true)
+    // Posting can be off on its own.
+    await t.flip('rooms', false)
+    for (const read of reads) await assertSucceeds(read(t.mel))
+    await assert.rejects(post(t.mel, 'mel'))
+  } finally {
+    await t.done()
+  }
+})
+
+test('turning library downloads off covers older items too', async () => {
+  const t = await setup()
+  try {
+    // From before files had their own document.
+    await t.db.doc(library + 'items/older').set({
+      name: 'Older',
+      description: '',
+      category: '',
+      kind: 'agent',
+      filename: 'older.md',
+      owner: 'mel',
+      creator: 'mel@acme.example',
+      createdAt: new Date(),
+      file: Buffer.from('older file'),
+    })
+    await upload(t.boss, 'boss', 'newer')
+    const file = (db: ClientFirestore, id: string) =>
+      getDoc(doc(db, library + 'files/' + id))
+    await assertSucceeds(file(t.mel, 'newer'))
+    await assertFails(file(t.joiner, 'newer'))
+    // An older item can still be renamed, but no item can take a file in again.
+    await assertSucceeds(
+      updateDoc(doc(t.mel, library + 'items/older'), { name: 'Old' }),
+    )
+    await assertFails(updateDoc(doc(t.mel, library + 'items/older'), oneByte))
+    await assertFails(updateDoc(doc(t.boss, library + 'items/newer'), oneByte))
+
+    await t.flip('library_download', false)
+    const older = await getDoc(doc(t.mel, library + 'items/older'))
+    assert.equal(older.get('name'), 'Old')
+    assert.equal(older.get('file'), undefined)
+    for (const id of ['older', 'newer']) await assertFails(file(t.mel, id))
+    const kept = await file(t.boss, 'older')
+    assert.equal(
+      Buffer.from(kept.get('file').toUint8Array()).toString(),
+      'older file',
+    )
+    await t.flip('library_download', true)
+    await assertSucceeds(file(t.mel, 'older'))
   } finally {
     await t.done()
   }

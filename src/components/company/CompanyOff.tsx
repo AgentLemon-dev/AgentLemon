@@ -6,9 +6,10 @@ import { COMPANY_OFF_TEXT, type MemberFeature } from '@/lib/memberRules'
 import { Link } from '@/router/Router'
 
 /** The line shown in place of something a company switched off. */
-export function CompanyOffNote() {
+export function CompanyOffNote({ about }: { about?: string }) {
   return (
     <p role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-sm">
+      {about && <strong>{about}: </strong>}
       {COMPANY_OFF_TEXT}
     </p>
   )
