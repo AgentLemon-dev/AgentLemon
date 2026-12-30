@@ -8,6 +8,7 @@ import {
   WRITE,
 } from '../../src/services/connectorConfig'
 import { SEED_AGENTS } from '../../src/data/seedAgents'
+import { LEGAL_VERSION } from '../../src/lib/legalVersion'
 import {
   START,
   TEST_ENV,
@@ -106,6 +107,12 @@ const handle = createConnector({
           handle: { stringValue: 'benchmark' },
           display_name: { stringValue: 'Benchmark' },
         },
+      })
+    // The benchmark user has accepted the live Terms.
+    if (url.endsWith('/users/benchmark-user/private/terms_agreement'))
+      return Response.json({
+        fields: { version: { stringValue: LEGAL_VERSION } },
+        updateTime: at,
       })
     if (url.includes('/users/benchmark-user/private/stacks?')) {
       // Firestore honors the field mask: return only the named top-level
