@@ -96,6 +96,13 @@ export function emptyTool(): ToolDraft {
   }
 }
 
+/**
+ * An agent needs at least one check: the manifest schema and the security rules
+ * both refuse an empty list. A new draft starts with this one, so passing over
+ * the box does not block saving. The author can edit it or add more.
+ */
+export const STARTER_CHECK = 'The answer follows every step above.'
+
 export function emptyDraft(): StudioDraft {
   return {
     name: '',
@@ -108,7 +115,7 @@ export function emptyDraft(): StudioDraft {
     framework: 'mcp_native',
     systemPrompt: '',
     instructions: [''],
-    verificationRules: [''],
+    verificationRules: [STARTER_CHECK],
     tools: [],
     input: { mode: 'fields', fields: [emptyField()], json: '' },
     output: { mode: 'fields', fields: [emptyField()], json: '' },

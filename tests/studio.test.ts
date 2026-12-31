@@ -6,6 +6,7 @@ import {
   dottedPath,
   draftToManifest,
   emptyDraft,
+  STARTER_CHECK,
   emptyField,
   fieldsToSchema,
   isHigherVersion,
@@ -276,4 +277,18 @@ test('a partly filled field with no name still asks for one', () => {
     )
     assert.equal(pathLabel(problems[0].path, draft), 'Input field 1')
   }
+})
+
+test('a new agent starts with a check, so passing over it still saves', () => {
+  const draft = emptyDraft()
+  assert.deepEqual(draft.verificationRules, [STARTER_CHECK])
+  draft.name = 'Checker'
+  draft.id = 'checker'
+  draft.description = 'Checks one thing.'
+  draft.categories = ['coding']
+  draft.systemPrompt = 'Check the input.'
+  draft.instructions = ['Read it.']
+  const { manifest, problems } = draftToManifest(draft, identity)
+  assert.deepEqual(problems, [])
+  assert.equal(manifestSchema.safeParse(manifest).success, true)
 })
