@@ -45,9 +45,14 @@ export async function dropStaleVotes(
     const extraDown = agent ? 0 : downs - count('thumbs_down')
     if (extraUp <= 0 && extraDown <= 0) return 0
 
+    // Oldest vote first: after a restore every vote looks older than the item,
+    // and the stored date still tells a leftover from a later, real vote.
+    const cast = (row: DocumentSnapshot): number =>
+      row.get('created_at')?.toMillis() ?? 0
     const older = (rows: DocumentSnapshot[], extra: number) =>
       rows
         .filter((row) => row.updateTime!.toMillis() < born)
+        .sort((a, b) => cast(a) - cast(b))
         .slice(0, Math.max(0, extra))
     const liked = older(
       extraUp > 0

@@ -97,6 +97,22 @@ test('only the old vote goes when new people have voted since', () =>
     assert.equal(await has(db, `skills/test-1/votes/${VOTER}`), false)
   }))
 
+test('after a restore the leftover goes, not the real vote', () =>
+  withDb(async (db) => {
+    // A restore rewrites items and votes, so both votes look older than the
+    // item. The stored vote date tells which came first.
+    const cast = (day: number) => ({
+      value: 'up',
+      created_at: new Date(Date.UTC(2026, 11, day)),
+    })
+    await db.doc('skills/r/votes/a-real').set(cast(20))
+    await db.doc('skills/r/votes/b-left').set(cast(1))
+    await db.doc('skills/r').set(item({ thumbs_up: 1, thumbs_down: 0 }))
+    assert.equal(await dropStaleVotes(db, 'skills', 'r'), 1)
+    assert.ok(await has(db, 'skills/r/votes/a-real'))
+    assert.equal(await has(db, 'skills/r/votes/b-left'), false)
+  }))
+
 test('old thumbs down, agent likes and legacy stars go too', () =>
   withDb(async (db) => {
     await republish(db, 'skills/disliked', 'down')
