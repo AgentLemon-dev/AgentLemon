@@ -19,7 +19,12 @@ import {
   parsePublicSkillVersion,
   skillVersionPath,
 } from '../../../src/lib/skillSchema'
-import { READ, SITE_ORIGIN, WRITE } from '../../../src/services/connectorConfig'
+import {
+  LINK_ORIGIN,
+  READ,
+  SITE_ORIGIN,
+  WRITE,
+} from '../../../src/services/connectorConfig'
 import bundledCatalog from '../../../public/catalog.json'
 import { createConnectorServer } from './server'
 import { hostedSkillReader } from '../../mcp-server/src/skills'
@@ -47,7 +52,7 @@ import { FirestoreError } from './firebase'
 import { createTermsCheck, termsMessage } from './terms'
 
 export const CATALOG_URL = `${SITE_ORIGIN}/catalog.json`
-export const SITE_URL = SITE_ORIGIN
+export const SITE_URL = LINK_ORIGIN
 const CACHE_MS = 5 * 60 * 1000
 const FETCH_TIMEOUT_MS = 5000
 

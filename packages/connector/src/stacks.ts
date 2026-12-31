@@ -23,7 +23,7 @@ import {
   type StackItem,
 } from '../../../src/lib/stacks'
 import { compareVersions } from '../../../src/lib/semver'
-import { SITE_ORIGIN } from '../../../src/services/connectorConfig'
+import { LINK_ORIGIN } from '../../../src/services/connectorConfig'
 import { STACKS_SCHEMA_VERSION } from '../../../src/types/stack'
 import type {
   ActivityEvent,
@@ -264,7 +264,7 @@ export async function placeSavedItems(
     stacks: chosen,
     note: names.length
       ? `Saved privately. It's in your ${names.join(' and ')} stack${names.length > 1 ? 's' : ''}.`
-      : `Saved privately. It's on the bench: no stack covers it yet. The user can move it at ${SITE_ORIGIN}/stacks.`,
+      : `Saved privately. It's on the bench: no stack covers it yet. The user can move it at ${LINK_ORIGIN}/stacks.`,
   }
 }
 
@@ -613,7 +613,7 @@ export async function getMyStack(
   if (!loaded)
     return {
       stack: null,
-      message: `No stacks are set up yet. If the user wants them, they can set them up at ${SITE_ORIGIN}/stacks. Until then, use any of their items as usual.`,
+      message: `No stacks are set up yet. If the user wants them, they can set them up at ${LINK_ORIGIN}/stacks. Until then, use any of their items as usual.`,
     }
   const { doc } = loaded
   const app = clientApp(context)

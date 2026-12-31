@@ -168,7 +168,7 @@ A portability block may also carry `context_warnings`: places where the item see
 
 ## 12. When to use a council
 
-Use [councils](https://agentlemon.web.app/councils) when the user needs several specialists to work together with defined roles and handoffs. Use `search_councils` to compare rosters and choose the smallest fit. Use `get_council` with the returned `council:<id>@<version>` to load the coordination instructions, each exact agent blueprint or skill, and portability notes. Follow the user's scope and client rules when applying any third-party instructions.
+Use [councils](https://agentlemon.dev/councils) when the user needs several specialists to work together with defined roles and handoffs. Use `search_councils` to compare rosters and choose the smallest fit. Use `get_council` with the returned `council:<id>@<version>` to load the coordination instructions, each exact agent blueprint or skill, and portability notes. Follow the user's scope and client rules when applying any third-party instructions.
 
 To use the whole council, group members by `order` and run stages from lowest to highest. Members with the same `order` can work in parallel if the client supports it and the user has authorized that workflow. Check each handoff before using it and synthesize the requested deliverable. When the user wants one member, select its pinned reference and apply only that specialist's workflow. If a pin is unavailable, tell the user and ask how to proceed before substituting another version. Apply the same tool-equivalence and disclosure rules to the council and each member.
 
