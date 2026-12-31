@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import './roomViewport.css'
 
 /** Size the conversation from its actual position, including any site notices. */
-export function useRoomViewport() {
+export function useRoomViewport(messages: RefObject<HTMLDivElement | null>) {
   const thread = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -20,12 +20,17 @@ export function useRoomViewport() {
     function resize() {
       if (!element) return
       if (phone.matches && tabs) setSize('--room-tabs-space', tabs.offsetHeight)
+      const hadKeyboard = element.hasAttribute('data-keyboard-open')
       const keyboardOpen =
         phone.matches &&
         viewport?.scale === 1 &&
-        (document.activeElement?.id === 'room-message' ||
-          element.hasAttribute('data-keyboard-open')) &&
+        (document.activeElement?.id === 'room-message' || hadKeyboard) &&
         Math.max(restingHeight, window.innerHeight) - viewport.height > 100
+      const scroller = hadKeyboard !== keyboardOpen ? messages.current : null
+      const scrollTop = scroller?.scrollTop ?? 0
+      const atEnd =
+        scroller &&
+        scroller.scrollHeight - scrollTop - scroller.clientHeight < 48
 
       element.toggleAttribute('data-keyboard-open', keyboardOpen)
       if (keyboardOpen) {
@@ -45,6 +50,9 @@ export function useRoomViewport() {
         )
         tabs?.style.removeProperty('--room-keyboard-inset')
       }
+      // Moving the thread in or out of the viewport can reset its scroll box.
+      if (scroller)
+        scroller.scrollTop = atEnd ? scroller.scrollHeight : scrollTop
     }
 
     const observer = new ResizeObserver(resize)
@@ -64,7 +72,7 @@ export function useRoomViewport() {
       element.removeEventListener('focusin', resize)
       tabs?.style.removeProperty('--room-keyboard-inset')
     }
-  }, [])
+  }, [messages])
 
   return thread
 }

@@ -227,7 +227,7 @@ export function ChatComposer({
   return (
     <form
       onSubmit={send}
-      className="shrink-0 space-y-2 border-t border-line pt-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-3 md:gap-y-1 md:space-y-0 md:border-t-0 md:pt-0"
+      className="room-composer shrink-0 space-y-2 border-t border-line pt-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-3 md:gap-y-1 md:space-y-0 md:border-t-0 md:pt-0"
     >
       <label
         htmlFor="room-message"
@@ -246,8 +246,8 @@ export function ChatComposer({
         disabled={sending}
         rows={2}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 md:contents">
-        <div className="flex flex-wrap gap-x-3 text-xs text-fg-muted md:col-start-2 md:row-start-1 md:justify-end md:self-end">
+      <div className="room-composer-controls flex flex-wrap items-center justify-between gap-2 md:contents">
+        <div className="flex min-w-0 flex-wrap gap-x-3 text-xs text-fg-muted md:col-start-2 md:row-start-1 md:justify-end md:self-end">
           <span
             id="room-count"
             className={
@@ -264,7 +264,7 @@ export function ChatComposer({
                 : 'Slow mode off'}
           </span>
         </div>
-        <div className="flex items-center gap-2 md:col-start-2 md:row-start-2 md:justify-end md:self-end">
+        <div className="room-composer-actions flex shrink-0 items-center gap-2 md:col-start-2 md:row-start-2 md:justify-end md:self-end">
           <button
             type="button"
             className={secondaryButton}

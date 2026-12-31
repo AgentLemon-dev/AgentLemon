@@ -65,7 +65,29 @@
     font-size: 1rem;
   }
 
+  .room-thread[data-keyboard-open] .room-composer {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .room-thread[data-keyboard-open] .room-composer-controls {
+    flex-wrap: nowrap;
+  }
+
+  .room-thread[data-keyboard-open] .room-composer-actions > button {
+    padding-inline: 0.75rem;
+  }
+
   :root:has(.room-thread[data-keyboard-open]) [data-bottom-tabs] {
     bottom: var(--room-keyboard-inset);
+  }
+}
+
+@supports (-webkit-touch-callout: none) {
+  @media (width < 48rem) {
+    /* Prevent iOS from zooming the page when the message box gets focus. */
+    .room-thread #room-message {
+      font-size: 1rem;
+    }
   }
 }

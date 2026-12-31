@@ -202,7 +202,7 @@ function RoomThread({ room, uid }: { room: ChatRoom; uid: string }) {
     trigger: HTMLButtonElement
   } | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
-  const thread = useRoomViewport()
+  const thread = useRoomViewport(scroll)
   const scrollOnUpdate = useRef<'end' | 'preserve' | null>('end')
   const beforePrepend = useRef(0)
   const paginating = useRef(false)
