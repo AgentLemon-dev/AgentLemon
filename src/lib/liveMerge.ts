@@ -63,20 +63,16 @@ export function mergeLive<T extends { id: string; author: { uid: string } }>(
 
 /** The index line for a skill: its files listed without their text. */
 export function skillIndexEntry(skill: SkillManifest): SkillIndexEntry {
-  const s = skill as SkillManifest & {
-    thumbs_up?: number
-    thumbs_down?: number
-  }
+  // No added fields: Save gives this entry back to a writer that refuses them.
+  // Vote counts stay in `stats`.
   return {
     ...skill,
-    thumbs_up: s.thumbs_up ?? skill.stats?.thumbs_up ?? 0,
-    thumbs_down: s.thumbs_down ?? skill.stats?.thumbs_down ?? 0,
     files: skill.files.map(({ path, kind, content }) => ({
       path,
       kind,
       bytes: new TextEncoder().encode(content).length,
     })),
-  } as SkillIndexEntry
+  }
 }
 
 /** Sorted-key JSON, so two copies of the same record compare equal. */
