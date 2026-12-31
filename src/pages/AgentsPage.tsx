@@ -10,6 +10,7 @@ import { cn, primaryButtonClass } from '@/components/ui'
 import { agentRepository } from '@/lib/agentRepository'
 import { DEFAULT_QUERY, queryAgents, type CatalogQuery } from '@/lib/catalog'
 import { RemovedAgentDialog } from '@/components/blocks/RemovedAgentDialog'
+import { currentAgent, useCurrentItem } from '@/lib/currentItem'
 import { useLiveDelta } from '@/lib/liveCatalog'
 import { usePulled, withoutKeys } from '@/lib/pulledList'
 import { mergeLive } from '@/lib/liveMerge'
@@ -143,9 +144,25 @@ export default function AgentsPage() {
 
   const live = useLiveDelta(status === 'ready')
   const pulled = usePulled()
+  const listed = useMemo(() => mergeLive(loaded, live?.agents), [loaded, live])
+  // A link to an agent published moments ago: the kept list may not have it.
+  const current = useCurrentItem(
+    status === 'ready' &&
+      live !== null &&
+      openId &&
+      !listed.some((agent) => agent.id === openId)
+      ? openId
+      : null,
+    currentAgent,
+  )
   const allAgents = useMemo(
-    () => withoutKeys(pulled, 'agent', mergeLive(loaded, live?.agents)),
-    [loaded, live, pulled],
+    () =>
+      withoutKeys(
+        pulled,
+        'agent',
+        current.item ? [...listed, current.item] : listed,
+      ),
+    [listed, current.item, pulled],
   )
   // Filtered after the live items are added, so those are hidden too.
   const withoutBlocked = useWithoutBlocked()

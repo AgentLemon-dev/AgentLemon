@@ -6,6 +6,7 @@ import { SkillBadge } from '@/components/skills/parts'
 import { SkillDetail } from '@/components/skills/SkillDetail'
 import { textLink } from '@/components/studio/parts'
 import { SearchNameLine } from '@/components/seo/SearchNameLine'
+import { currentSkill, useCurrentItem } from '@/lib/currentItem'
 import { useLiveDelta } from '@/lib/liveCatalog'
 import { mergeLive } from '@/lib/liveMerge'
 import { usePulled } from '@/lib/pulledList'
@@ -35,7 +36,13 @@ export default function SkillPage() {
   }, [])
 
   const live = useLiveDelta(index?.state === 'ready')
-  const skills = index ? mergeLive(index.skills, live?.skills) : []
+  const listed = index ? mergeLive(index.skills, live?.skills) : []
+  const settled = index?.state === 'ready' && live !== null
+  const current = useCurrentItem(
+    settled && !listed.some((s) => s.id === id) ? id : null,
+    currentSkill,
+  )
+  const skills = current.item ? [...listed, current.item] : listed
 
   // Keep the title and description search engines were given for this skill.
   const found = skills.find((s) => s.id === id)
@@ -49,6 +56,7 @@ export default function SkillPage() {
   const skill = skills.find((s) => s.id === id)
   // Not in the static list: it may be brand new, so wait for the live query.
   if (!skill && index.state === 'ready' && live === null) return <PageHold />
+  if (!skill && current.pending) return <PageHold />
   const back = (
     <Link to="/skills" className={`${textLink} inline-flex items-center gap-1`}>
       <ArrowLeft className="size-4" aria-hidden="true" />
