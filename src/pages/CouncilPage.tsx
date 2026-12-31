@@ -36,6 +36,7 @@ import { publicOriginLabel } from '@/lib/portability'
 import { VerificationBadge } from '@/components/verification/VerificationBadge'
 import { closeDetail, Link, useRoute } from '@/router/Router'
 import { CouncilNotPublic, publicCouncils } from '@/services/councilPublic'
+import { currentCouncils } from '@/services/councilPublicFresh'
 import type { CouncilManifest, CouncilRecord } from '@/types/council'
 import { AddressPicker } from '@/components/AddressPicker'
 import {
@@ -109,7 +110,7 @@ export default function CouncilPage() {
     async function loadPublic(): Promise<View> {
       if (version && !/^[0-9A-Za-z.+-]+$/.test(version))
         throw new Error('Invalid version.')
-      const { council, items } = await publicCouncils.get(
+      const { council, items } = await currentCouncils.get(
         id,
         version ?? undefined,
       )
