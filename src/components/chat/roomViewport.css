@@ -32,6 +32,11 @@
 @media (width < 48rem) {
   /* On mobile the keyboard can shrink the visual viewport only. Keep the
      conversation and tabs inside it while a message is being entered. */
+  main > div:has(.room-thread[data-keyboard-open]) {
+    /* A blurred panel would contain the fixed thread instead of the viewport. */
+    backdrop-filter: none !important;
+  }
+
   .room-thread[data-keyboard-open] {
     position: fixed;
     z-index: 20;

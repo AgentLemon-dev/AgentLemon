@@ -15,6 +15,7 @@ export function useRoomViewport() {
     const header = document.querySelector<HTMLElement>('[data-site-header]')
     const setSize = (property: string, pixels: number) =>
       element.style.setProperty(property, `${pixels}px`)
+    let restingHeight = window.innerHeight
 
     function resize() {
       if (!element) return
@@ -24,7 +25,7 @@ export function useRoomViewport() {
         viewport?.scale === 1 &&
         (document.activeElement?.id === 'room-message' ||
           element.hasAttribute('data-keyboard-open')) &&
-        window.innerHeight - viewport.height > 100
+        Math.max(restingHeight, window.innerHeight) - viewport.height > 100
 
       element.toggleAttribute('data-keyboard-open', keyboardOpen)
       if (keyboardOpen) {
@@ -37,6 +38,7 @@ export function useRoomViewport() {
           `${Math.max(0, window.innerHeight - bottom)}px`,
         )
       } else {
+        restingHeight = window.innerHeight
         setSize(
           '--room-thread-top',
           element.getBoundingClientRect().top + window.scrollY,

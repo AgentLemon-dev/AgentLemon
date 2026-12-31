@@ -298,6 +298,22 @@ function RoomThread({ room, uid }: { room: ChatRoom; uid: string }) {
     scrollOnUpdate.current = null
   }, [blocked, history, catalog])
 
+  useLayoutEffect(() => {
+    const element = scroll.current
+    if (!element) return
+    let previousHeight = element.clientHeight
+    const observer = new ResizeObserver(() => {
+      const height = element.clientHeight
+      if (height === previousHeight) return
+      // The composer can take more room once posting access finishes loading.
+      if (element.scrollHeight - element.scrollTop - previousHeight < 48)
+        element.scrollTop = element.scrollHeight
+      previousHeight = height
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   async function loadOlder() {
     if (!cursor || paginating.current) return
     paginating.current = true
