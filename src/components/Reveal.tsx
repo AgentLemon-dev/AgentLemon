@@ -33,7 +33,10 @@ function getObserver(): IntersectionObserver | null {
         observer?.unobserve(entry.target)
       }
     },
-    { rootMargin: '0px 0px -8% 0px', threshold: 0.05 },
+    // Any part on screen counts. A share of the element (5%, say) can never fit
+    // a phone screen once the element is very tall, like the whole Agents list
+    // on a return visit, and it then stays invisible.
+    { rootMargin: '0px 0px -8% 0px', threshold: 0 },
   )
   return observer
 }
