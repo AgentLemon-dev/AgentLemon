@@ -113,6 +113,9 @@ export async function restoreRemoved(
     } else await approveUnchanged(db, kind, id)
   }
   await setPulled(kind, id, false)
+  // Restore approves directly, so no review run rebuilds the public files.
+  const { wakeExport } = await import('./wakeJobs')
+  wakeExport()
 }
 
 /** Closes the author's request. Nothing else changes. */

@@ -523,7 +523,7 @@ export async function councilStore() {
   // 2026-12-29).
   const locks = () => import('./copyLocks')
   // Imported here: the review job loads this file outside the browser.
-  const { wakeReview } = await import('./wakeJobs')
+  const { wakeExport, wakeReview } = await import('./wakeJobs')
   return {
     ...items,
     async update(...args: Parameters<typeof items.update>) {
@@ -543,6 +543,10 @@ export async function councilStore() {
       const saved = await items.setVisibility(...args)
       wakeReview('council', id, visibility)
       return saved
+    },
+    async review(...args: Parameters<typeof items.review>) {
+      await items.review(...args)
+      wakeExport()
     },
     async delete(id: string) {
       await items.delete(id)

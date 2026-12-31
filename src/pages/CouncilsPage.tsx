@@ -11,6 +11,8 @@ import { AuthorTag, cn, primaryButtonClass } from '@/components/ui'
 import { useWithoutBlocked } from '@/lib/blockedUsers'
 import { useWithoutPulled } from '@/lib/pulledList'
 import { catalogComparators, type CatalogSort } from '@/lib/catalogSort'
+import { useLiveCouncils } from '@/lib/liveCouncils'
+import { mergeLive } from '@/lib/liveMerge'
 import { queryCouncils } from '@/lib/councilSearch'
 import { publicCouncils } from '@/services/councilPublic'
 import type { CouncilIndexEntry } from '@/types/council'
@@ -41,19 +43,24 @@ export default function CouncilsPage() {
       active = false
     }
   }, [])
+  const live = useLiveCouncils(entries !== null)
+  const all = useMemo(
+    () => entries && mergeLive(entries, live),
+    [entries, live],
+  )
   const withoutBlocked = useWithoutBlocked()
   const withoutPulled = useWithoutPulled()
   const visible = useMemo(
     () =>
-      entries &&
+      all &&
       queryCouncils(
         withoutPulled(
           'council',
-          withoutBlocked(entries, (c) => c.author),
+          withoutBlocked(all, (c) => c.author),
         ),
         search,
       ).sort(catalogComparators[sort]),
-    [entries, search, sort, withoutBlocked, withoutPulled],
+    [all, search, sort, withoutBlocked, withoutPulled],
   )
 
   function updateSearch(keyword: string) {
@@ -89,7 +96,7 @@ export default function CouncilsPage() {
         </div>
       ) : !visible ? (
         <p role="status">Loading councils…</p>
-      ) : entries?.length === 0 ? (
+      ) : all?.length === 0 ? (
         <p className={catalogMessageClass}>No public councils yet.</p>
       ) : visible.length === 0 ? (
         <div className={catalogMessageClass}>

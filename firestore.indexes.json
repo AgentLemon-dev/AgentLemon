@@ -92,6 +92,15 @@
       ]
     },
     {
+      "collectionGroup": "councils",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "visibility", "order": "ASCENDING" },
+        { "fieldPath": "review_status", "order": "ASCENDING" },
+        { "fieldPath": "stats.updated_at", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "chat_reports",
       "queryScope": "COLLECTION_GROUP",
       "fields": [

@@ -4,7 +4,7 @@ import { CONNECTOR_ORIGIN } from './connectorConfig'
 type Work =
   | { kind: 'picture'; id?: string }
   | { kind: 'agent' | 'skill' | 'council'; id: string }
-  | { kind: 'freeze' | 'stack' | 'removal' }
+  | { kind: 'freeze' | 'stack' | 'removal' | 'export' }
 
 /**
  * Waits before each try. The connector accepts a save for two minutes, and one
@@ -61,6 +61,14 @@ export function wakeReview(
   visibility: string,
 ): void {
   if (visibility === 'public') wakeJobs({ kind, id })
+}
+
+/**
+ * After a reviewer approves, rejects or restores: the public files change now,
+ * so rebuild them instead of waiting for the hourly run.
+ */
+export function wakeExport(): void {
+  wakeJobs({ kind: 'export' })
 }
 
 /** After an intimate image report is saved: emails the owners now. */
