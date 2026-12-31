@@ -11,7 +11,8 @@ import {
 import { manifestSchema } from '@/lib/manifestSchema'
 import { useMyCopy } from '@/components/detail/useMyCopy'
 import { closeDetail, Link, useRoute } from '@/router/Router'
-import { publicCouncils, type CouncilItem } from '@/services/councilPublic'
+import type { CouncilItem } from '@/services/councilPublic'
+import { currentCouncils } from '@/services/councilPublicFresh'
 
 export default function CouncilMemberPage() {
   const { route, go } = useRoute()
@@ -35,7 +36,7 @@ export default function CouncilMemberPage() {
     > {
       const ref = itemRefSchema.parse({ id, kind, version })
       try {
-        return { ...(await publicCouncils.member(ref)), public: true }
+        return { ...(await currentCouncils.member(ref)), public: true }
       } catch (error) {
         if (!uid) throw error
       }
