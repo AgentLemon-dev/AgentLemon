@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { cn, primaryButtonClass } from './ui'
 import { useAuth } from '@/auth/AuthProvider'
 import { useRoute } from '@/router/Router'
@@ -12,6 +12,7 @@ interface RequireAccountProps {
   /** The line at the top of the sign-in dialog. */
   reason: string
   promptOnArrival?: boolean
+  width?: ComponentProps<typeof PageShell>['width']
   children: ReactNode
 }
 
@@ -26,6 +27,7 @@ export default function RequireAccount({
   purpose,
   reason,
   promptOnArrival = true,
+  width,
   children,
 }: RequireAccountProps) {
   const { status, user, openSignIn } = useAuth()
@@ -54,7 +56,7 @@ export default function RequireAccount({
   if (signedIn) return <>{children}</>
 
   return (
-    <PageShell title={title}>
+    <PageShell title={title} width={width}>
       <p>{purpose}</p>
       <button
         type="button"

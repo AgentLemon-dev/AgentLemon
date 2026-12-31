@@ -5,6 +5,7 @@ import { ChatBlocks } from '@/components/chat/ChatBlocks'
 import { isOfficialAccount } from '@/lib/blockedUsers'
 import { ChatComposer } from '@/components/chat/ChatComposer'
 import { ChatMessageRow } from '@/components/chat/ChatMessageRow'
+import { useRoomViewport } from '@/components/chat/useRoomViewport'
 import {
   MessageActionDialog,
   type MessageAction,
@@ -47,6 +48,7 @@ export default function RoomsPage() {
       purpose="Join conversations and share AgentLemon agents, skills, and councils with other members."
       reason="Sign in to browse rooms."
       promptOnArrival={false}
+      width="expanded"
     >
       {user &&
         (id ? (
@@ -75,7 +77,7 @@ function RoomList() {
     }
   }, [])
   return (
-    <PageShell title="Rooms">
+    <PageShell title="Rooms" width="expanded">
       <p className="text-fg-muted">Pick a room to join the conversation.</p>
       {failed ? (
         <p role="alert" className="mt-4 text-danger-text">
@@ -88,23 +90,30 @@ function RoomList() {
       ) : rooms.length === 0 ? (
         <p className="mt-4">There are no open rooms yet.</p>
       ) : (
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
           {rooms.map((room) => (
             <li key={room.id}>
               <Link
                 to={`/rooms/${room.id}`}
-                className="group flex h-full items-start gap-3 rounded-2xl border border-line bg-surface p-4 transition hover:bg-surface-2"
+                className="group flex h-full items-start gap-3 rounded-2xl border border-line bg-surface p-4 transition hover:bg-surface-2 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:grid-rows-[auto_1fr] md:items-center md:p-5"
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent-fg">
-                  <MessageCircle className="size-4" aria-hidden="true" />
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent-fg md:size-10">
+                  <MessageCircle
+                    className="size-4 md:size-5"
+                    aria-hidden="true"
+                  />
                 </span>
-                <div className="min-w-0 flex-1 break-words">
-                  <h2 className="font-semibold">{room.name}</h2>
-                  <p className="mt-1 text-fg-muted">{room.description}</p>
+                <div className="min-w-0 flex-1 break-words md:contents">
+                  <h2 className="font-semibold md:[overflow-wrap:anywhere] md:text-lg">
+                    {room.name}
+                  </h2>
+                  <p className="mt-1 text-fg-muted md:col-span-full md:row-start-2 md:mt-0 md:self-start md:[overflow-wrap:anywhere]">
+                    {room.description}
+                  </p>
                 </div>
                 <ArrowUpRight
                   aria-hidden="true"
-                  className="mt-1 size-4 shrink-0 text-fg-muted group-hover:text-accent-fg"
+                  className="mt-1 size-4 shrink-0 text-fg-muted group-hover:text-accent-fg md:mt-0"
                 />
               </Link>
             </li>
@@ -119,14 +128,25 @@ function RoomPage({ id, uid }: { id: string; uid: string }) {
   const [room, setRoom] = useState<ChatRoom | null>()
   const [failed, setFailed] = useState(false)
   useEffect(() => watchChatRoom(id, setRoom, () => setFailed(true)), [id])
+  const allRooms = (
+    <Link
+      to="/rooms"
+      className={`${textLink} inline-flex items-center gap-1.5`}
+    >
+      <ArrowLeft className="size-4" aria-hidden="true" /> All rooms
+    </Link>
+  )
   return (
-    <PageShell title={room?.name ?? 'Room'} bare>
-      <Link
-        to="/rooms"
-        className={`${textLink} inline-flex items-center gap-1.5`}
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" /> All rooms
-      </Link>
+    <PageShell
+      title={room?.name ?? 'Room'}
+      titleAction={
+        <div className="hidden shrink-0 self-center md:block">{allRooms}</div>
+      }
+      width="expanded"
+      bare
+      compact
+    >
+      <div className="md:hidden">{allRooms}</div>
       {failed ? (
         <p role="alert" className="mt-3 text-danger-text">
           Could not open this room. Reload to try again.
@@ -182,6 +202,7 @@ function RoomThread({ room, uid }: { room: ChatRoom; uid: string }) {
     trigger: HTMLButtonElement
   } | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
+  const thread = useRoomViewport()
   const scrollOnUpdate = useRef<'end' | 'preserve' | null>('end')
   const beforePrepend = useRef(0)
   const paginating = useRef(false)
@@ -329,13 +350,16 @@ function RoomThread({ room, uid }: { room: ChatRoom; uid: string }) {
   }
 
   return (
-    <div className="mt-4 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <div
+      ref={thread}
+      className="room-thread mt-4 flex flex-col gap-3 md:mt-3 md:gap-2"
+    >
+      <div className="room-toolbar flex shrink-0 flex-wrap items-start justify-between gap-2 md:items-center">
         <p className="max-w-prose text-fg-muted">{room.description}</p>
         <button
           type="button"
           ref={blockButton}
-          className={secondaryButton}
+          className={`${secondaryButton} md:h-9`}
           disabled={blocked === null || failed}
           onClick={() => setBlocksOpen(true)}
         >
@@ -351,7 +375,7 @@ function RoomThread({ room, uid }: { room: ChatRoom; uid: string }) {
           <div
             ref={scroll}
             data-chat-scroller
-            className="h-[min(54dvh,35rem)] min-h-52 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface max-sm:-mx-3 max-sm:h-[calc(100dvh-28rem)] max-sm:min-h-64 max-sm:rounded-none max-sm:border-x-0"
+            className="room-messages overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface max-sm:-mx-3 max-sm:rounded-none max-sm:border-x-0"
             aria-label="Conversation"
             tabIndex={0}
           >

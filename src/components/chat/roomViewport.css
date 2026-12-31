@@ -1,0 +1,66 @@
+.room-thread {
+  --room-tabs-space: calc(4rem + env(safe-area-inset-bottom));
+  max-height: max(
+    18rem,
+    calc(100dvh - var(--room-thread-top, 0px) - var(--room-tabs-space))
+  );
+}
+
+.room-messages {
+  height: max(16rem, calc(100dvh - 28rem));
+  min-height: 7rem;
+}
+
+@media (40rem <= width < 48rem) {
+  .room-messages {
+    height: min(54dvh, 35rem);
+  }
+}
+
+@media (width >= 48rem) {
+  .room-thread {
+    height: max(19rem, calc(100dvh - var(--room-thread-top, 0px) - 1rem));
+    max-height: none;
+  }
+
+  .room-messages {
+    flex: 1;
+    min-height: 8rem;
+  }
+}
+
+@media (width < 48rem) {
+  /* On mobile the keyboard can shrink the visual viewport only. Keep the
+     conversation and tabs inside it while a message is being entered. */
+  .room-thread[data-keyboard-open] {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 0;
+    top: var(--room-visible-top);
+    height: calc(var(--room-visible-height) - var(--room-tabs-space));
+    max-height: none;
+    margin: 0;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    overflow-y: auto;
+    background: var(--lm-bg);
+  }
+
+  .room-thread[data-keyboard-open] .room-messages {
+    flex: 1;
+    min-height: 3rem;
+  }
+
+  .room-thread[data-keyboard-open] .room-toolbar {
+    display: none;
+  }
+
+  .room-thread[data-keyboard-open] #room-message {
+    min-height: 4rem;
+    font-size: 1rem;
+  }
+
+  :root:has(.room-thread[data-keyboard-open]) [data-bottom-tabs] {
+    bottom: var(--room-keyboard-inset);
+  }
+}
