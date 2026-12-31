@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { READ, SITE_ORIGIN, WRITE } from '../src/services/connectorConfig'
+import {
+  LINK_ORIGIN,
+  READ,
+  SITE_ORIGIN,
+  WRITE,
+} from '../src/services/connectorConfig'
 import { TOKEN_ENDPOINT } from '../packages/connector/src/firebase'
 import {
   DAY,
@@ -238,7 +243,7 @@ test('CIMD allows Claude and matches each loopback host across ports, with bound
     assert.equal(success.status, 302)
     assert.match(
       success.headers.get('Location')!,
-      new RegExp(`^${SITE_ORIGIN}/connect#r=`),
+      new RegExp(`^${LINK_ORIGIN}/connect#r=`),
     )
   }
   assert.equal(checked.filter((value) => value === url).length, 1)
@@ -295,6 +300,17 @@ test('authorization validates PKCE, state, resource, origin, and the browser bin
     (await client.consent('complete', { r }, 'https://evil.test')).status,
     403,
   )
+  // Both of the site's addresses may answer, each told only about itself.
+  for (const origin of [LINK_ORIGIN, SITE_ORIGIN]) {
+    const allowed = await client.consent('describe', { r }, origin)
+    assert.equal(allowed.status, 200)
+    assert.equal(allowed.headers.get('Access-Control-Allow-Origin'), origin)
+  }
+  for (const origin of [`${LINK_ORIGIN}.evil.test`, 'http://agentlemon.dev']) {
+    const blocked = await client.consent('describe', { r }, origin)
+    assert.equal(blocked.status, 403)
+    assert.equal(blocked.headers.get('Access-Control-Allow-Origin'), null)
+  }
   const refused = await client.consent('complete', {
     r,
     refresh_token: 'bad-token',
@@ -681,7 +697,7 @@ test("Claude's pinned client metadata is used when claude.ai cannot be fetched, 
   assert.equal(ok.status, 302)
   assert.match(
     ok.headers.get('Location')!,
-    new RegExp(`^${SITE_ORIGIN}/connect#r=`),
+    new RegExp(`^${LINK_ORIGIN}/connect#r=`),
   )
   for (const [id, redirect_uri] of [
     [pinned, 'http://127.0.0.1:43501/callback'],
@@ -717,7 +733,7 @@ test("ChatGPT's pinned client and callback are allowed when chatgpt.com cannot b
   assert.equal(ok.status, 302)
   assert.match(
     ok.headers.get('Location')!,
-    new RegExp(`^${SITE_ORIGIN}/connect#r=`),
+    new RegExp(`^${LINK_ORIGIN}/connect#r=`),
   )
   const crossed = await client.authorize(chatgpt, { redirect_uri: CALLBACK })
   assert.equal(crossed.status, 400)

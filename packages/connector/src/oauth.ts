@@ -2,7 +2,8 @@ import {
   ACCOUNT_RESOURCE,
   CONNECTOR_ORIGIN,
   READ,
-  SITE_ORIGIN,
+  CONSENT_ORIGINS,
+  LINK_ORIGIN,
   WRITE,
 } from '../../../src/services/connectorConfig'
 import { listedRedirect } from './clients'
@@ -120,11 +121,17 @@ const noStore = {
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'no-referrer',
 }
-const siteCors = {
-  'Access-Control-Allow-Origin': SITE_ORIGIN,
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  Vary: 'Origin',
+/** CORS headers for the approval page, or undefined for any other caller. */
+const siteCors = (request: Request) => {
+  const origin = request.headers.get('Origin')
+  return origin && CONSENT_ORIGINS.includes(origin)
+    ? {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        Vary: 'Origin',
+      }
+    : undefined
 }
 const json = (value: object, status = 200, headers?: HeadersInit) =>
   Response.json(value, { status, headers: { ...noStore, ...headers } })
@@ -396,7 +403,7 @@ export function createOAuth(options: OAuthOptions = {}) {
     }
     const sealed = await codec.seal('req', flow, now() + 600)
     return redirect(
-      `${SITE_ORIGIN}/connect#r=${sealed}`,
+      `${LINK_ORIGIN}/connect#r=${sealed}`,
       flowCookie(nonce, 600),
     )
   }
@@ -448,18 +455,18 @@ export function createOAuth(options: OAuthOptions = {}) {
     path: string,
     { codec, key }: NonNullable<ReturnType<typeof account>>,
   ) {
-    if (request.headers.get('Origin') !== SITE_ORIGIN)
-      return json({ error: 'Origin not allowed.' }, 403)
+    const cors = siteCors(request)
+    if (!cors) return json({ error: 'Origin not allowed.' }, 403)
     if (request.method === 'OPTIONS')
-      return new Response(null, { status: 204, headers: siteCors })
+      return new Response(null, { status: 204, headers: cors })
     if (request.method !== 'POST')
-      return json({ error: 'Method not allowed.' }, 405, siteCors)
+      return json({ error: 'Method not allowed.' }, 405, cors)
     const input = await readJson(request).catch(() => null)
     const flow =
       typeof input?.r === 'string'
         ? await codec.open<Flow>('req', input.r)
         : null
-    const answer = (data: object, status = 200) => json(data, status, siteCors)
+    const answer = (data: object, status = 200) => json(data, status, cors)
     if (!flow || !input)
       return answer(
         {
@@ -818,21 +825,11 @@ export function createOAuth(options: OAuthOptions = {}) {
         )
       )
         return null
-      if (
-        isConsent &&
-        request.method === 'OPTIONS' &&
-        request.headers.get('Origin') === SITE_ORIGIN
-      )
-        return new Response(null, { status: 204, headers: siteCors })
+      const cors = isConsent ? siteCors(request) : undefined
+      if (cors && request.method === 'OPTIONS')
+        return new Response(null, { status: 204, headers: cors })
       const config = account(env)
-      if (!config)
-        return json(
-          { error: SETUP_MESSAGE },
-          503,
-          isConsent && request.headers.get('Origin') === SITE_ORIGIN
-            ? siteCors
-            : undefined,
-        )
+      if (!config) return json({ error: SETUP_MESSAGE }, 503, cors)
       try {
         if (isConsent) return await consent(request, path, config)
         if (request.method === 'GET' && path === '/authorize')
@@ -849,9 +846,7 @@ export function createOAuth(options: OAuthOptions = {}) {
           return json(
             { error: 'Could not complete the connection. Try again.' },
             503,
-            request.headers.get('Origin') === SITE_ORIGIN
-              ? siteCors
-              : undefined,
+            cors,
           )
         if (path.startsWith('/authorize'))
           return errorPage('Could not complete the connection. Try again.')
