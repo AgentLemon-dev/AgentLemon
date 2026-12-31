@@ -64,11 +64,9 @@ for (const device of ['iPhone 13', 'Pixel 7']) {
       timeout: 15_000,
     })
     await pickGoogle(page, account('phone'))
-    // A first Google sign-in opens the welcome step.
     await page
-      .getByRole('dialog', { name: /^Welcome/ })
-      .or(page.getByRole('button', { name: /^Account:/ }))
-      .first()
+      .locator('[data-bottom-tabs]')
+      .getByRole('link', { name: 'Profile', exact: true })
       .waitFor({ timeout: 15_000 })
     assert.equal(popups, 0, 'no popup on a phone')
     await context.close()
@@ -126,7 +124,7 @@ run('Desktop: popup still works', async () => {
   const popup = await popupPromise
   await pickGoogle(popup, account('desktop'))
   await page
-    .getByRole('button', { name: /^Account:/ })
+    .getByRole('link', { name: /^Profile:/ })
     .waitFor({ timeout: 15_000 })
   assert.equal(page.url().startsWith(BASE), true)
   await context.close()
@@ -145,7 +143,7 @@ run('Desktop: blocked popup falls back to the redirect', async () => {
   await page.waitForURL(/9099\/emulator\/auth\/handler/, { timeout: 15_000 })
   await pickGoogle(page, account('blocked'))
   await page
-    .getByRole('button', { name: /^Account:/ })
+    .getByRole('link', { name: /^Profile:/ })
     .waitFor({ timeout: 15_000 })
   await context.close()
 })
@@ -177,7 +175,7 @@ run(
     await page.waitForURL(/9099\/emulator\/auth\/handler/, { timeout: 15_000 })
     await pickGoogle(page, account('slow'))
     await page
-      .getByRole('button', { name: /^Account:/ })
+      .getByRole('link', { name: /^Profile:/ })
       .waitFor({ timeout: 15_000 })
     await context.close()
   },

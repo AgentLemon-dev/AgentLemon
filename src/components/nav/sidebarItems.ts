@@ -2,13 +2,12 @@ import {
   ClipboardCheck,
   Flag,
   Bug,
-  Orbit,
   Settings,
   UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { RouteName } from '@/router/routes'
-import { SITE_LINKS } from './siteLinks'
+import { SITE_LINKS, STACKS_LINK } from './siteLinks'
 
 /**
  * One row in the sidebar. The sidebar renders a plain array of these, so a
@@ -44,23 +43,16 @@ export function visitorItems(): SidebarItem[] {
   ]
 }
 
-/** Exactly what the account dropdown held before the sidebar. */
-export function accountItems(options: {
+interface AdminItemOptions {
   isAdmin: boolean
   founder: boolean
   newDemoRequests: number | null
   newBugReports: number | null
-}): SidebarItem[] {
-  const items: SidebarItem[] = [
-    { id: 'me', to: '/me', label: 'Profile', icon: UserRound },
-    {
-      id: 'stacks',
-      to: '/stacks',
-      label: 'Stacks',
-      icon: Orbit,
-      routes: ['stacks', 'stack-settings'],
-    },
-  ]
+}
+
+/** Management links shared by the desktop Admin and phone More panels. */
+export function adminItems(options: AdminItemOptions): SidebarItem[] {
+  const items: SidebarItem[] = []
   if (options.founder)
     items.push({
       id: 'demo-requests',
@@ -92,4 +84,12 @@ export function accountItems(options: {
       icon: Flag,
     })
   return items
+}
+
+export function accountItems(options: AdminItemOptions): SidebarItem[] {
+  return [
+    { id: 'me', to: '/me', label: 'Profile', icon: UserRound },
+    { id: 'stacks', ...STACKS_LINK },
+    ...adminItems(options),
+  ]
 }

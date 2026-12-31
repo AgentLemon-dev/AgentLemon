@@ -1,20 +1,33 @@
-import { LogOut, MailWarning, Menu } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { LogOut, ShieldCheck } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { describeAuthError } from '@/auth/authErrors'
 import type { AuthUser } from '@/lib/auth'
 import { isDemoFounder } from '@/lib/demoRequest'
 import { isNewSignIn } from '@/lib/testAccounts'
+import { Link, useRoute } from '@/router/Router'
 import { OPEN_MENU_EVENT } from '../nav/BottomTabs'
 import { Sidebar } from '../nav/Sidebar'
 import { SidebarList } from '../nav/SidebarList'
-import { accountItems, siteItems, visitorItems } from '../nav/sidebarItems'
+import {
+  accountItems,
+  adminItems,
+  siteItems,
+  visitorItems,
+} from '../nav/sidebarItems'
 import { cn, primaryButtonClass } from '../ui'
+import { EmailVerificationReminder } from './EmailVerificationReminder'
+import { SignOutButton } from './SignOutButton'
 
-/**
- * Admin status per uid, asked once per session the first time the menu
- * opens. The services module (and Firestore) loads only then.
- */
+const DESKTOP_MENU = '(min-width: 48rem)'
+
 const resetByUser = new Map<string, Promise<void>>()
 function testAccountReset(user: AuthUser): Promise<void> {
   const key = `${user.uid}@${user.signedInAt ?? ''}`
@@ -36,64 +49,77 @@ function testAccountReset(user: AuthUser): Promise<void> {
   }
   return pending
 }
-const adminByUid = new Map<string, Promise<boolean>>()
-function checkAdmin(uid: string): Promise<boolean> {
-  let pending = adminByUid.get(uid)
-  if (!pending) {
-    pending = import('@/services/agents')
-      .then((module) => module.isCurrentUserAdmin())
-      .catch(() => {
-        // Not cached, so the next open asks again.
-        adminByUid.delete(uid)
-        return false
-      })
-    adminByUid.set(uid, pending)
-  }
-  return pending
-}
 
-/**
- * The far-right slot of the top bar. Signed out: a "Sign in" button (and, on a
- * phone, a menu icon that opens the sidebar). Signed in: the profile picture
- * (a menu icon on a phone), which opens the account sidebar. Signed-out visitors are never blocked from
- * anything; this is the only place sign-in is offered until a user tries to
- * publish, star, or add a friend.
- */
+/** The desktop account controls and the sidebars opened by the phone's More tab. */
 export function AccountMenu() {
-  const auth = useAuth()
+  const { status, user } = useAuth()
+  const signInButton = useRef<HTMLButtonElement>(null)
+  const focusAfterSignOut = useRef(false)
 
-  if (auth.status === 'restoring') {
+  useEffect(() => {
+    if (status === 'signed-out' && focusAfterSignOut.current) {
+      focusAfterSignOut.current = false
+      signInButton.current?.focus()
+    }
+  }, [status])
+
+  if (status === 'restoring') {
     // Holds the slot while a returning session is confirmed, so the bar does not jump.
     return <span className="size-10" aria-hidden="true" />
   }
 
-  if (auth.status === 'signed-out' || !auth.user) return <VisitorControl />
+  if (status === 'signed-out' || !user)
+    return <VisitorControl signInButton={signInButton} />
 
-  // Keyed so a different account starts with fresh sidebar state.
-  return <SignedInControl key={auth.user.uid} />
+  return (
+    <SignedInControl
+      key={user.uid}
+      user={user}
+      focusAfterSignOut={focusAfterSignOut}
+    />
+  )
 }
 
-/** The phone's More tab asks for the sidebar by event. */
-function useOpenMenuEvent(open: () => void) {
+/** React to the same breakpoint that hides the bottom tabs. */
+function usePhoneMenu(open: () => void, close: () => void) {
+  const [desktop, setDesktop] = useState(false)
   useEffect(() => {
-    window.addEventListener(OPEN_MENU_EVENT, open)
-    return () => window.removeEventListener(OPEN_MENU_EVENT, open)
-  }, [open])
+    const media = window.matchMedia(DESKTOP_MENU)
+    const onModeChange = () => {
+      setDesktop(media.matches)
+      close()
+    }
+    const openOnPhone = () => {
+      if (!media.matches) open()
+    }
+    setDesktop(media.matches)
+    media.addEventListener('change', onModeChange)
+    window.addEventListener(OPEN_MENU_EVENT, openOnPhone)
+    return () => {
+      media.removeEventListener('change', onModeChange)
+      window.removeEventListener(OPEN_MENU_EVENT, openOnPhone)
+    }
+  }, [open, close])
+  return desktop
 }
 
-/** Signed out. md and up: "Sign in". Below md: a menu icon and its sidebar. */
-function VisitorControl() {
+/** Signed out. The desktop sign-in button and the phone More panel. */
+function VisitorControl({
+  signInButton,
+}: {
+  signInButton: RefObject<HTMLButtonElement | null>
+}) {
   const { openSignIn } = useAuth()
   const [open, setOpen] = useState(false)
   const panelId = useId()
-  const dismiss = useCallback(() => {
-    setOpen(false)
-  }, [])
-  useOpenMenuEvent(() => setOpen(true))
+  const dismiss = useCallback(() => setOpen(false), [])
+  const openMenu = useCallback(() => setOpen(true), [])
+  usePhoneMenu(openMenu, dismiss)
 
   return (
     <>
       <button
+        ref={signInButton}
         type="button"
         onClick={() => openSignIn()}
         data-r="control"
@@ -122,15 +148,16 @@ function VisitorControl() {
   )
 }
 
-function SignedInControl() {
-  const {
-    user,
-    needsEmailVerification,
-    refreshUser,
-    sendVerificationEmail,
-    signOut,
-  } = useAuth()
-  const [open, setOpen] = useState(false)
+function SignedInControl({
+  user,
+  focusAfterSignOut,
+}: {
+  user: AuthUser
+  focusAfterSignOut: RefObject<boolean>
+}) {
+  const { needsEmailVerification, signOut } = useAuth()
+  const { route } = useRoute()
+  const [panel, setPanel] = useState<'account' | 'admin' | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
   const founder = isDemoFounder(user)
   const [newCount, setNewCount] = useState<number | null>(null)
@@ -178,51 +205,73 @@ function SignedInControl() {
       stop?.()
     }
   }, [isAdmin])
-  const [resend, setResend] = useState<'idle' | 'sending' | 'sent' | 'failed'>(
-    'idle',
-  )
+
   const [error, setError] = useState<string | null>(null)
-  const [checking, setChecking] = useState<'idle' | 'checking' | 'not-yet'>(
-    'idle',
-  )
   const [signingOut, setSigningOut] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
+  const adminButton = useRef<HTMLButtonElement>(null)
+  const phoneOpener = useRef<HTMLElement | null>(null)
   const panelId = useId()
 
-  const dismiss = useCallback(() => {
-    setOpen(false)
-    buttonRef.current?.focus()
+  const closePanel = useCallback(() => setPanel(null), [])
+  const openPhoneMenu = useCallback(() => {
+    phoneOpener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    setPanel('account')
   }, [])
+  const desktop = usePhoneMenu(openPhoneMenu, closePanel)
 
-  useOpenMenuEvent(() => setOpen(true))
-
-  const uid = user?.uid ?? null
+  const uid = user.uid
+  const shouldCheckAdmin = desktop || panel === 'account'
   useEffect(() => {
-    if (!open || !uid) return
+    if (!shouldCheckAdmin) return
     let active = true
-    void checkAdmin(uid).then((admin) => active && setIsAdmin(admin))
+    const check = () => {
+      void import('@/services/agents')
+        .then(({ checkSessionAdmin }) => checkSessionAdmin(uid))
+        .then((admin) => {
+          if (active) setIsAdmin(admin)
+        })
+        .catch(() => {
+          if (active) setIsAdmin(false)
+        })
+    }
+    check()
+    window.addEventListener('online', check)
     return () => {
       active = false
+      window.removeEventListener('online', check)
     }
-  }, [open, uid])
+  }, [shouldCheckAdmin, uid])
 
-  // A listed test account wipes itself at sign-in (README section 4, test
-  // accounts). Nobody else loads anything here. There is no welcome pop-up:
-  // each thing is taught when it is first needed (README section 4, 2026-12-17).
+  // A listed test account wipes itself at sign-in, even with the sidebar closed.
   useEffect(() => {
-    if (user) void testAccountReset(user)
+    void testAccountReset(user)
   }, [user])
 
-  if (!user) return null
   const label = user.displayName || user.email
+  const adminOptions = {
+    isAdmin,
+    founder,
+    newDemoRequests: newCount,
+    newBugReports: newBugCount,
+  }
+  const management = adminItems(adminOptions)
 
-  async function onSignOut() {
+  const dismiss = () => {
+    closePanel()
+    if (panel === 'admin') adminButton.current?.focus()
+    else phoneOpener.current?.focus()
+  }
+
+  async function onPhoneSignOut() {
     if (signingOut) return
     setSigningOut(true)
     setError(null)
     try {
       await signOut()
-      setOpen(false)
+      closePanel()
     } catch (err) {
       setError(describeAuthError(err, 'sign-out'))
     } finally {
@@ -230,154 +279,109 @@ function SignedInControl() {
     }
   }
 
-  async function onCheckVerified() {
-    if (checking === 'checking') return
-    setChecking('checking')
-    setError(null)
+  async function onDesktopSignOut() {
+    focusAfterSignOut.current = true
     try {
-      const fresh = await refreshUser()
-      // A verified user drops the reminder through the auth listener.
-      setChecking(fresh?.emailVerified ? 'idle' : 'not-yet')
-    } catch {
-      setChecking('idle')
-      setError('Could not check right now. Try again in a minute.')
+      await signOut()
+    } catch (err) {
+      focusAfterSignOut.current = false
+      throw err
     }
   }
-
-  async function onResend() {
-    if (resend === 'sending') return
-    setResend('sending')
-    try {
-      await sendVerificationEmail()
-      setResend('sent')
-    } catch {
-      setResend('failed')
-    }
-  }
-
-  const items = accountItems({
-    isAdmin,
-    founder,
-    newDemoRequests: newCount,
-    newBugReports: newBugCount,
-  })
-  const reminderLink =
-    'text-xs font-semibold underline underline-offset-2 aria-disabled:opacity-70'
 
   return (
     <>
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        aria-label={`Account: ${label}${needsEmailVerification ? ', email not verified' : ''}`}
-        onClick={() => setOpen(true)}
+      {management.length > 0 && (
+        <button
+          ref={adminButton}
+          type="button"
+          aria-label="Admin"
+          title="Admin"
+          aria-haspopup="dialog"
+          aria-expanded={panel === 'admin'}
+          aria-controls={panel === 'admin' ? panelId : undefined}
+          data-r="control"
+          onClick={() => setPanel('admin')}
+          className="hidden size-10 shrink-0 items-center justify-center rounded-full text-fg transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg md:inline-flex"
+        >
+          <ShieldCheck className="size-5" aria-hidden="true" />
+        </button>
+      )}
+      {desktop && <SignOutButton signOut={onDesktopSignOut} />}
+      <Link
+        to="/me"
+        aria-current={route.name === 'me' ? 'page' : undefined}
+        aria-label={`Profile: ${label}${needsEmailVerification ? ', email not verified' : ''}`}
         data-avatar
-        className="relative size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg max-md:hidden"
+        className="relative hidden size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg md:block"
       >
-        {/* A phone shows the menu icon; the picture moves into the sidebar. */}
-        <span className="max-md:hidden">
-          <Avatar name={label} url={user.avatarUrl} />
-        </span>
-        <Menu className="size-5 md:hidden" aria-hidden="true" />
+        <Avatar name={label} url={user.avatarUrl} />
         {needsEmailVerification && (
           <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-lemon ring-2 ring-page" />
         )}
-      </button>
+      </Link>
 
-      <Sidebar id={panelId} open={open} onDismiss={dismiss} title="Account">
-        <div className="flex items-center gap-3 px-3.5 pb-3 pt-1">
-          <span className="shrink-0 md:hidden">
-            <Avatar name={label} url={user.avatarUrl} />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">
-              {user.displayName || 'Your account'}
-            </p>
-            <p className="truncate text-xs text-fg-muted">{user.email}</p>
-          </div>
-        </div>
+      <Sidebar
+        id={panelId}
+        open={panel !== null}
+        onDismiss={dismiss}
+        title={panel === 'admin' ? 'Admin' : 'Account'}
+      >
+        {panel === 'admin' ? (
+          <SidebarList
+            label="Admin pages"
+            items={management}
+            onNavigate={dismiss}
+          />
+        ) : (
+          <>
+            <div className="flex items-center gap-3 px-3.5 pb-3 pt-1">
+              <span className="shrink-0">
+                <Avatar name={label} url={user.avatarUrl} />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">
+                  {user.displayName || 'Your account'}
+                </p>
+                <p className="truncate text-xs text-fg-muted">{user.email}</p>
+              </div>
+            </div>
 
-        {needsEmailVerification && (
-          <div className="mb-3 rounded-2xl border border-line warning-tint p-3.5 text-sm">
-            <p className="flex items-center gap-1.5 font-medium">
-              <MailWarning className="size-4 shrink-0" aria-hidden="true" />
-              Verify your email
-            </p>
-            <p className="mt-1 text-xs leading-relaxed">
-              Open the link we sent to {user.email}. Publishing and friend
-              requests unlock once it is confirmed.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            <EmailVerificationReminder className="mb-3" />
+
+            {error && (
+              <p role="alert" className="mx-3.5 mb-2 text-xs text-danger-text">
+                {error}
+              </p>
+            )}
+
+            <div className="mb-3 border-b border-line pb-3">
+              <SidebarList
+                label="Site"
+                items={siteItems()}
+                onNavigate={closePanel}
+              />
+            </div>
+
+            <SidebarList
+              label="Account"
+              items={accountItems(adminOptions)}
+              onNavigate={closePanel}
+            />
+
+            <div className="mt-3 border-t border-line pt-3">
               <button
                 type="button"
-                onClick={onCheckVerified}
-                aria-disabled={checking === 'checking' || undefined}
-                className={reminderLink}
+                onClick={onPhoneSignOut}
+                aria-disabled={signingOut || undefined}
+                className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3.5 text-left text-sm font-medium text-fg transition hover:bg-surface-2 aria-disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
               >
-                {checking === 'checking' ? 'Checking' : 'I have confirmed it'}
-              </button>
-              <button
-                type="button"
-                onClick={onResend}
-                aria-disabled={resend === 'sending' || undefined}
-                className={reminderLink}
-              >
-                {resend === 'sending' ? 'Sending' : 'Send the email again'}
+                <LogOut className="size-4" aria-hidden="true" />
+                {signingOut ? 'Signing out' : 'Sign out'}
               </button>
             </div>
-            {resend === 'sent' && (
-              <p role="status" className="mt-1 text-xs">
-                Sent. Check your inbox and spam folder.
-              </p>
-            )}
-            {resend === 'failed' && (
-              <p role="status" className="mt-1 text-xs">
-                Could not send it right now. Try again in a few minutes.
-              </p>
-            )}
-            {checking === 'not-yet' && (
-              <p role="status" className="mt-1 text-xs">
-                Not confirmed yet. Open the link in the email, then try again.
-              </p>
-            )}
-          </div>
+          </>
         )}
-
-        {error && (
-          <p role="alert" className="mx-3.5 mb-2 text-xs text-danger-text">
-            {error}
-          </p>
-        )}
-
-        {/* On a phone the top bar has no room for these four. */}
-        <div className="mb-3 border-b border-line pb-3 md:hidden">
-          <SidebarList
-            label="Site"
-            items={siteItems()}
-            onNavigate={() => setOpen(false)}
-          />
-        </div>
-
-        <SidebarList
-          label="Account"
-          items={items}
-          onNavigate={() => setOpen(false)}
-        />
-
-        <div className="mt-3 border-t border-line pt-3">
-          <button
-            type="button"
-            onClick={onSignOut}
-            aria-disabled={signingOut || undefined}
-            className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3.5 text-left text-sm font-medium text-fg transition hover:bg-surface-2 aria-disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-            {signingOut ? 'Signing out' : 'Sign out'}
-          </button>
-        </div>
       </Sidebar>
     </>
   )

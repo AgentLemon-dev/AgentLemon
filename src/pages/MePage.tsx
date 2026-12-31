@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { EmailVerificationReminder } from '@/components/auth/EmailVerificationReminder'
 import { MyCouncils } from '@/components/councils/MyCouncils'
 import RequireAccount from '@/components/RequireAccount'
 import { MyAgents } from '@/components/me/MyAgents'
@@ -99,6 +100,7 @@ export default function MePage() {
       reason="Sign in to see your agents, skills, and councils."
     >
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-10 sm:px-6 sm:pt-14">
+        <EmailVerificationReminder className="mb-5 max-md:hidden" />
         <ProfileHeader
           itemCounts={[
             {
