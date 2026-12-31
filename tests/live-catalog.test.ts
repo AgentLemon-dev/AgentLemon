@@ -8,6 +8,7 @@ import {
   mergeLive,
   skillIndexEntry,
 } from '../src/lib/liveMerge'
+import { validateSkillManifest } from '../src/lib/skillSchema'
 import { liveSkillManifests } from '../src/lib/liveRecords'
 import { liveVersion, rememberLiveVersions } from '../src/lib/liveVersions'
 import { SKILL_MD, skill } from './skillFixture'
@@ -116,6 +117,22 @@ describe('live versions and index lines', () => {
       ['SKILL.md', 'references/fields.md'],
     )
     assert.ok(entry.files.every((f) => 'bytes' in f && !('content' in f)))
+  })
+  // Save hands the entry back with its file text to a strict writer, which
+  // refuses any field the manifest does not have.
+  it('can be saved once its file text is back', () => {
+    const source = skill({
+      stats: { updated_at: '2026-12-31T00:00:00.000Z', thumbs_up: 3 },
+    })
+    const [live] = liveSkillManifests([
+      { id: source.id, data: record({ stats: source.stats }) },
+    ])
+    const saved = validateSkillManifest({
+      ...skillIndexEntry(live),
+      files: live.files,
+    })
+    assert.deepEqual(saved.issues, [])
+    assert.equal(skillIndexEntry(live).stats.thumbs_up, 3)
   })
 })
 

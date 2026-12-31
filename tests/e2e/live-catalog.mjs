@@ -91,6 +91,7 @@ for (const width of [1440, 375]) {
       localStorage.setItem('agentlemon.firstVisit.seen', '1'),
     )
     await first.goto(`${preview}/skills/new`)
+    await first.getByRole('checkbox').check()
     await first.locator('input[type=email]').fill(`${handle}@example.com`)
     await first.locator('input[type=password]').fill('a-practice-password')
     await first.locator('button[type=submit]').click()
@@ -237,6 +238,22 @@ for (const width of [1440, 375]) {
         path: `${shots}/page-${width}.png`,
         fullPage: true,
       })
+    // Save works before the rebuild has made a static copy of the skill.
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const menu = page.getByRole('group', { name: 'Save this skill' })
+    await menu.getByRole('button', { name: 'Save', exact: true }).click()
+    const done = page.getByRole('button', { name: 'Saved', exact: true })
+    const refused = page.getByText('(root)')
+    await done.or(refused).first().waitFor({ timeout: 20000 })
+    if (shots) await page.screenshot({ path: `${shots}/save-${width}.png` })
+    assert.equal(await refused.count(), 0, await page.innerText('main'))
+    const reader = (await accounts.getUserByEmail(`${handle}@example.com`)).uid
+    const copies = await db
+      .collection('skills')
+      .where('owner_uid', '==', reader)
+      .get()
+    assert.equal(copies.size, 1)
+    assert.equal(copies.docs[0].data().visibility, 'private')
     // A skill that is not approved has no page.
     const hidden = await open(`/skills/${held}`)
     await hidden.getByText('Skill not found').waitFor({ timeout: 10000 })
@@ -260,6 +277,17 @@ for (const width of [1440, 375]) {
       .getByRole('dialog')
       .getByRole('heading', { name: `Live ${agentId}` })
       .waitFor({ timeout: 10000 })
+    const dialog = card.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await dialog
+      .getByRole('group', { name: 'Save this agent' })
+      .getByRole('button', { name: 'Save', exact: true })
+      .click()
+    await dialog
+      .getByRole('button', { name: 'Saved', exact: true })
+      .waitFor({ timeout: 20000 })
+    if (shots)
+      await card.screenshot({ path: `${shots}/agent-save-${width}.png` })
     await card.close()
 
     // Search finds it too.
