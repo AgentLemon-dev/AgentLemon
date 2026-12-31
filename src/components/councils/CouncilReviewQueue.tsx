@@ -2,6 +2,7 @@ import { offerPull, releasePull } from '@/services/pulledItems'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
 import { CouncilRoster } from './CouncilRoster'
+import { RemovedList } from '@/components/review/RemovedList'
 import { councilStore } from '@/services/councilStore'
 import { lintCouncil } from '@/services/councilSafety'
 import {
@@ -185,6 +186,7 @@ export function CouncilReviewQueue() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [removed, setRemoved] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   useEffect(() => {
     let active = true
@@ -232,10 +234,14 @@ export function CouncilReviewQueue() {
         Council submissions
         <select
           disabled={loadingMore}
-          value={filter.status + (filter.edit ? '-edits' : '')}
+          value={
+            removed ? 'removed' : filter.status + (filter.edit ? '-edits' : '')
+          }
           className={smallButton}
           onChange={(event) => {
             const [status, section] = event.target.value.split('-')
+            setRemoved(status === 'removed')
+            if (status === 'removed') return
             setFilter({
               status: status as CouncilRecord['review_status'],
               edit: section === 'edits',
@@ -248,33 +254,55 @@ export function CouncilReviewQueue() {
           <option value="rejected">Rejected councils</option>
           <option value="rejected-edits">Rejected edits</option>
           <option value="approved">Approved councils</option>
+          <option value="removed">Removed as harmful</option>
         </select>
       </label>
-      {error ? (
-        <p role="alert" className="text-danger-text">
-          {error}
-        </p>
-      ) : !rows ? (
-        <p role="status">Loading council submissions…</p>
-      ) : (
-        !rows.length && <p>No submissions in this view.</p>
-      )}
-      {rows?.map((row) => (
-        <ReviewCard
-          key={row.record.id + '@' + row.record.version}
-          row={row}
-          onChange={reset}
+      {removed && (
+        <RemovedList
+          kind="council"
+          render={(data) => {
+            const record = data as unknown as CouncilRecord
+            return (
+              <div className="space-y-3">
+                <p>{record.description}</p>
+                <pre className="code-block whitespace-pre-wrap break-words p-4">
+                  {record.instructions}
+                </pre>
+                <CouncilRoster members={record.members} />
+              </div>
+            )
+          }}
         />
-      ))}
-      {cursor && (
-        <button
-          className={smallButton}
-          type="button"
-          disabled={loadingMore}
-          onClick={() => void more()}
-        >
-          Load more submissions
-        </button>
+      )}
+      {!removed && (
+        <>
+          {error ? (
+            <p role="alert" className="text-danger-text">
+              {error}
+            </p>
+          ) : !rows ? (
+            <p role="status">Loading council submissions…</p>
+          ) : (
+            !rows.length && <p>No submissions in this view.</p>
+          )}
+          {rows?.map((row) => (
+            <ReviewCard
+              key={row.record.id + '@' + row.record.version}
+              row={row}
+              onChange={reset}
+            />
+          ))}
+          {cursor && (
+            <button
+              className={smallButton}
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void more()}
+            >
+              Load more submissions
+            </button>
+          )}
+        </>
       )}
     </section>
   )

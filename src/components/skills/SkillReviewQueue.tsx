@@ -1,4 +1,5 @@
 import { offerPull, releasePull } from '@/services/pulledItems'
+import { RemovedList } from '@/components/review/RemovedList'
 import { displayAuthorHandle, displayAuthorName } from '@/lib/authorBranding'
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import {
@@ -38,8 +39,9 @@ import { comparePaths, fileKey } from './skillDraft'
 import { reviewFindings, type ReviewFindings } from './reviewFindings'
 
 type Kind = ReviewKind
+type Tab = Kind | 'removed'
 
-const TABS: { id: Kind; label: string; empty: string }[] = [
+const TABS: { id: Tab; label: string; empty: string }[] = [
   {
     id: 'submission',
     label: 'New submissions',
@@ -51,16 +53,17 @@ const TABS: { id: Kind; label: string; empty: string }[] = [
     label: 'Published',
     empty: 'No skill has been approved yet.',
   },
+  { id: 'removed', label: 'Removed', empty: '' },
 ]
 
 const PAGE = SKILL_PAGE_MAX
 
 export function SkillReviewQueue() {
-  const [tab, setTab] = useState<Kind>('submission')
-  const [opened, setOpened] = useState<Set<Kind>>(() => new Set(['submission']))
+  const [tab, setTab] = useState<Tab>('submission')
+  const [opened, setOpened] = useState<Set<Tab>>(() => new Set(['submission']))
   const base = useId()
 
-  function select(id: Kind) {
+  function select(id: Tab) {
     setTab(id)
     setOpened((current) => new Set(current).add(id))
   }
@@ -81,7 +84,7 @@ export function SkillReviewQueue() {
         role="tablist"
         aria-label="Skill review lists"
         onKeyDown={onKeyDown}
-        className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1"
+        className="-mx-1 flex flex-wrap gap-1 border-b border-line px-1 pb-1"
       >
         {TABS.map((t) => (
           <button
@@ -113,7 +116,23 @@ export function SkillReviewQueue() {
           hidden={tab !== t.id}
           className="pt-4"
         >
-          {opened.has(t.id) && <ReviewList kind={t.id} empty={t.empty} />}
+          {opened.has(t.id) &&
+            (t.id === 'removed' ? (
+              <RemovedList
+                kind="skill"
+                render={(data) => {
+                  const record = data as unknown as SkillRecord
+                  return (
+                    <SkillReviewView
+                      record={record}
+                      review={reviewFindings(record)}
+                    />
+                  )
+                }}
+              />
+            ) : (
+              <ReviewList kind={t.id} empty={t.empty} />
+            ))}
         </div>
       ))}
     </div>
