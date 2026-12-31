@@ -27,7 +27,9 @@ import type {
   ReviewRecord,
   Verdict,
 } from './aiReview'
+import { errorCode } from './accountErasure'
 import { callGroq } from './groqClient'
+import { dropStaleVotes } from './staleVotes'
 import { holdId } from './moderationWatch'
 import { isReservedFor, reservedIdMessage } from '../src/lib/reservedIds'
 import {
@@ -589,7 +591,15 @@ async function main() {
       }
       return null
     },
-    approve: (c) => decideOnItem(stores, c, 'approved'),
+    async approve(c) {
+      // A new item may sit on a deleted one's address. Clear its old votes
+      // before people can vote. The weekly cleanup catches any miss.
+      if (!c.edit && c.kind !== 'council')
+        await dropStaleVotes(adminDb, `${c.kind}s`, c.id).catch((error) =>
+          console.log(`Old votes not cleared: ${errorCode(error)}`),
+        )
+      await decideOnItem(stores, c, 'approved')
+    },
     reject: (c) => decideOnItem(stores, c, 'rejected'),
     ask: (messages) => callGroq(apiKey, messages),
     log: (line) => console.log(line),
