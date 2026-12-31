@@ -1,4 +1,11 @@
-import { arrayRemove, arrayUnion, doc, setDoc } from 'firebase/firestore'
+import {
+  arrayRemove,
+  arrayUnion,
+  deleteDoc,
+  doc,
+  getDocFromServer,
+  setDoc,
+} from 'firebase/firestore'
 import type { CopyKind } from '../lib/savedCopies'
 
 /** Admins only (the rules enforce it). Lists or unlists a harmful item. */
@@ -18,6 +25,32 @@ export async function setPulled(
     },
     { merge: true },
   )
+  // Unlocked: the takedown note and any request for a review are finished.
+  if (!pulled)
+    await Promise.all(
+      ['removed_items', 'review_requests'].map((name) =>
+        deleteDoc(doc(db, name, `${kind}_${id}`)).catch(() => {}),
+      ),
+    )
+}
+
+/**
+ * Notes which version was removed, so it can be restored unchanged later. A
+ * request left from before the takedown is not a request to restore it.
+ */
+async function noteRemoval(kind: CopyKind, id: string): Promise<void> {
+  const { getFirebaseServices } = await import('../lib/firebase')
+  const { db } = getFirebaseServices()
+  const item = (await getDocFromServer(doc(db, `${kind}s`, id))).data()
+  if (item)
+    await setDoc(doc(db, 'removed_items', `${kind}_${id}`), {
+      kind,
+      item_id: id,
+      owner_uid: String(item.owner_uid),
+      version: String(item.version),
+      removed_at: new Date().toISOString(),
+    })
+  await deleteDoc(doc(db, 'review_requests', `${kind}_${id}`))
 }
 
 /** Asked after a take-down: a harmful item also locks every saved copy. */
@@ -31,7 +64,8 @@ export async function offerPull(kind: CopyKind, id: string): Promise<void> {
   // The item has already left the queue, so this is the only chance to retry.
   for (;;) {
     try {
-      return await setPulled(kind, id, true)
+      await setPulled(kind, id, true)
+      break
     } catch (error) {
       if (
         !window.confirm(
@@ -41,6 +75,9 @@ export async function offerPull(kind: CopyKind, id: string): Promise<void> {
         throw error
     }
   }
+  // Locking matters most. Without the note, restoring still works while the
+  // author has not touched the item.
+  await noteRemoval(kind, id).catch(() => {})
 }
 
 export const RELEASE_QUESTION =

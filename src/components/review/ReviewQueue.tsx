@@ -36,10 +36,12 @@ import {
 import type { AgentRecord } from '@/types/agent'
 import { ManifestDiff } from './ManifestDiff'
 import { ManifestView } from './ManifestView'
+import { RemovedList } from './RemovedList'
 
 type Kind = 'submission' | 'edit' | 'published'
+type Tab = Kind | 'removed'
 
-const TABS: { id: Kind; label: string; empty: string }[] = [
+const TABS: { id: Tab; label: string; empty: string }[] = [
   {
     id: 'submission',
     label: 'New submissions',
@@ -51,16 +53,17 @@ const TABS: { id: Kind; label: string; empty: string }[] = [
     label: 'Published',
     empty: 'Nothing has been approved yet.',
   },
+  { id: 'removed', label: 'Removed', empty: '' },
 ]
 
 const PAGE = 20
 
 export function ReviewQueue() {
-  const [tab, setTab] = useState<Kind>('submission')
-  const [opened, setOpened] = useState<Set<Kind>>(() => new Set(['submission']))
+  const [tab, setTab] = useState<Tab>('submission')
+  const [opened, setOpened] = useState<Set<Tab>>(() => new Set(['submission']))
   const base = useId()
 
-  function select(id: Kind) {
+  function select(id: Tab) {
     setTab(id)
     setOpened((current) => new Set(current).add(id))
   }
@@ -81,7 +84,7 @@ export function ReviewQueue() {
         role="tablist"
         aria-label="Review lists"
         onKeyDown={onKeyDown}
-        className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1"
+        className="-mx-1 flex flex-wrap gap-1 border-b border-line px-1 pb-1"
       >
         {TABS.map((t) => (
           <button
@@ -113,7 +116,20 @@ export function ReviewQueue() {
           hidden={tab !== t.id}
           className="pt-4"
         >
-          {opened.has(t.id) && <ReviewList kind={t.id} empty={t.empty} />}
+          {opened.has(t.id) &&
+            (t.id === 'removed' ? (
+              <RemovedList
+                kind="agent"
+                render={(data) => {
+                  const record = data as unknown as AgentRecord
+                  return (
+                    <ManifestView manifest={record} findings={lint(record)} />
+                  )
+                }}
+              />
+            ) : (
+              <ReviewList kind={t.id} empty={t.empty} />
+            ))}
         </div>
       ))}
     </div>
