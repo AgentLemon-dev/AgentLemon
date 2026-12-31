@@ -2,7 +2,7 @@ import {
   ACCOUNT_RESOURCE,
   CONNECTOR_ORIGIN,
   READ,
-  SITE_ORIGIN,
+  LINK_ORIGIN,
   WRITE,
 } from '../src/services/connectorConfig'
 import {
@@ -73,7 +73,7 @@ export function connectorClient(
       },
       body: JSON.stringify(fields),
     })
-  const consent = (action: string, fields: object, origin = SITE_ORIGIN) =>
+  const consent = (action: string, fields: object, origin = LINK_ORIGIN) =>
     json(`/connect/${action}`, fields, origin)
   async function register(redirect = CALLBACK) {
     const response = await json('/register', {

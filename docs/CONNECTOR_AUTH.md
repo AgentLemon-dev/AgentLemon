@@ -2,7 +2,7 @@
 
 Status: design of record for P3-1 and P3-11. The live Claude and ChatGPT walkthroughs are in P3-15.
 
-Names assume the rename in P3-0: the site at `https://agentlemon.web.app` and the connector Worker at `https://agentlemon-connector.lesslimit.workers.dev`. Every origin below is one constant in the code (`SITE_ORIGIN`, `CONNECTOR_ORIGIN`), so a later name change is a config edit.
+Names assume the rename in P3-0: the site at `https://agentlemon.web.app` and the connector Worker at `https://agentlemon-connector.lesslimit.workers.dev`. Every origin below is one constant in the code (`SITE_ORIGIN`, `CONNECTOR_ORIGIN`), so a later name change is a config edit. Since 2026-12-31 the approval page is served from `https://agentlemon.dev` (`LINK_ORIGIN`); `SITE_ORIGIN` below means that address, except that the consent endpoints accept both (`CONSENT_ORIGINS`).
 
 Confidence tags: **[Certain]** means a primary source or this repository says so. **[Likely]** means strong inference. **[Guessing]** means a gap I filled. Everything marked **UNVERIFIED** must be checked before or during the build. Section 13 collects them.
 
