@@ -25,7 +25,7 @@ import {
   validateSkillManifest,
 } from '../../../src/lib/skillSchema'
 import { lintManifest, lintSkill } from '../../../src/lib/safetyLinter'
-import { READ, SITE_ORIGIN, WRITE } from '../../../src/services/connectorConfig'
+import { LINK_ORIGIN, READ, WRITE } from '../../../src/services/connectorConfig'
 import type { AgentManifest, AgentRecord } from '../../../src/types/agent'
 import type {
   CouncilIndexEntry,
@@ -710,7 +710,7 @@ async function saveItem(
   const person = await profile(context)
   if (!person)
     throw new Error(
-      `Choose your username at ${SITE_ORIGIN}/settings before saving items.`,
+      `Choose your username at ${LINK_ORIGIN}/settings before saving items.`,
     )
   const originApp = clientOriginApp(context.grant?.app)
   const {
@@ -815,7 +815,7 @@ async function saveItem(
     ...(asNewVersion && { version: record.version, ...pins }),
     ...(placed && { stack_note: placed.note }),
     review: 'Not needed: private items are visible only to you.',
-    url: `${SITE_ORIGIN}/me`,
+    url: `${LINK_ORIGIN}/me`,
     findings,
     ...(findings === null && {
       lint_note: 'This item will be linted when opened on AgentLemon.',
@@ -1060,7 +1060,7 @@ async function saveCouncil(input: unknown, context: Context) {
     ...(current && { version: council.version }),
     ...(placed && { stack_note: placed.note }),
     visibility: 'private',
-    url: SITE_ORIGIN + '/me',
+    url: LINK_ORIGIN + '/me',
     members_saved: missing,
     findings,
     ...(findings === null && {

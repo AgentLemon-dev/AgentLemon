@@ -1,5 +1,5 @@
 import { compareVersions } from '../../../src/lib/semver'
-import { SITE_ORIGIN } from '../../../src/services/connectorConfig'
+import { LINK_ORIGIN } from '../../../src/services/connectorConfig'
 
 /**
  * Added to get_skill and get_agent when the version that was loaded is older
@@ -20,8 +20,8 @@ export function newerVersionNotice(
   }
   const page =
     kind === 'skill'
-      ? `${SITE_ORIGIN}/skills/${id}`
-      : `${SITE_ORIGIN}/agents?agent=${id}`
+      ? `${LINK_ORIGIN}/skills/${id}`
+      : `${LINK_ORIGIN}/agents?agent=${id}`
   return {
     newer_version: {
       version: latest,
