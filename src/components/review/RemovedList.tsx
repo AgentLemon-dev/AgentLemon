@@ -7,6 +7,7 @@ import {
   smallButton,
   StatusText,
 } from '@/components/studio/parts'
+import { clearAsked } from '@/lib/askedCounts'
 import type { RemovedState } from '@/lib/removedItems'
 import type { CopyKind } from '@/lib/savedCopies'
 import type { RemovedItem, RemovedRef } from '@/services/removedItems'
@@ -131,6 +132,7 @@ function Removed({
     setError('')
     try {
       await action()
+      clearAsked(kind, id)
       setWaiting(false)
       setDone(success)
     } catch {

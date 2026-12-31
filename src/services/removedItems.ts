@@ -6,6 +6,7 @@ import {
   runTransaction,
   type Firestore,
 } from 'firebase/firestore'
+import { setAsked } from '../lib/askedCounts'
 import { readPulled } from '../lib/pulled'
 import { removedState, type RemovedState } from '../lib/removedItems'
 import { splitKey, type CopyKey, type CopyKind } from '../lib/savedCopies'
@@ -41,25 +42,48 @@ export interface RemovedItem {
   removed: Record<string, unknown> | null
 }
 
+const KINDS: CopyKind[] = ['agent', 'skill', 'council']
+
+async function removedKeys(db: Firestore) {
+  const list = await getDocFromServer(doc(db, 'pulled_items', 'current'))
+  return [...readPulled(list.data())].map((key) => splitKey(key as CopyKey))
+}
+
+/** One read per removed item: takedowns are rare, and requests cannot be listed. */
+async function readRefs(
+  db: Firestore,
+  kind: CopyKind,
+  keys: ReturnType<typeof splitKey>[],
+): Promise<RemovedRef[]> {
+  const refs = await Promise.all(
+    keys
+      .filter((key) => key.kind === kind)
+      .reverse()
+      .map(async ({ id }) => ({
+        id,
+        asked: (
+          await getDocFromServer(doc(db, 'review_requests', `${kind}_${id}`))
+        ).exists(),
+      })),
+  )
+  setAsked(
+    kind,
+    refs.filter((ref) => ref.asked).map((ref) => ref.id),
+  )
+  return refs.sort((a, b) => Number(b.asked) - Number(a.asked))
+}
+
 /** Removed items of one kind: asked ones first, then the newest removals. */
 export async function listRemoved(kind: CopyKind): Promise<RemovedRef[]> {
   const { db } = await services()
-  const list = await getDocFromServer(doc(db, 'pulled_items', 'current'))
-  const ids = [...readPulled(list.data())]
-    .map((key) => splitKey(key as CopyKey))
-    .filter((key) => key.kind === kind)
-    .map(({ id }) => id)
-    .reverse()
-  // One read each: takedowns are rare, and requests cannot be listed.
-  const refs = await Promise.all(
-    ids.map(async (id) => ({
-      id,
-      asked: (
-        await getDocFromServer(doc(db, 'review_requests', `${kind}_${id}`))
-      ).exists(),
-    })),
-  )
-  return refs.sort((a, b) => Number(b.asked) - Number(a.asked))
+  return readRefs(db, kind, await removedKeys(db))
+}
+
+/** Fills the numbers on the Review queue tabs. */
+export async function loadAsked(): Promise<void> {
+  const { db } = await services()
+  const keys = await removedKeys(db)
+  await Promise.all(KINDS.map((kind) => readRefs(db, kind, keys)))
 }
 
 export async function loadRemoved(

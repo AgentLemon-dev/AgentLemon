@@ -7,6 +7,8 @@ import { ReviewQueue } from '@/components/review/ReviewQueue'
 import { SkillReviewQueue } from '@/components/skills/SkillReviewQueue'
 import { AdminReportsView } from '@/components/ratings/AdminReportsView'
 import { cn } from '@/components/ui'
+import { AskedBadge } from '@/components/review/AskedBadge'
+import { useAskedCount } from '@/lib/askedCounts'
 
 export default function ReviewPage() {
   return (
@@ -38,6 +40,19 @@ function ReviewerOnly() {
   const [access, setAccess] = useState<Access>('checking')
   const [items, setItems] = useState<Items>('agents')
   const [seen, setSeen] = useState<Set<Items>>(() => new Set(['agents']))
+  const asked: Partial<Record<Items, number>> = {
+    agents: useAskedCount('agent'),
+    skills: useAskedCount('skill'),
+    councils: useAskedCount('council'),
+  }
+
+  useEffect(() => {
+    if (access !== 'admin') return
+    // Without the numbers the queue still works, so a failure is quiet.
+    void import('@/services/removedItems')
+      .then((s) => s.loadAsked())
+      .catch(() => {})
+  }, [access])
 
   useEffect(() => {
     let active = true
@@ -97,13 +112,14 @@ function ReviewerOnly() {
               setSeen((current) => new Set(current).add(value))
             }}
             className={cn(
-              'h-9 flex-1 rounded-full px-4 text-sm font-medium transition sm:flex-none',
+              'h-9 flex-1 whitespace-nowrap rounded-full px-4 text-sm font-medium transition sm:flex-none',
               items === value
                 ? 'bg-surface text-fg'
                 : 'text-fg-muted hover:text-fg',
             )}
           >
             {label}
+            <AskedBadge count={asked[value] ?? 0} />
           </button>
         ))}
       </div>
