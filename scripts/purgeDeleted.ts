@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { type Firestore } from 'firebase-admin/firestore'
 import { ITEM_COLLECTIONS, VERSIONS, type Report } from './accountErasure'
 import { readOfficial, SEED_OWNER } from './officialAccount'
+import { dropStaleVotes } from './staleVotes'
 
 const itemRef = (db: Firestore, collection: string, id: string) =>
   db.doc(`${collection}/${id}`)
@@ -50,6 +51,17 @@ export async function purgeDeleted(
           for (const sub of subs) await db.recursiveDelete(sub)
       }
     }
+  }
+
+  // Votes from a deleted item, under a new one published at its address.
+  for (const key of owners.keys()) {
+    const [collection, id] = key.split('/')
+    if (collection !== 'agents' && collection !== 'skills') continue
+    const n = await dropStaleVotes(db, collection, id, {
+      apply: options.apply,
+    })
+    const what = `${collection} votes left from an earlier item`
+    if (n) report[what] = (report[what] ?? 0) + n
   }
 
   // Starter items change owner by hand (docs/OFFICIAL_ACCOUNT.md), in several
