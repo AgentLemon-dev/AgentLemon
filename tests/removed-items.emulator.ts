@@ -169,6 +169,19 @@ test('restore puts back only the unchanged removed text', async (t) => {
           await assertFails(approveUnchanged(adminDb as never, kind, id))
           await list([`${kind}:${id}`])
 
+          // Sent back as an edit of a since changed live item, under a new
+          // version number: still the removed text.
+          const sent = await candidate(kind, id)
+          const record = { ...(sent.record as object), version: '9.0.0' }
+          assert.equal(
+            await removedUnchanged(server, {
+              ...sent,
+              edit: true,
+              record: record as never,
+            }),
+            true,
+          )
+
           await assertSucceeds(approveUnchanged(adminDb as never, kind, id))
           const back = (await server.doc(`${kind}s/${id}`).get()).data()!
           assert.equal(back.review_status, 'approved')

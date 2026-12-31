@@ -23,12 +23,12 @@ async function pulledKeys(db: Firestore) {
 }
 
 /**
- * True when a pending item is the very text that was removed as harmful, for
+ * True when a pending item or edit is the very text that was removed as harmful, for
  * example after its author switched it to Only me and back. It stays down
  * until a reviewer restores it (README section 4, 2026-12-31).
  */
 export async function removedUnchanged(db: Firestore, c: Candidate) {
-  if (c.edit || !(await pulledKeys(db)).has(`${c.kind}:${c.id}`)) return false
+  if (!(await pulledKeys(db)).has(`${c.kind}:${c.id}`)) return false
   const note = await db.doc(`removed_items/${requestKey(c.kind, c.id)}`).get()
   const version = note.get('version') ?? c.record.version
   const snapshot = (
