@@ -173,7 +173,7 @@ export function visibilityMessage(
   visibility: SkillRecord['visibility'],
 ): string {
   if (visibility === 'public')
-    return "Sent for review. It can be public, marked Pending verification, before Agent Lemon's check finishes."
+    return "Sent for review. It can be public, marked Pending verification, before AgentLemon's check finishes."
   if (record.visibility === 'public' && record.review_status === 'approved')
     return 'Changed. It leaves the public skills page on the next refresh, within about an hour.'
   return visibility === 'friends'

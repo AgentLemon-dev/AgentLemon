@@ -990,7 +990,7 @@ function savedMessage(
   live: AgentRecord | null,
 ): string {
   if (staged)
-    return `Your edit is waiting for review. Version ${live?.version ?? ''} stays live until the new one is published. The new one can show as Pending verification before Agent Lemon's check finishes.`
+    return `Your edit is waiting for review. Version ${live?.version ?? ''} stays live until the new one is published. The new one can show as Pending verification before AgentLemon's check finishes.`
   const wasLive =
     live?.visibility === 'public' && live.review_status === 'approved'
   if (visibility === 'private')
@@ -1001,7 +1001,7 @@ function savedMessage(
     return wasLive
       ? 'Saved for friends. It leaves the public catalog on the next refresh, within about an hour.'
       : 'Saved. Your friends can see it now.'
-  return "Submitted for review. It can be public, marked Pending verification, before Agent Lemon's check finishes."
+  return "Submitted for review. It can be public, marked Pending verification, before AgentLemon's check finishes."
 }
 
 function EditBanner({

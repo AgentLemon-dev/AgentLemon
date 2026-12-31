@@ -246,7 +246,8 @@ export function StepPrompt({ draft, update, touch, notes }: StepProps) {
         <legend className={legendClass}>Verification rules</legend>
         <p className="mb-3 text-xs text-fg-muted">
           Checks the agent makes before it answers, for example “Every figure
-          has a source”.
+          has a source”. An agent needs at least one. Change the starting one to
+          fit yours.
         </p>
         <ListEditor
           idBase="studio-rule"

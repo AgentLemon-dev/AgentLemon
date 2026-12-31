@@ -53,7 +53,7 @@ export function SkillVisibilityChanger({
       consequences.push('It leaves the review queue.')
     if (choice === 'public')
       consequences.push(
-        "It goes to the review queue. It can be public, marked Pending verification, before Agent Lemon's check finishes.",
+        "It goes to the review queue. It can be public, marked Pending verification, before AgentLemon's check finishes.",
       )
     if (choice === 'friends')
       consequences.push('Your accepted friends can see it right away.')

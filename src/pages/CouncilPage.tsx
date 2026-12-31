@@ -35,7 +35,7 @@ import { formatCouncilRef } from '@/lib/councilSchema'
 import { publicOriginLabel } from '@/lib/portability'
 import { VerificationBadge } from '@/components/verification/VerificationBadge'
 import { closeDetail, Link, useRoute } from '@/router/Router'
-import { publicCouncils } from '@/services/councilPublic'
+import { CouncilNotPublic, publicCouncils } from '@/services/councilPublic'
 import type { CouncilManifest, CouncilRecord } from '@/types/council'
 import { AddressPicker } from '@/components/AddressPicker'
 import {
@@ -106,24 +106,24 @@ export default function CouncilPage() {
   }, [share, publicIds])
   useEffect(() => {
     let active = true
-    async function load(): Promise<View> {
-      if (!account && version && !/^[0-9A-Za-z.+-]+$/.test(version))
+    async function loadPublic(): Promise<View> {
+      if (version && !/^[0-9A-Za-z.+-]+$/.test(version))
         throw new Error('Invalid version.')
-      if (!account) {
-        const { council, items } = await publicCouncils.get(
-          id,
-          version ?? undefined,
-        )
-        return {
-          council,
-          public: true,
-          directText: councilInstallText(council, items),
-          details: items.map(({ item }) => ({
-            name: item.name,
-            handle: displayAuthorHandle(item.author.handle),
-          })),
-        }
+      const { council, items } = await publicCouncils.get(
+        id,
+        version ?? undefined,
+      )
+      return {
+        council,
+        public: true,
+        directText: councilInstallText(council, items),
+        details: items.map(({ item }) => ({
+          name: item.name,
+          handle: displayAuthorHandle(item.author.handle),
+        })),
       }
+    }
+    async function loadAccount(): Promise<View> {
       if (!uid) throw new Error('Sign in to view this council.')
       const accountStore = await store()
       const council = await accountStore.get(id)
@@ -150,6 +150,18 @@ export default function CouncilPage() {
         directText,
       }
     }
+    // The plain address is the public page. For a council that is not public,
+    // someone signed in gets their account's copy if the rules let them read
+    // it. Everyone else sees the same page as for a council that never existed.
+    async function load(): Promise<View> {
+      if (account) return loadAccount()
+      try {
+        return await loadPublic()
+      } catch (error) {
+        if (!uid || version || !(error instanceof CouncilNotPublic)) throw error
+        return loadAccount()
+      }
+    }
     if (account && status === 'restoring') return
     load()
       .then((next) => {
@@ -159,7 +171,8 @@ export default function CouncilPage() {
         }
       })
       .catch(() => {
-        if (active) setFailed(true)
+        // A sign-in still being restored runs this again when it lands.
+        if (active && status !== 'restoring') setFailed(true)
       })
     return () => {
       active = false
@@ -210,10 +223,10 @@ export default function CouncilPage() {
   if (
     !view ||
     view.council.id !== id ||
-    view.public === account ||
+    (account && view.public) ||
     (version && view.public && view.council.version !== version) ||
-    (account && view.accountUid !== uid) ||
-    (account && officialUid === undefined)
+    (!view.public && view.accountUid !== uid) ||
+    (!view.public && officialUid === undefined)
   )
     return <PageHold />
   const { council, owned, edit, details } = view
