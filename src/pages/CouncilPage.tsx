@@ -64,6 +64,14 @@ type View = {
   public: boolean
   directText: string | null
 }
+/** `details` of an account copy carry the member's sharing state. */
+function isPublicMember(detail: MemberStatus | null) {
+  const member = detail as {
+    visibility?: string
+    reviewStatus?: string
+  } | null
+  return member?.visibility === 'public' && member.reviewStatus === 'approved'
+}
 const store = () =>
   import('@/services/councilStore').then(({ councilStore }) => councilStore())
 
@@ -300,6 +308,15 @@ export default function CouncilPage() {
     pulled.has(`${member.kind}:${member.id}`)
   const removedMember =
     view.public && council.members.some((member) => isRemoved(member.ref))
+  // The public page leaves a council out while a member is not public. Its
+  // owner is told which, since only they land on this account copy.
+  const hidden =
+    owned?.visibility === 'public' && owned.review_status === 'approved'
+      ? council.members.filter(
+          (member, i) =>
+            isRemoved(member.ref) || !isPublicMember(details[i] ?? null),
+        )
+      : []
   const origin = publicOriginLabel(council.origin_app)
   const prompt = view.public
     ? 'Load ' +
@@ -347,6 +364,23 @@ export default function CouncilPage() {
             itemId={council.id}
             onClose={() => setShowReport(false)}
           />
+        )}
+        {owned &&
+          owned.review_status === 'pending' &&
+          pulled.has(`council:${council.id}`) && (
+            <p role="status">
+              This was removed as harmful. A reviewer has to approve it before
+              it shows again.
+            </p>
+          )}
+        {hidden.length > 0 && (
+          <p role="status">
+            Hidden from the Councils page:{' '}
+            {hidden.map((m) => m.ref.id).join(', ')}{' '}
+            {hidden.length === 1 ? 'is' : 'are'} not public right now (private,
+            under review or removed). The council comes back once every member
+            is public.
+          </p>
         )}
         <p>{council.description}</p>
         <ItemNeeds

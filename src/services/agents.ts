@@ -1,5 +1,5 @@
 import type { AgentManifest, AgentRecord } from '../types/agent'
-import { wakeReview } from './wakeJobs'
+import { wakeExport, wakeReview } from './wakeJobs'
 
 export type ReviewStatus = AgentRecord['review_status']
 
@@ -79,7 +79,8 @@ export async function listReviewQueue(
   return (await store()).listReviewQueue(status, pageSize, afterId)
 }
 export async function reviewAgent(agentId: string, status: ReviewStatus) {
-  return (await store()).reviewAgent(agentId, status)
+  await (await store()).reviewAgent(agentId, status)
+  wakeExport()
 }
 export async function setAuthorVerified(agentId: string, verified: boolean) {
   return (await store()).setAuthorVerified(agentId, verified)
@@ -102,5 +103,6 @@ export async function listEditQueue(
   return (await store()).listEditQueue(status, pageSize, afterId)
 }
 export async function reviewEdit(id: string, status: 'approved' | 'rejected') {
-  return (await store()).reviewEdit(id, status)
+  await (await store()).reviewEdit(id, status)
+  wakeExport()
 }

@@ -2,7 +2,7 @@
  * Starts a job the moment there is work for it, so the timer in worker.ts can
  * run less often (docs/SAFETY_REVIEW.md). The site calls `POST /wake` right
  * after an author makes an item public, someone shares or renames a public
- * stack, an admin changes a freeze, or anyone sends an intimate image removal
+ * stack, an admin changes a freeze or decides on an item, or anyone sends an intimate image removal
  * request, signed in or not.
  *
  * It decides nothing about the item: the job still finds, checks and publishes
@@ -186,6 +186,17 @@ export function createWake(options: WakeOptions = {}) {
           env,
           'account-freeze.yml',
           undefined,
+          fetcher,
+        )
+        return answer(woken ? 200 : 502, woken)
+      }
+      // A reviewer changed what is public: run the export (ci.yml).
+      if (input?.kind === 'export') {
+        if (!(await db.getFields(`admins/${uid}`, ['role']))) return answer(403)
+        const woken = await dispatch(
+          env,
+          'ci.yml',
+          { scheduled: 'true' },
           fetcher,
         )
         return answer(woken ? 200 : 502, woken)

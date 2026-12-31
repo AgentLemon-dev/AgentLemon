@@ -4,7 +4,7 @@
  * Lists hold at most 20 skills per page (SKILLS.md 6.1).
  */
 import type { SkillManifest, SkillRecord } from '../types/skill'
-import { wakeReview } from './wakeJobs'
+import { wakeExport, wakeReview } from './wakeJobs'
 
 export const SKILL_PAGE_MAX = 20
 
@@ -90,7 +90,8 @@ export async function reviewSkill(
   skillId: string,
   status: SkillRecord['review_status'],
 ) {
-  return (await store()).reviewSkill(skillId, status)
+  await (await store()).reviewSkill(skillId, status)
+  wakeExport()
 }
 export async function setSkillAuthorVerified(
   skillId: string,
@@ -121,5 +122,6 @@ export async function reviewSkillEdit(
   skillId: string,
   status: 'approved' | 'rejected',
 ) {
-  return (await store()).reviewSkillEdit(skillId, status)
+  await (await store()).reviewSkillEdit(skillId, status)
+  wakeExport()
 }

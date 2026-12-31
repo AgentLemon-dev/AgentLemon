@@ -138,6 +138,14 @@ test('bad requests are refused before any read', async () => {
   assert.deepEqual([t.reads, t.started], [[], []])
 })
 
+test('only an admin starts a rebuild after a review decision', async () => {
+  const t = setup({ 'admins/boss': { updateTime: 'x' }, 'admins/eve': null })
+  assert.equal((await t.post({ kind: 'export' }, jwt('boss'))).woken, true)
+  for (const token of [jwt('alice'), jwt('eve')])
+    assert.equal((await t.post({ kind: 'export' }, token)).status, 403)
+  assert.deepEqual(t.started, ['ci.yml/dispatches'])
+})
+
 test('only an admin starts the freeze job', async () => {
   const t = setup({ 'admins/boss': { updateTime: 'x' }, 'admins/eve': null })
   assert.equal((await t.post({ kind: 'freeze' }, jwt('boss'))).woken, true)
