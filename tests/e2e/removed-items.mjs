@@ -173,8 +173,20 @@ for (const width of [1440, 375]) {
 
     async function removedTab() {
       await queue()
-      await admin.getByRole('tab', { name: 'Removed' }).last().click()
+      await admin
+        .getByRole('tab', { name: /^Removed/ })
+        .last()
+        .click()
     }
+    // Two authors' requests show as a number before the tab is opened.
+    await queue()
+    await admin
+      .getByRole('button', { name: 'Skills 2 review requests' })
+      .waitFor()
+    await admin
+      .getByRole('tab', { name: 'Removed 2 review requests' })
+      .waitFor()
+    await shot(admin, '8-request-numbers')
     const row = (id) =>
       admin.locator('li', {
         has: admin.getByRole('heading', { name: id, exact: true }),
@@ -200,6 +212,9 @@ for (const width of [1440, 375]) {
     await row(bad).getByRole('button', { name: 'Keep removed' }).click()
     await row(bad).getByText('Kept removed.').waitFor()
     await shot(admin, '5-restored-and-kept')
+    // Both answered, so the numbers go.
+    await admin.getByRole('button', { name: 'Skills', exact: true }).waitFor()
+    await admin.getByRole('tab', { name: 'Removed', exact: true }).waitFor()
     await admin.waitForTimeout(1000)
 
     const back = (await db.doc(`skills/${wrong}`).get()).data()
@@ -235,7 +250,10 @@ for (const width of [1440, 375]) {
 
     // The agent and council queues have the same list.
     await admin.goto(`${preview}/review`)
-    await admin.getByRole('tab', { name: 'Removed' }).first().click()
+    await admin
+      .getByRole('tab', { name: 'Removed', exact: true })
+      .first()
+      .click()
     await admin.getByText('No agent is removed as harmful.').waitFor()
     await admin
       .getByRole('button', { name: 'Councils', exact: true })
@@ -244,6 +262,29 @@ for (const width of [1440, 375]) {
     await admin.getByLabel('Council submissions').selectOption('removed')
     await admin.getByText('No council is removed as harmful.').waitFor()
     await shot(admin, '7-councils-removed')
+
+    await db.doc('pulled_items/current').set({
+      keys: ['council:asked-council'],
+      updated_at: new Date().toISOString(),
+    })
+    await db.doc('review_requests/council_asked-council').set({
+      kind: 'council',
+      item_id: 'asked-council',
+      owner_uid: author.uid,
+      requested_at: new Date().toISOString(),
+    })
+    await admin.goto(`${preview}/review`)
+    await admin
+      .getByRole('button', { name: 'Councils 1 review request' })
+      .click()
+    await admin
+      .getByRole('button', { name: '1 review request', exact: true })
+      .waitFor()
+    await shot(admin, '9-council-request')
+    await admin
+      .getByRole('button', { name: '1 review request', exact: true })
+      .click()
+    await admin.getByText('The author asked for a review').waitFor()
     assert.deepEqual(errors, [])
   })
 }

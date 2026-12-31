@@ -2,6 +2,7 @@ import { offerPull, releasePull } from '@/services/pulledItems'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { useEffect, useState } from 'react'
 import { CouncilRoster } from './CouncilRoster'
+import { useAskedCount } from '@/lib/askedCounts'
 import { RemovedList } from '@/components/review/RemovedList'
 import { councilStore } from '@/services/councilStore'
 import { lintCouncil } from '@/services/councilSafety'
@@ -187,6 +188,7 @@ export function CouncilReviewQueue() {
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [removed, setRemoved] = useState(false)
+  const asked = useAskedCount('council')
   const [loadingMore, setLoadingMore] = useState(false)
   useEffect(() => {
     let active = true
@@ -254,9 +256,20 @@ export function CouncilReviewQueue() {
           <option value="rejected">Rejected councils</option>
           <option value="rejected-edits">Rejected edits</option>
           <option value="approved">Approved councils</option>
-          <option value="removed">Removed as harmful</option>
+          <option value="removed">
+            Removed as harmful{asked ? ` (${asked} asked)` : ''}
+          </option>
         </select>
       </label>
+      {!removed && asked > 0 && (
+        <button
+          type="button"
+          className={primaryButton}
+          onClick={() => setRemoved(true)}
+        >
+          {asked === 1 ? '1 review request' : `${asked} review requests`}
+        </button>
+      )}
       {removed && (
         <RemovedList
           kind="council"

@@ -1,4 +1,6 @@
 import { offerPull, releasePull } from '@/services/pulledItems'
+import { AskedBadge } from '@/components/review/AskedBadge'
+import { useAskedCount } from '@/lib/askedCounts'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import {
@@ -62,6 +64,7 @@ export function ReviewQueue() {
   const [tab, setTab] = useState<Tab>('submission')
   const [opened, setOpened] = useState<Set<Tab>>(() => new Set(['submission']))
   const base = useId()
+  const asked = useAskedCount('agent')
 
   function select(id: Tab) {
     setTab(id)
@@ -104,6 +107,7 @@ export function ReviewQueue() {
             )}
           >
             {t.label}
+            {t.id === 'removed' && <AskedBadge count={asked} />}
           </button>
         ))}
       </div>
