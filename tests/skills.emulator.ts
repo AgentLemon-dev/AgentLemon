@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   assertFails,
+  assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing'
 import {
@@ -217,7 +218,10 @@ test('skill access, sharing, proposals, immutable approval and queued public fil
     await reviewer.reviewSkill(id, 'approved')
     assert.deepEqual((await db.doc(version).get()).data(), approved)
     for (const viewer of [alice, admin, bob]) {
-      await assertFails(getDocFromServer(doc(viewer, version)))
+      // Admins read one snapshot, to restore a removed item (2026-12-31).
+      await (viewer === admin ? assertSucceeds : assertFails)(
+        getDocFromServer(doc(viewer, version)),
+      )
       await assertFails(setDoc(doc(viewer, version), approved))
       await assertFails(deleteDoc(doc(viewer, version)))
     }

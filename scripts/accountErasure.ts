@@ -127,6 +127,7 @@ function probes(db: Firestore, uid: string) {
     db.collection('safety_reviews').where('owner_uid', '==', uid),
     db.collection('review_requests').where('owner_uid', '==', uid),
     db.collection('moderation_holds').where('owner_uid', '==', uid),
+    db.collection('removed_items').where('owner_uid', '==', uid),
   ]
   return queries.map((q) => q.limit(1).get())
 }
@@ -230,6 +231,7 @@ export async function eraseAccount(
             `safety_reviews/${KIND[collection]}_${id}`,
             `review_requests/${KIND[collection]}_${id}`,
             `moderation_holds/${KIND[collection]}_${id}`,
+            `removed_items/${KIND[collection]}_${id}`,
           ])
             tx.delete(db.doc(extra))
           tx.set(
@@ -276,6 +278,7 @@ export async function eraseAccount(
       'safety_reviews',
       'review_requests',
       'moderation_holds',
+      'removed_items',
     ]) {
       for (const row of (
         await db.collection(name).where('owner_uid', '==', uid).get()

@@ -4,6 +4,8 @@
 // job well inside the free Firestore read quota.
 import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { contentHash, reviewText } from './aiReview'
+import { readPulled } from '../src/lib/pulled'
+import { sameText } from '../src/lib/removedItems'
 import type { ReviewKind, ReviewRecord } from './aiReview'
 import type { Candidate } from './safetyReview'
 import { SEED_OWNER } from './officialAccount'
@@ -15,6 +17,29 @@ const COLLECTIONS: Record<ReviewKind, string> = {
 }
 const KINDS = Object.keys(COLLECTIONS) as ReviewKind[]
 export const requestKey = (kind: string, id: string) => `${kind}_${id}`
+
+async function pulledKeys(db: Firestore) {
+  return readPulled((await db.doc('pulled_items/current').get()).data())
+}
+
+/**
+ * True when a pending item or edit is the very text that was removed as harmful, for
+ * example after its author switched it to Only me and back. It stays down
+ * until a reviewer restores it (README section 4, 2026-12-31).
+ */
+export async function removedUnchanged(db: Firestore, c: Candidate) {
+  if (!(await pulledKeys(db)).has(`${c.kind}:${c.id}`)) return false
+  const note = await db.doc(`removed_items/${requestKey(c.kind, c.id)}`).get()
+  const version = note.get('version') ?? c.record.version
+  const snapshot = (
+    await db.doc(`${c.kind}_versions/${c.id}@${version}`).get()
+  ).data()
+  // A new version number on the same text is still the same text.
+  return (
+    !!snapshot &&
+    sameText(c.record as Record<string, unknown>, snapshot, ['version'])
+  )
+}
 
 /** Live items with a queued verdict, plus items whose author asked again. */
 export async function listToVerify(db: Firestore): Promise<Candidate[]> {
@@ -36,6 +61,7 @@ export async function listToVerify(db: Firestore): Promise<Candidate[]> {
   requests.forEach((doc) => add(doc.get('kind'), doc.get('item_id')))
 
   const out: Candidate[] = []
+  let pulled: ReadonlySet<string> | undefined
   for (const { kind, id } of wanted.values()) {
     const item = await db.doc(`${COLLECTIONS[kind]}/${id}`).get()
     const data = item.data()
@@ -44,6 +70,9 @@ export async function listToVerify(db: Firestore): Promise<Candidate[]> {
       data.visibility !== 'public' ||
       data.review_status !== 'approved'
     ) {
+      // A request on a removed item waits for a person on the Removed tab.
+      if (data && (pulled ??= await pulledKeys(db)).has(`${kind}:${id}`))
+        continue
       // Not live (private, hidden or gone): nothing to verify, drop any request.
       await db.doc(`review_requests/${requestKey(kind, id)}`).delete()
       continue

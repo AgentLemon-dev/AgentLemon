@@ -128,6 +128,17 @@ export function usePulled(): ReadonlySet<string> {
   return signedIn ? list.gone : EMPTY.gone
 }
 
+/** Everything on the list, approved again or not. Empty while signed out. */
+export function useRemoved(): ReadonlySet<string> {
+  const { status } = useAuth()
+  const signedIn = status === 'signed-in'
+  const list = useSyncExternalStore(subscribe, get, get)
+  useEffect(() => {
+    if (signedIn) void loadPulled()
+  }, [signedIn])
+  return signedIn ? list.keys : EMPTY.keys
+}
+
 /** Drops listed rows. With nothing listed the same array comes back. */
 export function withoutKeys<T extends { id: string }>(
   keys: ReadonlySet<string>,

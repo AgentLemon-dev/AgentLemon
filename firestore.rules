@@ -317,6 +317,18 @@ service cloud.firestore {
         && request.resource.data.keys.size() <= 2000
         && request.resource.data.updated_at is string;
     }
+    // Which version was removed as harmful, so that exact text can be restored
+    // (README section 4, 2026-12-31). Admins only; the id is kind_itemId.
+    match /removed_items/{id} {
+      allow get, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['kind', 'item_id', 'owner_uid', 'version', 'removed_at'])
+        && request.resource.data.kind in ['agent', 'skill', 'council']
+        && id == request.resource.data.kind + '_' + request.resource.data.item_id
+        && request.resource.data.owner_uid is string
+        && request.resource.data.version is string
+        && request.resource.data.removed_at is string;
+    }
     // One-way follows and public/private accounts. A private account holds new
     // follows as pending until it approves them. Follows live at users/{target}/followers/{follower}.
     // A person's request to erase their account (README section 4, 2026-12-27).
@@ -560,7 +572,9 @@ service cloud.firestore {
         && exportMarked('featured', 'current');
     }
     match /agent_versions/{versionId} {
-      allow read, update, delete: if false;
+      // Admins compare a removed item with the approved text (2026-12-31).
+      allow get: if isAdmin();
+      allow list, update, delete: if false;
       allow create: if isAdmin()
         && exportMarked('agent_versions', versionId)
         && versionId == request.resource.data.id + '@' + request.resource.data.version
@@ -821,6 +835,25 @@ service cloud.firestore {
           && getAfter(agentPath(agentId)).data.version == resource.data.version)
         || !liveApproved(getAfter(agentPath(agentId)).data)));
     }
+    // Undoing a harmful takedown (README section 4, 2026-12-31): an admin who
+    // is not the owner puts the removed version back up, unchanged. The item
+    // must equal its approved snapshot apart from its counts and the verified
+    // mark, and be the version noted at the takedown. With no note (an older
+    // takedown) it must still be rejected, so its owner has not touched it.
+    function restoresRemoved(kind, id, snapshot) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let note = /databases/$(database)/documents/removed_items/$(kind + '_' + id);
+      return before.review_status in ['pending', 'rejected'] && after.review_status == 'approved'
+        && before.visibility == 'public'
+        && after.diff(before).affectedKeys().hasOnly(['review_status'])
+        && isAdmin() && before.owner_uid != request.auth.uid
+        && (kind + ':' + id) in get(/databases/$(database)/documents/pulled_items/current).data.keys
+        && (exists(note) ? get(note).data.version == before.version
+          : before.review_status == 'rejected')
+        && after.diff(get(snapshot).data).affectedKeys().hasOnly(['stats', 'author'])
+        && after.author.diff(get(snapshot).data.author).affectedKeys().hasOnly(['verified']);
+    }
     function noBlockedWords(body) {
       return !body.matches('(?is).*\\b(nigger|niggers|nigga|niggas|faggot|faggots|kike|kikes|spic|spics|chink|chinks|wetback|wetbacks|tranny|trannies|gook|gooks|raghead|ragheads|towelhead|towelheads|beaner|beaners|retard|retards)\\b.*');
     }
@@ -921,6 +954,9 @@ service cloud.firestore {
             || exportMarked('agents', agentId))
           && (ownerEdit(agentId) || adminEdit(agentId) || approveEdit(agentId)
             || (companyTakeDown() && !existsAfter(editPath(agentId)))));
+      allow update: if exportMarked('agents', agentId)
+        && restoresRemoved('agent', agentId,
+          /databases/$(database)/documents/agent_versions/$(agentId + '@' + resource.data.version));
       allow delete: if verifiedEmail() && resource.data.owner_uid == request.auth.uid
         && !existsAfter(editPath(agentId))
         && (!liveApproved(resource.data) || exportMarked('agents', agentId));
@@ -986,7 +1022,9 @@ service cloud.firestore {
       }
     }
     match /skill_versions/{versionId} {
-      allow read, update, delete: if false;
+      // Admins compare a removed item with the approved text (2026-12-31).
+      allow get: if isAdmin();
+      allow list, update, delete: if false;
       allow create: if isAdmin()
         && exportMarked('skill_versions', versionId)
         && validSkill(request.resource.data, request.resource.data.id)
@@ -1153,6 +1191,9 @@ service cloud.firestore {
              && isSkillVoteDelta()
              && validSkillVoteDelta(skillId)
              && (!liveApproved(resource.data) || exportMarked('votes', 'skills_' + skillId)));
+      allow update: if exportMarked('skills', skillId)
+        && restoresRemoved('skill', skillId,
+          /databases/$(database)/documents/skill_versions/$(skillId + '@' + resource.data.version));
       allow delete: if verifiedEmail() && resource.data.owner_uid == request.auth.uid
         && !existsAfter(skillEditPath(skillId))
         && (!liveApproved(resource.data) || exportMarked('skills', skillId));
@@ -1468,6 +1509,8 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /council_versions/{pin} {
+      // Admins compare a removed item with the approved text (2026-12-31).
+      allow get: if isAdmin();
       allow create: if isAdmin() && councilExportMarked('council_versions', pin)
         && pin == request.resource.data.id + '@' + request.resource.data.version
         && liveApproved(request.resource.data) && councilMayApprove(request.resource.data.owner_uid)

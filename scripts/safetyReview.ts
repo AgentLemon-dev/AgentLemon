@@ -40,6 +40,7 @@ import {
   listToRecheck,
   listToVerify,
   recordVerdict,
+  removedUnchanged,
 } from './reviewQueue'
 import type { AiResult } from './groqClient'
 import { fetchCandidates, firestoreSeoStore, nameMissing } from './seoNames'
@@ -552,7 +553,7 @@ async function main() {
     list: () => listCandidates(stores),
     isHeld: async (c) =>
       (await adminDb.doc(`moderation_holds/${holdId(c.kind, c.id)}`).get())
-        .exists,
+        .exists || (await removedUnchanged(adminDb, c)),
     listToVerify: () => listToVerify(adminDb),
     listToRecheck: () => listToRecheck(adminDb),
     async finish(c) {

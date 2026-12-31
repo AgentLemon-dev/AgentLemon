@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   initializeTestEnvironment,
   assertFails,
+  assertSucceeds,
 } from '@firebase/rules-unit-testing'
 import {
   doc,
@@ -84,7 +85,10 @@ test('approved versions are atomic, exact, immutable and cannot be reused', asyn
       adminDb,
       env.unauthenticatedContext().firestore(),
     ]) {
-      await assertFails(getDocFromServer(doc(db, path)))
+      // Admins read one snapshot, to restore a removed item (2026-12-31).
+      await (db === adminDb ? assertSucceeds : assertFails)(
+        getDocFromServer(doc(db, path)),
+      )
       await assertFails(updateDoc(doc(db, path), { name: 'Changed' }))
       await assertFails(setDoc(doc(db, path), approved))
       await assertFails(deleteDoc(doc(db, path)))

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
   assertFails,
+  assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing'
 import {
@@ -215,8 +216,12 @@ test('council rules gate a 20-member roster, snapshots, proposals, and hourly ta
     )
     // Signed-out visitors cannot read an approved public council from Firestore.
     await assertFails(getDocFromServer(doc(anon, path)))
-    await assertFails(
+    // Admins read one snapshot, to restore a removed item (2026-12-31).
+    await assertSucceeds(
       getDocFromServer(doc(adminDb, 'council_versions/report-council@1.0.0')),
+    )
+    await assertFails(
+      getDocFromServer(doc(anon, 'council_versions/report-council@1.0.0')),
     )
     await assertFails(
       updateDoc(doc(ownerDb, path), {

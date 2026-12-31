@@ -44,6 +44,7 @@ Copy for people says AgentLemon reviews items, never that an AI does.
 - Verified needs a pass from the model. A reject must quote the author's own words, or it counts as unsure (Unverified).
 - Verdicts: `safety_reviews/{kind}_{id}` with a hash of the exact text. `queued` or no record is Pending verification, `approved` is Verified, `rejected` and `unsure` are Unverified. Authors read their own record; the public badge comes from the catalog build.
 - An author asks for another review with `review_requests/{kind}_{id}`; the bot deletes it once the item has a new verdict.
+- On an item removed as harmful, the same request asks a person to restore it from the Removed tab of the Review queue; the bot keeps it while the item is down. The bot also leaves the removed text pending if its author switches it to Only me and back (`removed_items/{kind}_{id}` notes the version).
 - How long until live: about a minute for signed-in people. Signed-out visitors also wait for the catalog build the workflow starts when anything changed (about 2 minutes, because it skips tests that this exact commit already passed; about 7 right after a merge). The hourly build is only a backup.
 - Run the workflow with `probe=true` to list the models the key can use and the free limits.
 
@@ -63,4 +64,4 @@ Skills may include scripts at every visibility. The reviewer reads them in full 
 
 ## Stored data
 
-New collections only: `moderation_holds`, `moderation_state`, `safety_reviews` and `review_requests`. No field is added to any existing record.
+New collections only: `moderation_holds`, `moderation_state`, `safety_reviews`, `review_requests` and `removed_items`. No field is added to any existing record.
