@@ -131,7 +131,6 @@ export function WorkCategories({
   const sharing = usePublicStacks(
     groups,
     byKey,
-    ready?.by_item,
     working || !!attempt,
     refreshItems,
   )
@@ -286,10 +285,6 @@ export function WorkCategories({
       const keys = [...new Set([...group.keys, ...(adding ? [adding] : [])])]
       sharing.checkCanShare(id, keys.length)
       const blockers = keys.filter((key) => !sharing.allowed(key))
-      if (blockers.some((key) => byKey.get(key)?.bookmark))
-        throw new Error(
-          'A bookmarked item is no longer public. Move it out before sharing.',
-        )
       if (blockers.length && sharing.privacy)
         throw new Error(
           'On a private account, first share these items with friends before sharing the stack with approved followers.',
