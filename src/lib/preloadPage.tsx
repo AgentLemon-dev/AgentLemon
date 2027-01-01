@@ -10,7 +10,7 @@ export type PreloadablePage = ComponentType & {
 /**
  * `lazy()` for a routed page whose file can also be downloaded before the
  * click. A page that is already here renders at once. `lazy()` alone would
- * still show the empty page first, and React keeps that up for about 300 ms.
+ * still show the loading state first, and React keeps it up for about 300 ms.
  */
 export function preloadablePage(
   load: () => Promise<PageModule>,

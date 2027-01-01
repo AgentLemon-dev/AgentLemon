@@ -13,12 +13,13 @@ interface RequireAccountProps {
   reason: string
   promptOnArrival?: boolean
   width?: ComponentProps<typeof PageShell>['width']
+  loadingMessage?: string
   children: ReactNode
 }
 
 /**
- * The gate for signed-in pages. While a remembered session restores it holds
- * the layout quietly. Signed out, it explains the page, offers "Sign in", and
+ * The gate for signed-in pages shows a loading message while a remembered
+ * session restores. Signed out, it explains the page, offers "Sign in", and
  * opens the dialog once on arrival; after sign-in the page renders in place.
  * Signing out while here returns to the home page.
  */
@@ -28,6 +29,7 @@ export default function RequireAccount({
   reason,
   promptOnArrival = true,
   width,
+  loadingMessage,
   children,
 }: RequireAccountProps) {
   const { status, user, openSignIn } = useAuth()
@@ -52,7 +54,7 @@ export default function RequireAccount({
     }
   }, [signedIn, status, go, openSignIn, reason, promptOnArrival])
 
-  if (status === 'restoring') return <PageHold />
+  if (status === 'restoring') return <PageHold message={loadingMessage} />
   if (signedIn) return <>{children}</>
 
   return (
