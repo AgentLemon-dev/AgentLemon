@@ -474,7 +474,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
             manifest.version,
           )
           flash += moved.deleted
-            ? ` Its web address is now ${result.id}; ${moveFrom} is gone, and its stacks, category and councils moved with it.`
+            ? ` Its web address is now ${result.id}; ${moveFrom} is gone, and its stack, AI coverage and councils moved with it.`
             : ` Its web address is now ${result.id}. ${moved.note ?? ''}`
         }
         go(`/skills/new?edit=${encodeURIComponent(result.id)}`, {

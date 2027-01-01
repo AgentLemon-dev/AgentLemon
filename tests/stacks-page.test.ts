@@ -31,11 +31,11 @@ const items: StackItem[] = [
 
 /* ---------- On the bench ---------- */
 
-test('items no stack covers are "Not in an AI yet"; the stored id stays unsorted', () => {
+test('items no AI covers are "No AI yet"; the stored id stays unsorted', () => {
   const doc = createStarterDoc(items, T)
-  assert.equal(BENCH_LABEL, 'Not in an AI yet')
-  assert.equal(stackName(doc, null), 'Not in an AI yet')
-  assert.equal(stackName(doc, 'gone'), 'Not in an AI yet')
+  assert.equal(BENCH_LABEL, 'No AI yet')
+  assert.equal(stackName(doc, null), 'No AI yet')
+  assert.equal(stackName(doc, 'gone'), 'No AI yet')
   // Storage is unchanged: still an empty stacks array, no new field.
   assert.deepEqual(doc.placements['skill:loose'].stacks, [])
   const off = removeFromStack(doc, 'skill:cams45', 'claude', T)

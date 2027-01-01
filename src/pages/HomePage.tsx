@@ -68,7 +68,7 @@ function ExplorePanel() {
       aria-labelledby="home-explore"
       className={`${homeWrap} py-8 min-[761px]:py-12`}
     >
-      <div className="flex flex-col gap-6 rounded-[32px] border border-line/55 bg-surface px-5 py-6 min-[761px]:p-10">
+      <div className="flex flex-col gap-6 rounded-[32px] border border-line/55 bg-surface px-5 py-6 min-[761px]:p-10 min-[1600px]:rounded-3xl">
         <div className="flex flex-col gap-2">
           <HomeSectionHeading
             id="home-explore"
@@ -86,7 +86,7 @@ function ExplorePanel() {
             <Link
               key={to}
               to={to}
-              className="home-pill group/btn flex h-[52px] flex-[1_1_220px] items-center gap-3 rounded-full bg-surface-2 pr-5 pl-[18px] text-[15px] font-semibold text-fg"
+              className="home-pill group/btn flex h-[52px] flex-[1_1_220px] items-center gap-3 rounded-full bg-surface-2 pr-5 pl-[18px] text-[15px] font-semibold text-fg min-[1600px]:h-13 min-[1600px]:basis-55 min-[1600px]:pl-[1.125rem] min-[1600px]:text-[0.9375rem]"
             >
               <KindDots kind={kind} large />
               {label}

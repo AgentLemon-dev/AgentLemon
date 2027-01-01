@@ -463,7 +463,7 @@ export function Studio({ editId }: { editId: string | null }) {
             final.version,
           )
           message += moved.deleted
-            ? ` Its web address is now ${final.id}; ${moveFrom} is gone, and its stacks, category and councils moved with it.`
+            ? ` Its web address is now ${final.id}; ${moveFrom} is gone, and its stack, AI coverage and councils moved with it.`
             : ` Its web address is now ${final.id}. ${moved.note ?? ''}`
         }
         clearStoredDraft(storageKey)

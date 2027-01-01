@@ -29,10 +29,11 @@ const CompanyOffPage = lazy(() =>
     default: module.CompanyOffPage,
   })),
 )
-const RoomsPage = lazy(() => import('./pages/RoomsPage'))
+const RequireAccount = lazy(() => import('./components/RequireAccount'))
 // The main pages also download in the background, before anyone clicks them.
 const AgentsPage = preloadablePage(() => import('./pages/AgentsPage'))
 const CouncilsPage = preloadablePage(() => import('./pages/CouncilsPage'))
+const RoomsPage = preloadablePage(() => import('./pages/RoomsPage'))
 const StacksPage = preloadablePage(() => import('./pages/StacksPage'))
 const SkillsPage = preloadablePage(() => import('./pages/SkillsPage'))
 const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
@@ -108,9 +109,12 @@ export default function App() {
       void AgentsPage.preload()
       void SkillsPage.preload()
       void CouncilsPage.preload()
-      // Stacks brings the Firestore code with it, which a signed-out visitor
+      // Rooms and Stacks bring the Firestore code, which a signed-out visitor
       // must not download (README 7.2).
-      if (status === 'signed-in') void StacksPage.preload()
+      if (status === 'signed-in') {
+        void RoomsPage.preload()
+        void StacksPage.preload()
+      }
     })
   }, [status])
 
@@ -119,7 +123,13 @@ export default function App() {
     (limits.includes('browse') && BROWSE_PAGES.includes(route.name)) ||
     (limits.includes('stacks') && STACK_PAGES.includes(route.name)) ||
     (limits.includes('rooms_open') && ROOM_PAGES.includes(route.name))
-  const Page = route.name === 'home' ? null : PAGES[route.name]
+  const isRooms = ROOM_PAGES.includes(route.name)
+  const loadingMessage = isRooms ? 'Loading rooms…' : undefined
+  const Page = companyOff
+    ? CompanyOffPage
+    : route.name === 'home'
+      ? null
+      : PAGES[route.name]
   const pageKey = `${route.name}:${route.name === 'agents' ? '' : (route.params.handle ?? route.params.id ?? '')}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`
 
   return (
@@ -142,16 +152,25 @@ export default function App() {
 
       {redirect ? (
         <PageHold />
-      ) : companyOff ? (
-        <Suspense fallback={<PageHold />}>
-          <CompanyOffPage />
-        </Suspense>
       ) : Page ? (
         // Keyed so each arrival mounts fresh, e.g. /u/a to /u/b, and so a
         // failed page does not stick to the next one.
         <PageErrorBoundary key={pageKey}>
-          <Suspense fallback={<PageHold />}>
-            <Page />
+          <Suspense fallback={<PageHold message={loadingMessage} />}>
+            {isRooms && !companyOff ? (
+              <RequireAccount
+                title="Rooms"
+                purpose="Join conversations and share AgentLemon agents, skills, and councils with other members."
+                reason="Sign in to browse rooms."
+                promptOnArrival={false}
+                width="expanded"
+                loadingMessage={loadingMessage}
+              >
+                <Page />
+              </RequireAccount>
+            ) : (
+              <Page />
+            )}
           </Suspense>
         </PageErrorBoundary>
       ) : (

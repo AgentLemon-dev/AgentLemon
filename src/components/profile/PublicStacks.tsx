@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FriendItem } from '@/services/friendKeys'
-import type { PublicStack } from '@/lib/profileStacks'
-import { appLabel } from '@/lib/stacks'
+import { isCategoryShare, type PublicStack } from '@/lib/profileStacks'
 import { CopyStackButton } from './CopyStackButton'
 import { SavedItems } from './SavedItems'
 
@@ -37,31 +36,31 @@ export function PublicStacks({
   }, [friendUid])
   return (
     <div className="space-y-8">
-      {stacks.map((stack) => (
-        <section
-          key={stack.id}
-          aria-labelledby={`pub-stack-${stack.id}`}
-          className="space-y-3"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <h2
-              id={`pub-stack-${stack.id}`}
-              className="text-lg font-semibold text-fg [overflow-wrap:anywhere]"
-            >
-              {stack.name}
-            </h2>
-            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-fg-muted">
-              {appLabel(stack.app)}
-            </span>
-          </div>
-          {canCopy && <CopyStackButton stack={stack} />}
-          <SavedItems
-            keys={stack.items}
-            shared={shared}
-            emptyText={`${owner} has no items on this stack that you can open.`}
-          />
-        </section>
-      ))}
+      {stacks
+        .filter(({ id }) => isCategoryShare(id))
+        .map((stack) => (
+          <section
+            key={stack.id}
+            aria-labelledby={`pub-stack-${stack.id}`}
+            className="space-y-3"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                id={`pub-stack-${stack.id}`}
+                className="text-lg font-semibold text-fg [overflow-wrap:anywhere]"
+              >
+                {stack.name}
+              </h2>
+            </div>
+            {canCopy && <CopyStackButton stack={stack} />}
+            <SavedItems
+              keys={stack.items}
+              pending={stack.pending}
+              shared={shared}
+              emptyText={`${owner} has no items on this stack that you can open.`}
+            />
+          </section>
+        ))}
     </div>
   )
 }

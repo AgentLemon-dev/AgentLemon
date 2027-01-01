@@ -43,6 +43,11 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+
+  @media (width > 1600px) {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+  }
 }
 
 /*
@@ -103,6 +108,14 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+  }
+
+  @media (width > 1600px) {
+    html {
+      /* Add 4px over the next 960px at the default text size. The percentage
+         floor and cap both follow the browser's default font size. */
+      font-size: clamp(100%, calc(100% + (100vw - 1600px) / 240), 125%);
+    }
   }
 
   body {

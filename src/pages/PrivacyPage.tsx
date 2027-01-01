@@ -5,7 +5,7 @@ import '@/components/legal/legalLayout.css'
 
 export default function PrivacyPage() {
   return (
-    <PageShell title={LEGAL_TITLES.privacy} width="expanded">
+    <PageShell title={LEGAL_TITLES.privacy} width="legal">
       <div className="legal-document space-y-4">
         <LegalArrows kind="privacy" place="top" />
         <LegalDocument kind="privacy" />

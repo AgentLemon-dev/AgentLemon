@@ -197,7 +197,7 @@ export function RulesDialog({
           <span aria-hidden="true" className="text-fg-muted">
             →
           </span>
-          <span className={chipClass}>Not in an AI yet</span>
+          <span className={chipClass}>No AI yet</span>
           <span className="ml-auto text-xs text-fg-muted">Always last</span>
         </li>
       </ol>
@@ -252,7 +252,7 @@ export function RulesDialog({
               </select>
             </label>
             <label className="text-xs text-fg-muted">
-              Stack
+              AI
               <select
                 value={to}
                 onChange={(event) => setTo(event.target.value)}

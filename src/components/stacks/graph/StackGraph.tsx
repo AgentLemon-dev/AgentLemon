@@ -37,8 +37,8 @@ const LOOK_LABEL: Record<GraphVariant, string> = {
 
 const HINT: Record<GraphVariant, string> = {
   constellation:
-    'Drag anything · Scroll or pinch to zoom · Drop an item on a category to move it',
-  map: 'Drag cards · Scroll or pinch to zoom · Drop an item on a category to move it',
+    'Drag anything · Scroll or pinch to zoom · Drop an item on a stack to move it',
+  map: 'Drag cards · Scroll or pinch to zoom · Drop an item on a stack to move it',
 }
 
 /**
@@ -51,6 +51,7 @@ export function StackGraph({
   variant,
   data,
   openKey,
+  aiFilter,
   onMove,
   onOpen,
   className,
@@ -59,6 +60,7 @@ export function StackGraph({
   data: GraphData
   /** The item whose pop-up is open, ringed on the canvas. */
   openKey: string | null
+  aiFilter: string
   onMove: (key: string, category: string) => void
   onOpen: (key: string) => void
   className?: string
@@ -69,7 +71,6 @@ export function StackGraph({
   const { theme } = useTheme()
   const [query, setQuery] = useState('')
   const [aiLinks, setAiLinks] = useState(true)
-  const [toast, setToast] = useState('')
 
   useEffect(() => {
     latest.current = { data, onMove, onOpen }
@@ -88,11 +89,7 @@ export function StackGraph({
           if (key) latest.current.onOpen(key)
         },
         move: (key, category) => {
-          const now = latest.current.data
-          const name = now.items.find((entry) => entry.key === key)?.name
-          const where = now.categories.find((c) => c.id === category)?.name
           latest.current.onMove(key, category)
-          setToast(`Moved ${name} to ${where}`)
         },
       },
     )
@@ -114,14 +111,12 @@ export function StackGraph({
   }, [query])
 
   useEffect(() => {
-    sceneRef.current?.select(openKey)
-  }, [openKey])
+    sceneRef.current?.setAiFilter(aiFilter)
+  }, [aiFilter, theme.id])
 
   useEffect(() => {
-    if (!toast) return
-    const id = window.setTimeout(() => setToast(''), 2600)
-    return () => window.clearTimeout(id)
-  }, [toast])
+    sceneRef.current?.select(openKey)
+  }, [openKey])
 
   const aiName = new Map(data.ais.map((ai) => [ai.id, ai.name]))
 
@@ -176,7 +171,7 @@ export function StackGraph({
                     >
                       {item.name}, {KIND_WORD[item.kind]},{' '}
                       {item.ais.map((id) => aiName.get(id)).join(' + ') ||
-                        'Not in an AI yet'}
+                        'No AI yet'}
                     </button>
                   </li>
                 ))}
@@ -288,15 +283,6 @@ export function StackGraph({
           <Maximize2 className="size-4" aria-hidden="true" />
         </button>
       </div>
-
-      {toast && (
-        <p
-          role="status"
-          className="absolute top-16 left-1/2 -translate-x-1/2 border border-[var(--st-line)] bg-[var(--st-text)] px-3 py-2 text-sm font-semibold whitespace-nowrap text-[var(--st-tile-ink)]"
-        >
-          {toast}
-        </p>
-      )}
     </section>
   )
 }

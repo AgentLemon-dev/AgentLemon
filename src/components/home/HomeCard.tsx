@@ -77,7 +77,7 @@ export function HomeCard({
 }) {
   const likes = item.likes ?? 0
   return (
-    <article className="home-card relative flex h-full min-h-[220px] flex-col gap-3 rounded-[32px] border border-line/55 bg-surface p-6">
+    <article className="home-card relative flex h-full min-h-[220px] flex-col gap-3 rounded-[32px] border border-line/55 bg-surface p-6 min-[1600px]:min-h-55 min-[1600px]:rounded-3xl">
       <div className="flex items-center gap-2">
         <KindDots kind={item.kind} />
         <span className="eyebrow text-accent-fg">{KIND_LABEL[item.kind]}</span>
@@ -90,11 +90,11 @@ export function HomeCard({
         )}
       </div>
 
-      <h3 className="text-[20px] leading-[1.25] font-semibold tracking-[-0.02em]">
+      <h3 className="text-[20px] leading-[1.25] font-semibold tracking-[-0.02em] min-[1600px]:text-[1.25rem]">
         {/* The stretched link makes the whole card one click target. */}
         <Link
           to={item.to}
-          className="after:absolute after:inset-0 after:rounded-[32px] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[var(--lm-accent-text)]"
+          className="after:absolute after:inset-0 after:rounded-[32px] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[var(--lm-accent-text)] min-[1600px]:after:rounded-3xl"
         >
           {item.name}
         </Link>

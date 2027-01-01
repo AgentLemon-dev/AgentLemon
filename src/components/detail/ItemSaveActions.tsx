@@ -19,6 +19,7 @@ import {
   categoryNameProblem,
   moveToCategory,
   workItemKey,
+  workStacks,
   type WorkCategoriesDoc,
 } from '@/lib/workCategories'
 import {
@@ -210,10 +211,10 @@ export function ItemSaveActions({
       ? categoryNameProblem(categoryDoc, newName)
       : null
   const problemText: Record<string, string> = {
-    blank: 'Type a name for the new category.',
+    blank: 'Type a name for the new stack.',
     too_long: 'Keep the name to 36 characters.',
-    reserved: '"No category" is taken. Pick another name.',
-    duplicate: 'You already have a category with that name.',
+    reserved: 'That name is reserved for Stacks. Pick another name.',
+    duplicate: 'You already have a stack with that name.',
   }
 
   async function confirm() {
@@ -291,14 +292,14 @@ export function ItemSaveActions({
 
   const done = !!copy
   const stackList = stacks && stacks !== 'none' ? stacks.stacks : []
-  const categoryList = categoryDoc?.categories ?? []
+  const categoryList = categoryDoc ? workStacks(categoryDoc) : []
   const summary = [
     category === NEW
-      ? newName.trim() || 'New category'
+      ? newName.trim() || 'New stack'
       : category === UNSORTED
-        ? 'No category'
+        ? 'No stack'
         : (categoryList.find((entry) => entry.id === category)?.name ??
-          'No category'),
+          'No stack'),
     ticked.length
       ? 'on ' +
         stackList
@@ -368,32 +369,31 @@ export function ItemSaveActions({
                 </div>
               )}
               <fieldset>
-                <legend className={legend}>1. Which category?</legend>
+                <legend className={legend}>1. Which stack?</legend>
                 {categories === null ? (
                   <p className="px-4 py-2 text-fg-muted" role="status">
                     Loading…
                   </p>
                 ) : (
                   <ul>
-                    {[
-                      { id: UNSORTED, name: 'No category' },
-                      ...categoryList,
-                    ].map((entry) => (
-                      <li key={entry.id}>
-                        <label className={row}>
-                          <input
-                            type="radio"
-                            name="save-category"
-                            checked={category === entry.id}
-                            onChange={() => setCategory(entry.id)}
-                            className="size-5 shrink-0 accent-fg"
-                          />
-                          <span className="font-semibold [overflow-wrap:anywhere]">
-                            {entry.name}
-                          </span>
-                        </label>
-                      </li>
-                    ))}
+                    {[{ id: UNSORTED, name: 'No stack' }, ...categoryList].map(
+                      (entry) => (
+                        <li key={entry.id}>
+                          <label className={row}>
+                            <input
+                              type="radio"
+                              name="save-category"
+                              checked={category === entry.id}
+                              onChange={() => setCategory(entry.id)}
+                              className="size-5 shrink-0 accent-fg"
+                            />
+                            <span className="font-semibold [overflow-wrap:anywhere]">
+                              {entry.name}
+                            </span>
+                          </label>
+                        </li>
+                      ),
+                    )}
                     {categoryDoc && (
                       <li>
                         <label className={row}>
@@ -404,7 +404,7 @@ export function ItemSaveActions({
                             onChange={() => setCategory(NEW)}
                             className="size-5 shrink-0 accent-fg"
                           />
-                          <span className="text-fg-muted">+ New category</span>
+                          <span className="text-fg-muted">+ New stack</span>
                         </label>
                         {category === NEW && (
                           <div className="px-4 pb-2">
@@ -413,7 +413,7 @@ export function ItemSaveActions({
                               value={newName}
                               autoFocus
                               maxLength={60}
-                              aria-label="New category name"
+                              aria-label="New stack name"
                               placeholder="For example, Marketing"
                               onChange={(event) =>
                                 setNewName(event.target.value)
@@ -447,7 +447,7 @@ export function ItemSaveActions({
                   <p className="px-4 py-3 text-fg-muted">
                     No AIs set up yet.{' '}
                     <Link to="/stacks" className={textLink}>
-                      Set up stacks
+                      Set up your AIs
                     </Link>{' '}
                     to load it in an AI. It still goes to My items.
                   </p>
