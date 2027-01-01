@@ -1,6 +1,7 @@
 import {
   doc,
   getDoc,
+  getDocFromServer,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -24,6 +25,28 @@ export async function getProfileStacks(owner: string): Promise<PublicStack[]> {
     return snap.exists() ? parsePublicStacks(snap.data()) : []
   } catch {
     return []
+  }
+}
+
+export type FreshProfileStackResult =
+  | { status: 'ok'; stack: PublicStack }
+  | { status: 'missing' }
+  | { status: 'error' }
+
+/** Reads one shared stack fresh from the server, telling missing apart from error. */
+export async function fetchFreshProfileStack(
+  owner: string,
+  stackId: string,
+): Promise<FreshProfileStackResult> {
+  if (!owner || owner.includes('/')) return { status: 'missing' }
+  const { db } = await parts()
+  try {
+    const snap = await getDocFromServer(doc(db, 'profile_stacks', owner))
+    if (!snap.exists()) return { status: 'missing' }
+    const found = parsePublicStacks(snap.data()).find((s) => s.id === stackId)
+    return found ? { status: 'ok', stack: found } : { status: 'missing' }
+  } catch {
+    return { status: 'error' }
   }
 }
 
