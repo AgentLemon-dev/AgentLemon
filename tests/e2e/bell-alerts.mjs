@@ -4,6 +4,7 @@
 // Shots go to AGENTLEMON_SHOTS.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { mkdir } from 'node:fs/promises'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
@@ -36,6 +37,45 @@ async function person(handle, name) {
   })
   await db.doc(`handles/${handle}`).set({ uid })
   return uid
+}
+
+async function signIn(page, handle) {
+  await page.goto(`${preview}/skills/new`)
+  await page.locator('input[type=email]').fill(`${handle}@example.com`)
+  await page.locator('input[type=password]').fill(password)
+  await page.locator('button[type=submit]').click()
+  await page.locator('input[type=email]').waitFor({ state: 'detached' })
+}
+
+async function signOut(page) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: 'Sign out?' })
+  await confirmation.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+}
+
+async function seedBellSeen(uid) {
+  await db.doc(`users/${uid}/private/bell_seen`).set({
+    bell_seen_schema_version: 1,
+    saved: {},
+    first_seen: {},
+    updated_at: new Date().toISOString(),
+  })
+}
+
+async function seedPulledSkill(reviewStatus) {
+  await db.doc(`skills/${skillId}`).set({
+    id: skillId,
+    name: 'Binomial option pricing',
+    visibility: 'public',
+    review_status: reviewStatus,
+    stats: { updated_at: new Date().toISOString() },
+  })
+  await db.doc('pulled_items/current').set({
+    keys: [`skill:${skillId}`],
+    updated_at: new Date().toISOString(),
+  })
 }
 
 for (const width of [1440, 375]) {
@@ -113,6 +153,281 @@ for (const width of [1440, 375]) {
     assert.deepEqual(errors, [])
   })
 }
+
+for (const [width, theme] of [
+  [1440, 'light'],
+  [1440, 'dark'],
+  [375, 'light'],
+  [375, 'dark'],
+]) {
+  test(`Restored saved-copy notice, ${width}px ${theme}, and account isolation`, async (t) => {
+    const browser = await chromium.launch({
+      channel: process.env.CHROME_CHANNEL,
+    })
+    t.after(() => browser.close())
+    const stamp = String(Date.now()).slice(-6)
+    const firstHandle = `restore-${width}-${stamp}`
+    const secondHandle = `never-warned-${width}-${stamp}`
+    const uid = await person(firstHandle, 'Restore Person')
+    const otherUid = await person(secondHandle, 'Other Person')
+    await seedBellSeen(uid)
+    await seedBellSeen(otherUid)
+    await seedPulledSkill('pending')
+    await db.doc(`liked/${uid}`).set({
+      items: [`skill:${skillId}`],
+      visibility: 'private',
+      updated_at: FieldValue.serverTimestamp(),
+    })
+    await db.doc(`liked/${otherUid}`).set({
+      items: [`skill:${skillId}`],
+      visibility: 'private',
+      updated_at: FieldValue.serverTimestamp(),
+    })
+    const copyId = `my-copy-${stamp}`
+    await db.doc(`skills/${copyId}`).set({
+      id: copyId,
+      owner_uid: uid,
+      visibility: 'private',
+      review_status: 'pending',
+    })
+    await db.doc(`users/${uid}/private/saved_copies`).set({
+      saved_copies_schema_version: 1,
+      updated_at: new Date().toISOString(),
+      copies: {
+        [`skill:${copyId}`]: {
+          source: `skill:${skillId}`,
+          version: '1.0.0',
+          name: 'Binomial option pricing',
+          author: firstHandle,
+          follow: false,
+          saved_at: new Date().toISOString(),
+        },
+      },
+    })
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+    })
+    await context.addInitScript((selectedTheme) => {
+      localStorage.setItem('agentlemon.firstVisit.seen', '1')
+      localStorage.setItem(
+        'agentlemon.theme',
+        selectedTheme === 'dark' ? 't5' : 't1',
+      )
+    }, theme)
+    const page = await context.newPage()
+    page.setDefaultTimeout(12000)
+    await signIn(page, firstHandle)
+    await page.goto(`${preview}/skills/${skillId}`)
+    await page.getByRole('button', { name: 'Updates, 1 new' }).waitFor()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+    const panel = page.getByRole('dialog', { name: 'Updates' })
+    await panel.getByText('The original was removed as harmful.').waitFor()
+    await panel.getByRole('button', { name: 'Dismiss' }).click()
+    await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+
+    // An approved edit stays locked while its key remains on the removed list.
+    await db.doc(`skills/${skillId}`).update({ review_status: 'approved' })
+    await page.reload()
+    await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+    assert.equal(
+      await page
+        .getByText('This was restored. Your saved copy is unlocked.')
+        .count(),
+      0,
+    )
+
+    // Removing the key unlocks the existing copy, even if the original is gone.
+    await db.doc(`skills/${skillId}`).delete()
+    await db.doc('pulled_items/current').set({
+      keys: [],
+      updated_at: new Date().toISOString(),
+    })
+    await page.reload()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).waitFor()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+    const restored = page.getByRole('dialog', { name: 'Updates' })
+    const restoredText = restored.getByText(
+      'This was restored. Your saved copy is unlocked.',
+    )
+    await restoredText.waitFor()
+    await restored.getByRole('link', { name: 'Open My items' }).waitFor()
+    await restored.getByRole('button', { name: 'Dismiss' }).waitFor()
+    assert.equal(
+      await restored
+        .getByText('This was restored. You can use it again.')
+        .count(),
+      0,
+    )
+    const label = restored.getByText('restored', { exact: true })
+    assert.ok(await label.isVisible())
+    assert.doesNotMatch(await label.getAttribute('class'), /danger/)
+    if (shots) {
+      await mkdir(shots, { recursive: true })
+      await page.screenshot({
+        path: `${shots}/restored-bell-${width}-${theme}.png`,
+      })
+    }
+
+    await signOut(page)
+    await signIn(page, secondHandle)
+    await page.goto(`${preview}/skills/${skillId}`)
+    await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+    await page.getByRole('button', { name: 'Updates, nothing new' }).click()
+    assert.equal(
+      await page
+        .getByText('This was restored. Your saved copy is unlocked.')
+        .count(),
+      0,
+    )
+    assert.equal(
+      await page.getByText('This was restored. You can use it again.').count(),
+      0,
+    )
+    await signOut(page)
+    await signIn(page, firstHandle)
+    await page.goto(`${preview}/skills/${skillId}`)
+    await page.getByRole('button', { name: 'Updates, 1 new' }).waitFor()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+    await page
+      .getByText('This was restored. Your saved copy is unlocked.')
+      .waitFor()
+    await page.getByRole('button', { name: 'Dismiss' }).click()
+    await page.reload()
+    await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+
+    // A second remove/restore cycle can notify again in the same browser.
+    await seedPulledSkill('pending')
+    await page.reload()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).waitFor()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+    await page.getByText('The original was removed as harmful.').waitFor()
+    await page.getByRole('button', { name: 'Dismiss' }).click()
+    await db.doc(`skills/${skillId}`).delete()
+    await db.doc('pulled_items/current').set({
+      keys: [],
+      updated_at: new Date().toISOString(),
+    })
+    await page.reload()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).waitFor()
+    await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+    await page
+      .getByText('This was restored. Your saved copy is unlocked.')
+      .waitFor()
+    await db.doc('pulled_items/current').set({
+      keys: [],
+      updated_at: new Date().toISOString(),
+    })
+  })
+}
+
+test('a liked item that is public again gets the use notice; a missing item does not', async (t) => {
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL,
+  })
+  t.after(() => browser.close())
+  const stamp = String(Date.now()).slice(-6)
+  const handle = `liked-restore-${stamp}`
+  const uid = await person(handle, 'Liked Person')
+  await seedBellSeen(uid)
+  await seedPulledSkill('pending')
+  await db.doc(`liked/${uid}`).set({
+    items: [`skill:${skillId}`],
+    visibility: 'private',
+    updated_at: FieldValue.serverTimestamp(),
+  })
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  })
+  await context.addInitScript(() =>
+    localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+  )
+  const page = await context.newPage()
+  page.setDefaultTimeout(12000)
+  await signIn(page, handle)
+  await page.goto(`${preview}/skills/${skillId}`)
+  await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+  await page.getByText('You liked this. It was removed as harmful.').waitFor()
+  await db.doc(`skills/${skillId}`).update({ review_status: 'approved' })
+  await db.doc('pulled_items/current').set({
+    keys: [],
+    updated_at: new Date().toISOString(),
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Updates, 1 new' }).waitFor()
+  await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+  await page.getByText('This was restored. You can use it again.').waitFor()
+  assert.equal(
+    await page.getByRole('link', { name: 'Open My items' }).count(),
+    0,
+  )
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+
+  await seedPulledSkill('pending')
+  await page.reload()
+  await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+  await page.getByText('You liked this. It was removed as harmful.').waitFor()
+  await db.doc(`skills/${skillId}`).delete()
+  await db.doc('pulled_items/current').set({
+    keys: [],
+    updated_at: new Date().toISOString(),
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+})
+
+test('blocked browser storage cannot turn a removal into a restore notice', async (t) => {
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL,
+  })
+  t.after(() => browser.close())
+  const stamp = String(Date.now()).slice(-6)
+  const handle = `blocked-storage-${stamp}`
+  const uid = await person(handle, 'Storage Person')
+  await seedBellSeen(uid)
+  await seedPulledSkill('pending')
+  await db.doc(`liked/${uid}`).set({
+    items: [`skill:${skillId}`],
+    visibility: 'private',
+    updated_at: FieldValue.serverTimestamp(),
+  })
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  })
+  await context.addInitScript(() => {
+    localStorage.setItem('agentlemon.firstVisit.seen', '1')
+    const get = Storage.prototype.getItem
+    const set = Storage.prototype.setItem
+    Storage.prototype.getItem = function (key) {
+      if (key.startsWith('agentlemon.bell.pulled-history.'))
+        throw new DOMException('Storage blocked')
+      return get.call(this, key)
+    }
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('agentlemon.bell.pulled-history.'))
+        throw new DOMException('Storage blocked')
+      return set.call(this, key, value)
+    }
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(12000)
+  await signIn(page, handle)
+  await page.goto(`${preview}/skills/${skillId}`)
+  await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+  await page.getByText('You liked this. It was removed as harmful.').waitFor()
+  await db.doc(`skills/${skillId}`).update({ review_status: 'approved' })
+  await db.doc('pulled_items/current').set({
+    keys: [],
+    updated_at: new Date().toISOString(),
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
+  assert.equal(
+    await page.getByText('This was restored. You can use it again.').count(),
+    0,
+  )
+})
 
 for (const width of [1440, 375]) {
   test(`New follower alert on a public account at ${width}px`, async (t) => {

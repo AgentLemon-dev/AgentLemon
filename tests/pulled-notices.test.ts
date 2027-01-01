@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  dismissRestoredPulled,
   findPulledNotices,
+  listRestoredPulled,
   loadDismissedPulled,
+  loadPulledHistory,
+  reconcilePulledHistory,
   saveDismissedPulled,
+  savePulledHistory,
 } from '../src/lib/pulledNotices'
 import { restoredKeys } from '../src/lib/pulledState'
 
@@ -92,4 +97,174 @@ test('releasing everything forgets the dismissals', () => {
   saveDismissedPulled('me', new Set(['skill:bad']))
   loadDismissedPulled('me', new Set())
   assert.equal(loadDismissedPulled('me', new Set(['skill:bad'])).size, 0)
+})
+
+test('a shown removal can restore once, even after its removal notice was dismissed', () => {
+  const stored = new Map<string, string>()
+  Object.assign(globalThis, {
+    window: {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+      },
+    },
+  })
+  const warning = find({ ...none, liked: ['skill:bad'] })[0]!
+  saveDismissedPulled('me', new Set(['skill:bad']))
+  let history = reconcilePulledHistory(
+    {},
+    new Set(['skill:bad']),
+    [warning],
+    new Map(),
+    'removed',
+  )
+  savePulledHistory('me', history)
+  history = reconcilePulledHistory(
+    loadPulledHistory('me'),
+    new Set(),
+    [],
+    new Map([['skill:bad', 'use']]),
+    'restored',
+  )
+  savePulledHistory('me', history)
+  assert.equal(listRestoredPulled(history)[0]?.how, 'use')
+  dismissRestoredPulled('me', 'skill:bad')
+  assert.deepEqual(listRestoredPulled(loadPulledHistory('me')), [])
+
+  const nextWarning = find({ ...none, liked: ['skill:bad'] })[0]!
+  history = reconcilePulledHistory(
+    loadPulledHistory('me'),
+    new Set(['skill:bad']),
+    [nextWarning],
+    new Map(),
+    'removed-again',
+  )
+  history = reconcilePulledHistory(
+    history,
+    new Set(),
+    [],
+    new Map([['skill:bad', 'use']]),
+    'restored-again',
+  )
+  assert.equal(listRestoredPulled(history)[0]?.at, 'restored-again')
+})
+
+test('restoration waits for the list to release the item and for public access', () => {
+  const warning = find({ ...none, liked: ['skill:bad'] })[0]!
+  const removed = reconcilePulledHistory(
+    {},
+    new Set(['skill:bad']),
+    [warning],
+    new Map(),
+    'removed',
+  )
+  assert.equal(
+    listRestoredPulled(
+      reconcilePulledHistory(
+        removed,
+        new Set(['skill:bad']),
+        [],
+        new Map([['skill:bad', 'use']]),
+        'still-locked',
+      ),
+    ).length,
+    0,
+  )
+  assert.deepEqual(
+    reconcilePulledHistory(
+      removed,
+      new Set(),
+      [],
+      new Map([['skill:bad', null]]),
+      'not-public',
+    ),
+    {},
+  )
+  assert.equal(
+    reconcilePulledHistory(removed, new Set(), [], new Map(), 'read-failed')[
+      'skill:bad'
+    ]?.state,
+    'removed',
+  )
+  assert.equal(
+    reconcilePulledHistory(
+      removed,
+      new Set(),
+      [],
+      new Map([['skill:bad', 'copy']]),
+      'copy-unlocked',
+    )['skill:bad']?.restoredHow,
+    'copy',
+  )
+})
+
+test('a failed removed-list read never advances warning history', () => {
+  const warning = find({ ...none, pinned: new Set(['skill:bad']) })[0]!
+  const history = reconcilePulledHistory(
+    {},
+    new Set(['skill:bad']),
+    [warning],
+    new Map(),
+    'removed',
+  )
+  assert.deepEqual(
+    reconcilePulledHistory(
+      history,
+      new Set(),
+      [],
+      new Map([['skill:bad', 'use']]),
+      'failed-read',
+      false,
+    ),
+    history,
+  )
+})
+
+test('removal history belongs to each account in the shared browser', () => {
+  const stored = new Map<string, string>()
+  Object.assign(globalThis, {
+    window: {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+      },
+    },
+  })
+  const warning = find({ ...none, liked: ['skill:bad'] })[0]!
+  const history = reconcilePulledHistory(
+    {},
+    new Set(['skill:bad']),
+    [warning],
+    new Map(),
+    'removed',
+  )
+  savePulledHistory('account-a', history)
+  assert.equal(loadPulledHistory('account-a')['skill:bad']?.state, 'removed')
+  assert.deepEqual(loadPulledHistory('account-b'), {})
+})
+
+test('blocked browser storage cannot invent a restore warning', () => {
+  Object.assign(globalThis, {
+    window: {
+      localStorage: {
+        getItem: () => {
+          throw new Error('blocked')
+        },
+        setItem: () => {
+          throw new Error('blocked')
+        },
+      },
+    },
+  })
+  assert.deepEqual(loadPulledHistory('me'), {})
+  savePulledHistory('me', {
+    'skill:bad': {
+      kind: 'skill',
+      id: 'bad',
+      name: 'Bad skill',
+      how: 'liked',
+      state: 'removed',
+    },
+  })
+  assert.deepEqual(listRestoredPulled(loadPulledHistory('me')), [])
 })
