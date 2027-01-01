@@ -215,7 +215,7 @@ export function stackById(doc: StacksDoc, id: string): Stack | undefined {
  * "unsorted" (an empty `stacks` array, and the id 'unsorted' in the page);
  * only this label changed.
  */
-export const BENCH_LABEL = 'Not in an AI yet'
+export const BENCH_LABEL = 'No AI yet'
 
 export function stackName(doc: StacksDoc, id: string | null | undefined) {
   return (id && stackById(doc, id)?.name) || BENCH_LABEL
@@ -761,19 +761,17 @@ export function emptyStacksDoc(now: number | Date | string): StacksDoc {
 export function createStarterDoc(
   items: readonly StackItem[],
   now: number | Date | string,
+  apps: readonly StackApp[] = ['claude', 'chatgpt'],
 ): StacksDoc {
   const at = iso(now)
   let doc = emptyStacksDoc(at)
-  const claude = newStack(doc, 'claude')
-  doc = { ...doc, stacks: [claude] }
-  const chatgpt = newStack(doc, 'chatgpt')
-  doc = { ...doc, stacks: [claude, chatgpt] }
+  for (const app of apps)
+    doc = { ...doc, stacks: [...doc.stacks, newStack(doc, app)] }
   doc = { ...doc, rules: defaultRules(doc.stacks) }
   const placements: Record<string, Placement> = {}
   for (const item of items.slice(0, MAX_PLACEMENTS)) {
     const origin = item.origin_app
-    const target =
-      origin === 'claude' ? claude.id : origin === 'chatgpt' ? chatgpt.id : null
+    const target = doc.stacks.find((ai) => ai.app === origin)?.id
     placements[itemKey(item.kind, item.id)] = {
       stacks: target ? [target] : [],
       placed_by: 'rule',
@@ -1812,10 +1810,22 @@ export function renameItem(
   to: ItemKey,
   now: number | Date | string,
 ): StacksDoc {
+  if (from === to) return doc
   const placement = placementOf(doc, from)
-  if (!placement || from === to) return doc
+  const updated_at = new Date(now).toISOString()
   const placements = { ...doc.placements }
-  delete placements[from]
-  placements[to] = { ...placement, updated_at: new Date(now).toISOString() }
-  return assertCaps({ ...doc, placements })
+  let changed = false
+  if (placement) {
+    delete placements[from]
+    placements[to] = { ...placement, updated_at }
+    changed = true
+  }
+  for (const [key, current] of Object.entries(placements)) {
+    if (!current.members || !Object.hasOwn(current.members, from)) continue
+    const members = { ...current.members, [to]: current.members[from] }
+    delete members[from]
+    placements[key as ItemKey] = { ...current, members, updated_at }
+    changed = true
+  }
+  return changed ? assertCaps({ ...doc, placements }) : doc
 }

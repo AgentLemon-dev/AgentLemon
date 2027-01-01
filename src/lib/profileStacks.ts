@@ -1,14 +1,5 @@
-/**
- * Public stacks on a profile (README section 4, 2026-12-12). A public stack is
- * a published snapshot: its name, color and app, and the keys of the PUBLIC
- * items it holds (your own items that are already public, plus items you
- * pinned from others). Private items never appear, and the stacks document
- * itself stays owner-only. A stack is public when it is listed in
- * `profile_stacks/{uid}`; no field was added to any existing record.
- */
 import { parseKey, SAVED_KEY_MAX, type SavedKey } from './profileSaves'
-import type { StackPinsDoc } from './stackPins'
-import type { StackApp, StackColor, StacksDoc } from '../types/stack'
+import type { StackApp, StackColor } from '../types/stack'
 
 export const PUBLIC_STACKS_MAX = 12
 export const PUBLIC_STACK_ITEMS_MAX = 100
@@ -19,6 +10,7 @@ export interface PublicStack {
   app: StackApp
   color: StackColor
   items: SavedKey[]
+  pending?: SavedKey[]
 }
 
 const APPS: StackApp[] = [
@@ -58,49 +50,49 @@ export function parsePublicStacks(
       !Array.isArray(s.items)
     )
       continue
+    const items = s.items.filter(isSavedKey).slice(0, PUBLIC_STACK_ITEMS_MAX)
+    const pending = Array.isArray(s.pending)
+      ? s.pending.filter(isSavedKey).filter((key) => items.includes(key))
+      : []
     out.push({
       id: s.id.slice(0, 60),
       name: s.name,
       app: s.app as StackApp,
       color: s.color as StackColor,
-      items: s.items
-        .filter(
-          (key): key is SavedKey =>
-            typeof key === 'string' &&
-            key.length <= SAVED_KEY_MAX &&
-            parseKey(key) !== null,
-        )
-        .slice(0, PUBLIC_STACK_ITEMS_MAX),
+      items,
+      ...(pending.length > 0 && { pending }),
     })
   }
   return out
 }
 
-/**
- * The snapshot of one stack. `publicKeys` holds every public item's key
- * (`skill:<id>`), so an own item is included only when it is public.
- */
-export function buildPublicStack(
-  doc: StacksDoc,
-  stackId: string,
-  pins: StackPinsDoc | null,
-  publicKeys: ReadonlySet<string>,
-): PublicStack | null {
-  const stack = doc.stacks.find((entry) => entry.id === stackId)
-  if (!stack) return null
-  const keys = new Set<string>()
-  for (const [key, placement] of Object.entries(doc.placements))
-    if (placement.stacks.includes(stackId) && publicKeys.has(key)) keys.add(key)
-  for (const [key, pin] of Object.entries(pins?.pins ?? {}))
-    if (pin.stacks.includes(stackId)) keys.add(key)
-  return {
-    id: stack.id,
-    name: stack.name,
-    app: stack.app,
-    color: stack.color,
-    items: [...keys].sort().slice(0, PUBLIC_STACK_ITEMS_MAX) as SavedKey[],
-  }
+function isSavedKey(key: unknown): key is SavedKey {
+  return (
+    typeof key === 'string' &&
+    key.length <= SAVED_KEY_MAX &&
+    parseKey(key) !== null
+  )
 }
 
-export const sameStack = (a: PublicStack, b: PublicStack) =>
-  JSON.stringify(a) === JSON.stringify(b)
+export const sharedStackId = (categoryId: string) => `work:${categoryId}`
+export const isCategoryShare = (id: string) =>
+  /^work:c[A-Za-z0-9]{1,23}$/.test(id)
+
+export function categoryShare(
+  category: { id: string; name: string },
+  keys: readonly string[],
+  pendingKeys: ReadonlySet<string>,
+): PublicStack {
+  const items = [...new Set(keys.filter(isSavedKey))]
+    .sort()
+    .slice(0, PUBLIC_STACK_ITEMS_MAX)
+  const pending = items.filter((key) => pendingKeys.has(key))
+  return {
+    id: sharedStackId(category.id),
+    name: category.name,
+    app: 'other',
+    color: 'teal',
+    items,
+    ...(pending.length > 0 && { pending }),
+  }
+}

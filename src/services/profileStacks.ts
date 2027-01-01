@@ -1,4 +1,11 @@
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import {
+  doc,
+  getDoc,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore'
 import { parsePublicStacks, type PublicStack } from '../lib/profileStacks'
 
 async function parts() {
@@ -28,4 +35,49 @@ export async function saveProfileStacks(stacks: PublicStack[]): Promise<void> {
     stacks,
     updated_at: serverTimestamp(),
   })
+}
+
+export async function watchOwnProfileStacks(
+  receive: (stacks: PublicStack[]) => void,
+  failed: () => void,
+) {
+  const { db, uid } = await parts()
+  if (!uid) return () => {}
+  return onSnapshot(
+    doc(db, 'profile_stacks', uid),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites)
+        receive(parsePublicStacks(snap.data()))
+    },
+    failed,
+  )
+}
+
+/** Update one owner's shares without overwriting another tab or a name verdict. */
+export async function changeProfileStacks(
+  edit: (latest: PublicStack[]) => PublicStack[],
+) {
+  const { db, uid } = await parts()
+  if (!uid) throw new Error('Sign in to share a stack.')
+  const ref = doc(db, 'profile_stacks', uid)
+  const result = await runTransaction(db, async (tx) => {
+    const before = parsePublicStacks((await tx.get(ref)).data())
+    const after = edit(before)
+    if (JSON.stringify(before) !== JSON.stringify(after))
+      tx.set(ref, { stacks: after, updated_at: serverTimestamp() })
+    return { before, after }
+  })
+  if (
+    result.after.some(
+      (entry) =>
+        !result.before.some(
+          (old) => old.id === entry.id && old.name === entry.name,
+        ),
+    )
+  )
+    void import('./wakeJobs').then(({ wakeJobs }) =>
+      wakeJobs({ kind: 'stack' }),
+    )
+  return result.after
 }

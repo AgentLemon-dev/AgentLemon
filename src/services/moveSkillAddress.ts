@@ -74,19 +74,24 @@ export async function moveItemAddress(
   } catch {
     return keep('Its stack and category places could not be moved.')
   }
-  const oldRef = { kind, id: from, version } as ItemRef
-  try {
-    const uses = await councils.findCouncilUses(oldRef)
-    if (uses.public.length)
-      return keep('A public council still uses the old address.')
-    if (uses.owner.length)
-      await councils.replaceCouncilMembers(uses.owner, oldRef, {
-        kind: 'skill',
-        id: to,
-        version,
-      })
-  } catch {
-    return keep('Your councils that use it could not be updated.')
+  if (kind !== 'council') {
+    const oldRef = { kind, id: from, version } satisfies ItemRef
+    try {
+      const uses = await councils.findCouncilUses(oldRef)
+      if (uses.public.length)
+        return keep('A public council still uses the old address.')
+      if (uses.owner.length) {
+        const { staged } = await councils.replaceCouncilMembers(
+          uses.owner,
+          oldRef,
+          { ...oldRef, id: to },
+        )
+        if (staged.length)
+          return keep('A council’s new member address is still under review.')
+      }
+    } catch {
+      return keep('Your councils that use it could not be updated.')
+    }
   }
   try {
     await remove(from)

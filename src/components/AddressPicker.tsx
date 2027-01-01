@@ -99,7 +99,7 @@ export function AddressPicker({
       {moving && (
         <p className="text-xs text-fg-muted">
           Saving moves it from <code className="font-mono">{moving}</code> to
-          this address. Its stacks, category and councils come along, and the
+          this address. Its stack, AI coverage and councils come along, and the
           old address is deleted.
         </p>
       )}
