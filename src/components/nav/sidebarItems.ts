@@ -48,6 +48,8 @@ interface AdminItemOptions {
   founder: boolean
   newDemoRequests: number | null
   newBugReports: number | null
+  /** Open requests to look again at a removed item. Hidden when none. */
+  reviewRequests?: number
 }
 
 /** Management links shared by the desktop Admin and phone More panels. */
@@ -67,6 +69,7 @@ export function adminItems(options: AdminItemOptions): SidebarItem[] {
       to: '/review',
       label: 'Review queue',
       icon: ClipboardCheck,
+      badge: options.reviewRequests || null,
     })
   if (options.isAdmin)
     items.push({

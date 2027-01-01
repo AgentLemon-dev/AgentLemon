@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { describeAuthError } from '@/auth/authErrors'
+import { useAskedTotal } from '@/lib/askedCounts'
 import type { AuthUser } from '@/lib/auth'
 import { isDemoFounder } from '@/lib/demoRequest'
 import { isNewSignIn } from '@/lib/testAccounts'
@@ -27,6 +28,10 @@ import { EmailVerificationReminder } from './EmailVerificationReminder'
 import { SignOutButton } from './SignOutButton'
 
 const DESKTOP_MENU = '(min-width: 48rem)'
+
+// The count costs reads, so opening the menu again soon after reuses it.
+const ASKED_FRESH_MS = 5 * 60_000
+let askedReadAt = 0
 
 const resetByUser = new Map<string, Promise<void>>()
 function testAccountReset(user: AuthUser): Promise<void> {
@@ -245,6 +250,20 @@ function SignedInControl({
     }
   }, [shouldCheckAdmin, uid])
 
+  // Read only when an admin opens a menu that shows the number.
+  const reviewRequests = useAskedTotal()
+  useEffect(() => {
+    if (!isAdmin || panel === null) return
+    if (Date.now() - askedReadAt < ASKED_FRESH_MS) return
+    askedReadAt = Date.now()
+    // Without the number the link still works, so a failure is quiet.
+    void import('@/services/removedItems')
+      .then((s) => s.loadAsked())
+      .catch(() => {
+        askedReadAt = 0
+      })
+  }, [isAdmin, panel])
+
   // A listed test account wipes itself at sign-in, even with the sidebar closed.
   useEffect(() => {
     void testAccountReset(user)
@@ -256,6 +275,7 @@ function SignedInControl({
     founder,
     newDemoRequests: newCount,
     newBugReports: newBugCount,
+    reviewRequests,
   }
   const management = adminItems(adminOptions)
 

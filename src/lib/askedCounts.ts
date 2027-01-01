@@ -37,6 +37,12 @@ function subscribe(listener: () => void) {
   }
 }
 
+/** Every open request, for the Review queue link in the menu. */
+export function useAskedTotal(): number {
+  const count = () => asked.size
+  return useSyncExternalStore(subscribe, count, count)
+}
+
 export function useAskedCount(kind: CopyKind): number {
   const count = () => askedCount(kind)
   return useSyncExternalStore(subscribe, count, count)
