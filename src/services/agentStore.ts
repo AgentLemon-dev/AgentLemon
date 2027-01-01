@@ -26,6 +26,8 @@ import type { ReviewStatus } from './agents'
 import { compareVersions } from '../lib/semver'
 import { requireShareable, reviewedVisibility } from '../lib/publishingPrivacy'
 import { markExportChange } from './firestore'
+import { retiredRef, retirement } from './retiredAddresses'
+import { isReservedId } from '../lib/reservedIds'
 import { buildAgentRecord, type RecordIdentity } from './itemRecords'
 
 export function createAgentStore(db: Firestore, uid: string) {
@@ -163,7 +165,12 @@ export function createAgentStore(db: Firestore, uid: string) {
           tx.get(agentRef),
           tx.get(profile),
         ])
-        if (agent.exists()) throw new Error('Agent id is taken')
+        // An address someone deleted is never given out again. Sample ids are
+        // left to the rules: only the official account may use one.
+        const used =
+          !isReservedId('agent', manifest.id) &&
+          (await tx.get(await retiredRef(db, 'agent', manifest.id))).exists()
+        if (agent.exists() || used) throw new Error('Agent id is taken')
         if (!person.exists()) throw new Error('Create your profile first')
         tx.set(
           agentRef,
@@ -194,6 +201,8 @@ export function createAgentStore(db: Firestore, uid: string) {
         const current = live.data() as AgentRecord
         if (current.owner_uid !== uid)
           throw new Error('Only the owner can delete this agent')
+        const retire = await retirement(tx, db, uid, 'agent', id)
+        retire()
         tx.delete(target)
         tx.delete(editRef(id))
         if (

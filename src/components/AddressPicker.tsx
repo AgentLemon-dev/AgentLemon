@@ -77,17 +77,19 @@ export function AddressPicker({
       )}
       {status.state === 'moved' && (
         <p className="text-xs text-fg">
-          <code className="font-mono">{status.wanted}</code> is taken
-          {status.sample ? ' by an AgentLemon sample' : ` by another ${noun}`},
+          <code className="font-mono">{status.wanted}</code>{' '}
+          {status.sample ? 'belongs to an AgentLemon sample' : 'has been used'},
           so we suggest <code className="font-mono">{status.id}</code>. Type
           over it to pick your own. Your {noun} keeps its name.
         </p>
       )}
       {status.state === 'taken' && (
         <p className="text-xs text-danger-text">
-          {status.sample ? 'An AgentLemon sample' : `Another public ${noun}`}{' '}
-          already uses <code className="font-mono">{status.id}</code>. Pick
-          another web address.
+          <code className="font-mono">{status.id}</code>{' '}
+          {status.sample
+            ? 'belongs to an AgentLemon sample'
+            : 'has already been used'}
+          . Pick another web address.
         </p>
       )}
       {status.state !== 'taken' &&

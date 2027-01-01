@@ -198,6 +198,7 @@ export async function wipeOwnAccount(uid: string): Promise<string[]> {
     'preferences',
     'stacks',
     'stack_activity',
+    'address_retiring',
     'stack_pins',
     'bell_seen',
     'work_categories',

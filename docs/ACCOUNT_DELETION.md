@@ -113,6 +113,10 @@ Search names of the sample items are never touched (they are not in the database
   review notes of deleted items, and the text of comments that were only hidden.
   Each deletion re-checks inside a transaction, so an item published during the
   sweep keeps its snapshot.
+- **A deleted item's web address is never given out again** (2027-01-01). Deleting
+  writes an empty record named by a hash of `kind:id`. The records cannot be
+  listed or read back, but a signed-in person who guesses an address exactly can
+  confirm it was used and deleted, including one with a username in it.
 - **The sweep runs by itself once a week** (`weekly-cleanup.yml`, Sundays; owner
   decision, README section 4, 2026-12-30). It counts first and deletes nothing
   if there are more than 100 leftovers, or more than 20 deleted items with

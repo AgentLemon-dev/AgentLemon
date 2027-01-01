@@ -46,6 +46,7 @@ import {
   isReservedFor,
 } from '@/lib/reservedIds'
 import { suggestCouncilId } from '@/lib/councilBuilder'
+import { useCheckRetired, useWithRetired } from '@/lib/useRetiredAddresses'
 import { moveItemAddress } from '@/services/moveSkillAddress'
 
 // Only an owner opens the editor, and it brings the Firestore code with it.
@@ -74,6 +75,12 @@ function isPublicMember(detail: MemberStatus | null) {
 }
 const store = () =>
   import('@/services/councilStore').then(({ councilStore }) => councilStore())
+
+/** Tells the share box when its address was used before. */
+function CheckRetired({ id }: { id: string }) {
+  useCheckRetired('council', id)
+  return null
+}
 
 export default function CouncilPage() {
   const { reviewBeforeSharing, publishingReview } =
@@ -105,14 +112,15 @@ export default function CouncilPage() {
     visibility: CouncilRecord['visibility']
     typed: string | null
   } | null>(null)
-  const [publicIds, setPublicIds] = useState<Set<string> | null>(null)
+  const [catalogIds, setPublicIds] = useState<Set<string> | null>(null)
+  const publicIds = useWithRetired('council', catalogIds)
   useEffect(() => {
-    if (!share || publicIds) return
+    if (!share || catalogIds) return
     publicCouncils
       .list()
       .then((list) => setPublicIds(new Set(list.map((c) => c.id))))
       .catch(() => setPublicIds(new Set()))
-  }, [share, publicIds])
+  }, [share, catalogIds])
   useEffect(() => {
     let active = true
     async function loadPublic(): Promise<View> {
@@ -531,13 +539,14 @@ export default function CouncilPage() {
                 )
                 const blocked =
                   !address ||
-                  publicIds === null ||
+                  catalogIds === null ||
                   (address !== owned.id &&
                     addressInUse('council', address, publicIds)) ||
                   isReservedFor('council', address, uid, officialUid) ||
                   !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
                 return (
                   <div className="space-y-3 border-t border-line pt-3">
+                    <CheckRetired id={address} />
                     <AddressPicker
                       inputId="council-address"
                       noun="council"

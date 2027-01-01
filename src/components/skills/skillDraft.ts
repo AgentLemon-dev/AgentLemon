@@ -506,7 +506,10 @@ export function checkDraft(
       ),
     )
   else if (!context.live && context.takenIds?.has(manifest.id))
-    add('id', 'A public skill already uses this id. Choose another one.')
+    add(
+      'id',
+      'A public skill already uses this id, or one did before. Choose another one.',
+    )
   else if (
     context.live &&
     manifest.visibility !== 'private' &&

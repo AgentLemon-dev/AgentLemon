@@ -30,6 +30,8 @@ import {
   type CouncilMemberUse,
 } from '../lib/councilSchema'
 import { buildCouncilEdit } from './itemRecords'
+import { retiredRef, retirement } from './retiredAddresses'
+import { isReservedId } from '../lib/reservedIds'
 import { compareVersions } from '../lib/semver'
 import { nextPatch } from '../lib/studioManifest'
 import { formatItemRef, skillRecordSchema } from '../lib/skillSchema'
@@ -424,7 +426,12 @@ export function createCouncilStore(db: Firestore, uid: string) {
       await certify(value, 'private')
       await runTransaction(db, async (tx) => {
         const target = ref(liveSource, input.id)
-        if ((await tx.get(target)).exists())
+        // An address someone deleted is never given out again. Sample ids are
+        // left to the rules: only the official account may use one.
+        const used =
+          !isReservedId('council', input.id) &&
+          (await tx.get(await retiredRef(db, 'council', input.id))).exists()
+        if ((await tx.get(target)).exists() || used)
           throw new Error('That council ID is taken.')
         tx.set(target, value)
       })
@@ -444,6 +451,8 @@ export function createCouncilStore(db: Firestore, uid: string) {
         const current = checked(live.data(), id)
         if (current.owner_uid !== uid)
           throw new Error('Only the owner can delete a council.')
+        const retire = await retirement(tx, db, uid, 'council', id)
+        retire()
         tx.delete(target)
         tx.delete(ref(editSource, id))
         if (isApproved(current)) mark(tx, liveSource, id)

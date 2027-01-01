@@ -10,6 +10,7 @@ import {
   isReservedId,
   reservedIdMessage,
 } from '../../../src/lib/reservedIds'
+import { retiredPath, type RetiredKind } from '../../../src/lib/retiredAddress'
 import { lintCouncil } from '../../../src/services/councilSafety'
 import { formatItemRef } from '../../../src/lib/skillSchema'
 import type { ItemRef } from '../../../src/types/skill'
@@ -692,10 +693,41 @@ async function councilsPinning(context: Context, target: ItemRef) {
   }
 }
 
+const MEMBERS_PER_COMMIT = 10
+
 const changedDuringSave = () =>
   new Error(
     'This item changed while you were saving it. Reload it from My items before retrying.',
   )
+
+/**
+ * An address someone deleted is never given out again (README section 4,
+ * 2027-01-01). A refused read only happens before the new rules are live.
+ */
+async function usedUp(db: Firestore, kind: RetiredKind, id: string) {
+  return !!(await readableItem(db, await retiredPath(kind, id)))
+}
+
+const refused = (error: unknown) =>
+  error instanceof FirestoreError && error.status === 403
+
+/**
+ * usedUp for many item paths at once. Workers Free allows 50 outgoing
+ * requests, which one read per council member would pass.
+ */
+async function usedUpAmong(db: Firestore, paths: readonly string[]) {
+  const addresses = await Promise.all(
+    paths.map((path) => {
+      const [collection, id] = path.split('/') as [string, string]
+      return retiredPath(collection.slice(0, -1) as RetiredKind, id)
+    }),
+  )
+  const found = await db.present(addresses).catch((error: unknown) => {
+    if (refused(error)) return new Set<string>()
+    throw error
+  })
+  return new Set(paths.filter((_, index) => found.has(addresses[index]!)))
+}
 
 async function saveItem(
   kind: 'agent' | 'skill',
@@ -783,7 +815,13 @@ async function saveItem(
     try {
       await db.put(path, record)
     } catch (error) {
-      if (!(error instanceof FirestoreError && error.conflict)) throw error
+      // Taken, or used up: the rules refuse a deleted item's address. It is
+      // only looked up after a refusal, so a normal save costs no more.
+      if (
+        !(error instanceof FirestoreError && error.conflict) &&
+        !(refused(error) && (await usedUp(db, kind, record.id)))
+      )
+        throw error
       const duplicate = await ownedItem(context, path)
       if (duplicate) return collision(duplicate.fields)
       if (idNote) throw unavailableSave(record.id, person.handle)
@@ -938,7 +976,13 @@ async function saveCouncil(input: unknown, context: Context) {
 
   const prepare = async ({ kind, id, version }: ItemRef) => {
     const path = itemCollection(kind) + '/' + id
-    const existing = await readableItem(db, path)
+    // A refused read is someone else's item, which still holds the address.
+    let unreadable = false
+    const existing = await db.get(path).catch((error: unknown) => {
+      if (!refused(error)) throw error
+      unreadable = true
+      return null
+    })
     if (
       existing?.fields.owner_uid === access.uid &&
       existing.fields.version === version
@@ -973,9 +1017,9 @@ async function saveCouncil(input: unknown, context: Context) {
       time,
       origin,
     ).record
-    return { path, fields }
+    return { path, fields, taken: unreadable || !!existing }
   }
-  const writes: { path: string; fields: object }[] = []
+  const writes: { path: string; fields: object; taken?: boolean }[] = []
   const missing = []
   for (let start = 0; start < council.members.length; start += 4) {
     const prepared = await Promise.all(
@@ -1014,9 +1058,40 @@ async function saveCouncil(input: unknown, context: Context) {
       ),
     )
   }
+  // Grouped commits are not all or nothing, so every new address is looked at
+  // before the first write: a council that will be refused saves no members.
+  if (writes.length > MEMBERS_PER_COMMIT) {
+    const targets = [...writes]
+    if (!current) {
+      const taken = await db.get(path).then(Boolean, (error: unknown) => {
+        if (refused(error)) return true
+        throw error
+      })
+      targets.push({ path, fields: council, taken })
+    }
+    const gone = await usedUpAmong(
+      db,
+      targets.map((target) => target.path),
+    )
+    const blocked = targets.find(
+      (target) => target.taken || gone.has(target.path),
+    )
+    if (blocked)
+      throw unavailableSave(blocked.path.split('/')[1]!, person.handle)
+  }
   try {
+    // The rules look up one record per new member, and one commit may look up
+    // only 20. Members go first in groups; the council last.
+    let first = 0
+    for (; writes.length - first > MEMBERS_PER_COMMIT;) {
+      await db.writeItems(writes.slice(first, first + MEMBERS_PER_COMMIT))
+      first += MEMBERS_PER_COMMIT
+    }
     await db.writeItems(
-      [...writes, { path, fields: council, updateTime: current?.updateTime }],
+      [
+        ...writes.slice(first),
+        { path, fields: council, updateTime: current?.updateTime },
+      ],
       current ? 'council_edits/' + council.id : undefined,
     )
   } catch (error) {
@@ -1025,6 +1100,11 @@ async function saveCouncil(input: unknown, context: Context) {
       const raced = await ownedItem(context, path)
       if (raced) return collision(raced.fields)
       throw unavailableSave()
+    }
+    if (refused(error)) {
+      const paths = [...writes.map((write) => write.path), path]
+      const [gone] = await usedUpAmong(db, paths)
+      if (gone) throw unavailableSave(gone.split('/')[1]!, person.handle)
     }
     throw error
   }

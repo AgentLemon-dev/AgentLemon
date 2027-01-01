@@ -14,6 +14,7 @@ import {
   type DocumentReference,
   type Firestore,
 } from 'firebase-admin/firestore'
+import { retiredPath } from '../src/lib/retiredAddress'
 import type { Auth } from 'firebase-admin/auth'
 import { getStorage } from 'firebase-admin/storage'
 import { erasePictures } from './pictureReview'
@@ -211,15 +212,17 @@ export async function eraseAccount(
         const id = item.id
         count(collection)
         if (dry) continue
+        // The address is never given out again (an empty record, no details).
+        const retired = db.doc(await retiredPath(KIND[collection], id))
         // One transaction re-reads the item and goes on only if it is still
-        // this person's: the address is free once the item is gone, and
-        // someone else may publish there at once. The item, its export marker
+        // this person's. The item, its retired address, its export marker
         // and its review notes change together, so an export that runs in
         // between cannot see the item gone with no marker left.
         const done = await db.runTransaction(async (tx) => {
           const fresh = await tx.get(item.ref)
           if (!fresh.exists || fresh.get('owner_uid') !== uid) return false
           tx.delete(item.ref)
+          tx.set(retired, {})
           if (isLive(fresh.data())) {
             const m = marker(db, collection, id)
             tx.set(m.ref, m.data)

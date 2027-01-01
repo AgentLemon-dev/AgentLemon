@@ -1,4 +1,5 @@
 import { RESERVED_AGENT_IDS } from '../src/lib/reservedIds'
+import { retiredPath } from '../src/lib/retiredAddress'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFile } from 'node:fs/promises'
@@ -192,9 +193,12 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
         }),
       ])
     })
+    // Every outgoing call one request makes. Workers Free allows 50.
+    let upstreamCalls = 0
     const worker = connectorClient({
       project,
       fetch(url, init) {
+        upstreamCalls++
         const upstream = new URL(url)
         if (url.startsWith(TOKEN_ENDPOINT))
           return fetch(
@@ -449,6 +453,94 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
       assert.match(rehomed.id, new RegExp(`^${id}-[a-z0-9]{4}$`))
       assert.match(rehomed.id_note, /is taken, so this private agent was saved/)
     }
+    // A deleted item's address is not given out again: the rules refuse it,
+    // and the connector then saves at a hidden one or says to pick another.
+    const gone = [
+      await retiredPath('agent', 'was-deleted'),
+      await retiredPath('council', 'gone-council'),
+    ]
+    await env.withSecurityRulesDisabled(async (admin) => {
+      for (const path of gone) await setDoc(doc(admin.firestore(), path), {})
+    })
+    const remade = await toolBody(
+      await call(aliceTokens.access_token, 'save_agent', {
+        manifest: { ...replacement, id: 'was-deleted' },
+        save_anyway: true,
+      }),
+    )
+    assert.equal(remade.saved, true)
+    assert.match(remade.id, /^was-deleted-[a-z0-9]{4}$/)
+    await assert.rejects(
+      toolBody(
+        await call(aliceTokens.access_token, 'save_council', {
+          manifest: { ...council, id: 'gone-council' },
+          save_anyway: true,
+        }),
+      ),
+      /use another ID/,
+    )
+
+    // A refused grouped save leaves no members behind.
+    const orphans = Array.from({ length: 12 }, (_, i) => ({
+      ...seed,
+      id: `orphan-member-${i}`,
+    }))
+    await assert.rejects(
+      toolBody(
+        await call(aliceTokens.access_token, 'save_council', {
+          manifest: {
+            ...council,
+            id: 'gone-council',
+            members: orphans.map(({ id, version }, i) => ({
+              ref: { kind: 'agent', id, version },
+              role: 'Check',
+              order: i + 1,
+            })),
+          },
+          member_items: orphans.map((item) => ({
+            kind: 'agent',
+            manifest: item,
+          })),
+          save_anyway: true,
+        }),
+      ),
+      /use another ID/,
+    )
+    await env.withSecurityRulesDisabled(async (admin) => {
+      for (const { id } of orphans)
+        assert.equal(
+          (await getDoc(doc(admin.firestore(), 'agents', id))).exists(),
+          false,
+        )
+    })
+
+    // The largest council with every member new: each member costs the rules
+    // one lookup, so it must still fit within a commit's limit.
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      ...seed,
+      id: `big-member-${i}`,
+    }))
+    upstreamCalls = 0
+    const big = await toolBody(
+      await call(aliceTokens.access_token, 'save_council', {
+        manifest: {
+          ...council,
+          id: 'big-council',
+          members: many.map(({ id, version }, i) => ({
+            ref: { kind: 'agent', id, version },
+            role: 'Check',
+            order: i + 1,
+          })),
+        },
+        member_items: many.map((item) => ({ kind: 'agent', manifest: item })),
+        save_anyway: true,
+      }),
+    )
+    assert.equal(big.saved, true)
+    assert.equal(big.members_saved.length, 20)
+    // Room is left under 50 for the public catalog reads a live save adds.
+    assert.ok(upstreamCalls <= 40, `a 20-member save took ${upstreamCalls}`)
+
     const savedUpdate = await toolBody(
       await call(aliceTokens.access_token, 'save_agent', {
         manifest: replacement,
