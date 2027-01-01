@@ -1,24 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CategoryError, type WorkCategoriesDoc } from '@/lib/workCategories'
+import {
+  CategoryError,
+  categoryErrorMessage,
+  type WorkCategoriesDoc,
+} from '@/lib/workCategories'
 
 export type WorkCategoriesState =
   | { status: 'loading' }
   | { status: 'error'; error: string }
   | { status: 'ready'; doc: WorkCategoriesDoc }
-
-const reasons: Record<string, string> = {
-  blank: 'Enter a name.',
-  too_long: 'Use 36 characters or fewer.',
-  reserved: 'That name is reserved for Stacks.',
-  duplicate: 'You already have a stack with that name.',
-  limit: 'You have reached the limit. Delete a stack first.',
-  missing: 'That stack no longer exists.',
-  changed:
-    'An item moved or was hidden in another tab. Reload Stacks and try again.',
-  hide_limit:
-    'Your Stacks assignments are full. Show a hidden item or move another item to No stack, then try again.',
-  hide_address: 'This item’s address is too long to hide.',
-}
 
 /** Loads `work_categories` once and applies edits through a transaction. */
 export function useWorkCategories(uid: string | null) {
@@ -67,7 +57,7 @@ export function useWorkCategories(uid: string | null) {
     } catch (failure) {
       setProblem(
         failure instanceof CategoryError
-          ? (reasons[failure.reason] ?? 'That change could not be made.')
+          ? categoryErrorMessage(failure.reason)
           : 'That change could not be saved. Nothing was changed.',
       )
       return false
@@ -89,5 +79,5 @@ export function useWorkCategories(uid: string | null) {
 }
 
 export function categoryProblemText(reason: string): string {
-  return reasons[reason] ?? 'That name cannot be used.'
+  return categoryErrorMessage(reason, 'That name cannot be used.')
 }

@@ -12,11 +12,13 @@ import { SavedItems } from './SavedItems'
 export function PublicStacks({
   stacks,
   owner,
+  ownerUid,
   canCopy,
   friendUid = null,
 }: {
   stacks: readonly PublicStack[]
   owner: string
+  ownerUid?: string
   /** False on your own profile: you already have these. */
   canCopy: boolean
   /** Set when the viewer is this person's friend. */
@@ -52,7 +54,7 @@ export function PublicStacks({
                 {stack.name}
               </h2>
             </div>
-            {canCopy && <CopyStackButton stack={stack} />}
+            {canCopy && <CopyStackButton stack={stack} ownerUid={ownerUid} />}
             <SavedItems
               keys={stack.items}
               pending={stack.pending}

@@ -295,7 +295,7 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
     failVerificationFetch = true
     await page1.goto(`${preview}/stacks?layout=board`)
     await page1.getByText('Pending Pass Skill').waitFor()
-    await page1.getByText('Skill waiting for its check').waitFor()
+    await page1.getByText('never-public-skill').waitFor()
 
     // Capture screenshots with a waiting item in all three views, 1440 & 375, light & dark.
     if (shots) {
@@ -377,7 +377,7 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
     assert.ok(
       allNotices.some((t) =>
         t.includes(
-          "1 skill was removed from Exam prep because it isn't public anymore.",
+          'pending-pulled-skill was removed from Exam prep because it was removed as harmful.',
         ),
       ),
     )
@@ -447,7 +447,7 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
     })
     await page1.goto(`${preview}/stacks?layout=board`)
     const waitingMove = page1.getByRole('button', {
-      name: 'Move Skill waiting for its check',
+      name: 'Move late-fail-skill',
     })
     await waitingMove.first().click()
     await page1
@@ -459,6 +459,321 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
       .waitFor({ timeout: 15000 })
 
     await context1.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('What happened: harmful exclusion, double copy keeps first, fresh read, unshared, failed read, empty account, and phone width', async () => {
+  const owner = await person('what-happened-owner', 'What Happened Owner')
+  await seedSkill(owner, 'test-1', 'Test One', {
+    visibility: 'public',
+    review_status: 'approved',
+  })
+  await seedSkill(owner, 'fresh-wait', 'Fresh Wait Skill', {
+    visibility: 'public',
+    review_status: 'pending',
+  })
+  await seedSkill(owner, 'added-later', 'Added Later Skill', {
+    visibility: 'public',
+    review_status: 'approved',
+  })
+
+  await db.doc('pulled_items/current').set({
+    keys: ['skill:test-1', 'skill:pending-pulled-skill'],
+    updated_at: new Date().toISOString(),
+  })
+
+  await db.doc(`profile_stacks/${owner.uid}`).set({
+    updated_at: FieldValue.serverTimestamp(),
+    stacks: [
+      {
+        id: 'work:cHarmful',
+        name: 'With harmful',
+        app: 'other',
+        color: 'teal',
+        items: [`skill:${verifiedCatalogId}`, 'skill:test-1'],
+      },
+      {
+        id: 'work:cRepeat',
+        name: 'Repeat stack',
+        app: 'other',
+        color: 'teal',
+        items: [`skill:${verifiedCatalogId}`, 'skill:fresh-wait'],
+        pending: ['skill:fresh-wait'],
+      },
+      {
+        id: 'work:cDynamic',
+        name: 'Dynamic stack',
+        app: 'other',
+        color: 'teal',
+        items: [`skill:${verifiedCatalogId}`],
+      },
+      {
+        id: 'work:cUnshare',
+        name: 'To unshare',
+        app: 'other',
+        color: 'teal',
+        items: [`skill:${verifiedCatalogId}`],
+      },
+    ],
+  })
+
+  let verificationState = {
+    v: [`skill_${verifiedCatalogId}`, 'skill_added-later'],
+    u: [],
+  }
+
+  const browser = await launch()
+  try {
+    for (const [label, viewport] of [
+      ['desktop', { width: 1440, height: 900 }],
+      ['phone', { width: 375, height: 812 }],
+    ]) {
+      const visitor = await person(`empty-${label}`, `Empty ${label}`)
+      await acceptTerms(visitor.uid)
+      const context = await browser.newContext({ viewport })
+      await context.route('**/verification.json', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(verificationState),
+        })
+      })
+      await context.route('**/skills.json', async (route) => {
+        const index = await (await route.fetch()).json()
+        const source = index.skills.find((s) => s.id === verifiedCatalogId)
+        for (const extraId of ['fresh-wait', 'added-later']) {
+          index.skills.push({
+            ...source,
+            id: extraId,
+            name: extraId,
+            version: '1.0.1',
+            files: source.files,
+            author: { ...source.author, uid: owner.uid, handle: owner.handle },
+          })
+        }
+        await route.fulfill({ json: index })
+      })
+      for (const extraId of ['fresh-wait', 'added-later']) {
+        await context.route(`**/skills/${extraId}/**`, async (route) => {
+          await route.fulfill({
+            json: {
+              ...sampleSkill,
+              id: extraId,
+              name: extraId,
+              author: {
+                ...sampleSkill.author,
+                uid: owner.uid,
+                handle: owner.handle,
+              },
+              files: sampleSkill.files.map((f) => ({
+                ...f,
+                content: f.content.replace(
+                  'name: binomial-option-pricing',
+                  `name: ${extraId}`,
+                ),
+              })),
+            },
+          })
+        })
+      }
+
+      const page = await context.newPage()
+      await signInOnProfile(page, visitor.email, owner.handle)
+      await page.getByRole('tab', { name: /Stacks/ }).click()
+      await page.getByRole('heading', { name: 'Repeat stack' }).waitFor()
+
+      // Empty account's first stack: copy "Repeat stack" -> shows waiting item in all 3 views.
+      const repeatSection = page.locator('section', {
+        has: page.getByRole('heading', { name: 'Repeat stack' }),
+      })
+      await repeatSection
+        .getByRole('button', { name: 'Copy to my stacks' })
+        .click()
+      await repeatSection
+        .getByText(
+          'Copied as Repeat stack. 1 item is ready and 1 is waiting for its check.',
+        )
+        .waitFor()
+
+      // Check all three Stacks views show the waiting item.
+      await page.goto(`${preview}/stacks?layout=board`)
+      await page.getByText('fresh-wait').waitFor()
+      for (const viewLabel of ['Map', 'Constellation']) {
+        await page.getByRole('button', { name: viewLabel, exact: true }).click()
+        await page.locator('canvas').waitFor()
+        await page.getByText('fresh-wait').waitFor()
+      }
+
+      // Reload profile and copy the SAME stack again -> second copy gets both, first copy is NOT empty.
+      await page.goto(`${preview}/u/${owner.handle}`)
+      await page.getByRole('tab', { name: /Stacks/ }).click()
+      const repeatSection2 = page.locator('section', {
+        has: page.getByRole('heading', { name: 'Repeat stack' }),
+      })
+      await repeatSection2
+        .getByRole('button', { name: 'Copy to my stacks' })
+        .click()
+      await repeatSection2
+        .getByText(
+          'Copied as Repeat stack (2). 1 item is ready and 1 is waiting for its check.',
+        )
+        .waitFor()
+
+      await page.goto(`${preview}/stacks?layout=board`)
+      const firstStack = page.locator('section[aria-label="Repeat stack"]')
+      const secondStack = page.locator('section[aria-label="Repeat stack (2)"]')
+      await firstStack.getByText('fresh-wait').waitFor()
+      await secondStack.getByText('fresh-wait').waitFor()
+
+      // Harmful item (even when approved) is never copied and is named with reason.
+      await page.goto(`${preview}/u/${owner.handle}`)
+      await page.getByRole('tab', { name: /Stacks/ }).click()
+      const harmfulSection = page.locator('section', {
+        has: page.getByRole('heading', { name: 'With harmful' }),
+      })
+      await harmfulSection
+        .getByRole('button', { name: 'Copy to my stacks' })
+        .click()
+      await harmfulSection
+        .getByText(/Test One was removed as harmful, so it wasn't copied\./)
+        .waitFor()
+
+      // Desktop-only fresh read / unshared / failed read checks (same CopyStackButton logic).
+      if (label === 'desktop') {
+        // Item added after profile opened is picked up by fresh server read.
+        const dynRef = db.doc(`profile_stacks/${owner.uid}`)
+        const dynData = (await dynRef.get()).data()
+        await dynRef.set({
+          ...dynData,
+          stacks: dynData.stacks.map((s) =>
+            s.id === 'work:cDynamic'
+              ? { ...s, items: [...s.items, 'skill:added-later'] }
+              : s,
+          ),
+        })
+        const dynSection = page.locator('section', {
+          has: page.getByRole('heading', { name: 'Dynamic stack' }),
+        })
+        await dynSection
+          .getByRole('button', { name: 'Copy to my stacks' })
+          .click()
+        await dynSection
+          .getByText('Copied as Dynamic stack. 2 items are ready.')
+          .waitFor()
+
+        // Stack that stopped being shared after profile opened.
+        const unshareData = (await dynRef.get()).data()
+        await dynRef.set({
+          ...unshareData,
+          stacks: unshareData.stacks.filter((s) => s.id !== 'work:cUnshare'),
+        })
+        const unshareSection = page.locator('section', {
+          has: page.getByRole('heading', { name: 'To unshare' }),
+        })
+        await unshareSection
+          .getByRole('button', { name: 'Copy to my stacks' })
+          .click()
+        await unshareSection
+          .getByText('This stack is not shared anymore.')
+          .waitFor()
+
+        // Failed server read of profile_stacks.
+        await page.goto(`${preview}/u/${owner.handle}`)
+        await page.getByRole('tab', { name: /Stacks/ }).click()
+        await context.setOffline(true)
+        const failSection = page.locator('section', {
+          has: page.getByRole('heading', { name: 'Dynamic stack' }),
+        })
+        await failSection
+          .getByRole('button', { name: 'Copy to my stacks' })
+          .click()
+        await failSection
+          .getByText('Could not read this stack from the server. Try again.')
+          .waitFor()
+        await context.setOffline(false)
+      }
+
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('a copy that keeps failing is tried once, and Undo brings back a hidden waiting item', async () => {
+  const { emptyStacksDoc } = await import('../../src/lib/stacks.ts')
+  const owner = await person('retry-owner', 'Retry Owner')
+  await seedSkill(owner, 'not-public-yet', 'Not Public Yet', {
+    review_status: 'pending',
+  })
+  await db.doc('pulled_items/current').set({ keys: [], updated_at: at })
+
+  const browser = await launch()
+  async function visit(handle, emailVerified, marker) {
+    const visitor = await person(handle, handle)
+    await acceptTerms(visitor.uid)
+    if (!emailVerified)
+      await accounts.updateUser(visitor.uid, { emailVerified })
+    await db
+      .doc(`users/${visitor.uid}/private/stacks`)
+      .set(emptyStacksDoc(new Date(at)))
+    const ref = db.doc(`users/${visitor.uid}/private/work_categories`)
+    await ref.set({
+      schema_version: 1,
+      categories: [{ id: 'cAAAA', name: 'Exam prep' }],
+      by_item: { [marker]: 'cAAAA' },
+      updated_at: at,
+    })
+    const context = await browser.newContext()
+    await context.route('**/verification.json', (route) =>
+      route.fulfill({ json: { v: [`skill_${verifiedCatalogId}`], u: [] } }),
+    )
+    const page = await context.newPage()
+    await signInOnProfile(page, visitor.email, owner.handle)
+    return { ref, context, page }
+  }
+
+  try {
+    // An unconfirmed email cannot save a copy, every time.
+    const failing = await visit(
+      'unconfirmed-visitor',
+      false,
+      `skill:Wait1_abc12345.${verifiedCatalogId}`,
+    )
+    let writes = 0
+    const stop = failing.ref.onSnapshot(() => writes++)
+    await failing.page.goto(`${preview}/stacks?layout=board`)
+    await failing.page.waitForTimeout(8000)
+    stop()
+    // The first read, the claim and the put back.
+    assert.ok(writes <= 3, `work_categories changed ${writes} times`)
+    assert.deepEqual(Object.keys((await failing.ref.get()).data().by_item), [
+      `skill:Wait1_abc12345.${verifiedCatalogId}`,
+    ])
+    await failing.context.close()
+
+    const undo = await visit(
+      'undo-visitor',
+      true,
+      'skill:Wait0_abc12345.not-public-yet',
+    )
+    await undo.page.goto(`${preview}/stacks?layout=board`)
+    await undo.page
+      .getByRole('button', { name: /not-public-yet/ })
+      .filter({ hasText: 'Pending' })
+      .click()
+    const dialog = undo.page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Hide from Stacks' }).click()
+    await dialog.getByRole('button', { name: /^Hide/ }).click()
+    await undo.page.getByRole('button', { name: 'Undo' }).click()
+    await undo.page
+      .getByRole('button', { name: 'Move not-public-yet' })
+      .waitFor()
+    assert.deepEqual((await undo.ref.get()).data().by_item, {
+      'skill:Wait0_abc12345.not-public-yet': 'cAAAA',
+    })
   } finally {
     await browser.close()
   }

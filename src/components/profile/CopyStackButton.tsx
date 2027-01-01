@@ -12,6 +12,8 @@ import { emptyStacksDoc } from '@/lib/stacks'
 import {
   addCategory,
   addWaitingItem,
+  CategoryError,
+  categoryErrorMessage,
   categoryNameProblem,
   MAX_CATEGORY_NAME,
   moveToCategory,
@@ -29,10 +31,19 @@ const COPY_MAX = 100
  * the visitor's own, copies verified items right away, and puts items still
  * waiting for their check on hold inside the stack.
  */
-export function CopyStackButton({ stack }: { stack: PublicStack }) {
+export function CopyStackButton({
+  stack,
+  ownerUid,
+}: {
+  stack: PublicStack
+  ownerUid?: string
+}) {
   const { user, openSignIn } = useAuth()
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<string | null>(null)
+  const [done, setDone] = useState<{
+    message: string
+    hasLeftOut: boolean
+  } | null>(null)
   const [error, setError] = useState('')
 
   async function copy() {
@@ -43,6 +54,22 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
     setBusy(true)
     setError('')
     try {
+      let sourceStack = stack
+      if (ownerUid) {
+        const { fetchFreshProfileStack } =
+          await import('@/services/profileStacks')
+        const fresh = await fetchFreshProfileStack(ownerUid, stack.id)
+        if (fresh.status === 'error') {
+          setError('Could not read this stack from the server. Try again.')
+          return
+        }
+        if (fresh.status === 'missing') {
+          setError('This stack is not shared anymore.')
+          return
+        }
+        sourceStack = fresh.stack
+      }
+
       const [
         { stackStore, workCategoryStore },
         { checkLiveItemStatus, loadLiveCheckContext },
@@ -63,14 +90,15 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
         }
       }
 
-      const rawKeys = stack.items.slice(0, COPY_MAX)
-      const pendingSet = new Set(stack.pending ?? [])
+      const rawKeys = [...new Set(sourceStack.items)].slice(0, COPY_MAX)
+      const pendingSet = new Set(sourceStack.pending ?? [])
       const checked = await Promise.all(
         rawKeys.map(async (key) => {
           const parsed = parseKey(key)
-          if (!parsed) return null
+          if (!parsed) return { key, parsed: null, checked: null }
           return {
             key,
+            parsed,
             checked: await checkLiveItemStatus(parsed.kind, parsed.id, {
               inStackPending: pendingSet.has(key),
               seenPublicBefore: false,
@@ -82,19 +110,25 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
 
       const readyRequests: CopyRequest[] = []
       const waitingEntries: { key: WorkItemKey; seenPublic: boolean }[] = []
+      const pulledNames: string[] = []
       const unverifiedNames: string[] = []
-      const unavailableNames: string[] = []
-      let unnamedUnavailableCount = 0
+      const notPublicNames: string[] = []
 
       for (const entry of checked) {
-        if (!entry) {
-          unnamedUnavailableCount++
+        if (!entry.parsed || !entry.checked) {
+          notPublicNames.push(entry.key)
           continue
         }
         const { kind, id, result, manifest, council } = entry.checked
         const wKey = workItemKey(kind, id)
         if (result.status === 'verified') {
-          readyRequests.push({ kind, id, manifest, council })
+          readyRequests.push({
+            kind,
+            id,
+            name: result.name,
+            manifest,
+            council,
+          })
         } else if (result.status === 'pending') {
           waitingEntries.push({ key: wKey, seenPublic: result.seenPublic })
         } else if (result.status === 'unknown') {
@@ -103,14 +137,15 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
             seenPublic: false,
           })
         } else if (result.status === 'unverified') {
-          unverifiedNames.push(result.name)
+          unverifiedNames.push(result.name || id)
+        } else if (result.reason === 'pulled') {
+          pulledNames.push(result.name || id)
         } else {
-          if (result.name) unavailableNames.push(result.name)
-          else unnamedUnavailableCount++
+          notPublicNames.push(result.name || id)
         }
       }
 
-      const baseName = stack.name.slice(0, MAX_CATEGORY_NAME)
+      const baseName = sourceStack.name.slice(0, MAX_CATEGORY_NAME)
       let name = baseName
       let target = ''
       await categoryStore.change((doc) => {
@@ -139,7 +174,7 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
         return next
       })
 
-      const made =
+      const copyResult =
         readyRequests.length > 0
           ? await makePrivateCopies(user, readyRequests, async (keys) => {
               await categoryStore.change((doc) =>
@@ -155,21 +190,47 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
                 ),
               )
             })
-          : []
+          : { made: [], failed: [] }
 
-      setDone(
-        formatCopyStackMessage({
+      const failedCopyNames = copyResult.failed.map((f) => f.name)
+      const hasLeftOut =
+        pulledNames.length > 0 ||
+        unverifiedNames.length > 0 ||
+        notPublicNames.length > 0 ||
+        failedCopyNames.length > 0
+
+      setDone({
+        message: formatCopyStackMessage({
           name,
-          readyCount: made.length,
+          readyCount: copyResult.made.length,
           waitingCount: waitingEntries.length,
+          pulledNames,
           unverifiedNames,
-          unavailableNames,
-          unnamedUnavailableCount,
+          notPublicNames,
+          failedCopyNames,
         }),
-      )
+        hasLeftOut,
+      })
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : ''
-      setError(message || 'Could not copy this stack.')
+      if (caught instanceof CategoryError) {
+        setError(
+          categoryErrorMessage(caught.reason, 'Could not copy this stack.'),
+        )
+      } else if (
+        typeof navigator !== 'undefined' &&
+        navigator.onLine === false
+      ) {
+        setError('You are offline. Reconnect to copy this stack.')
+      } else if (
+        typeof caught === 'object' &&
+        caught !== null &&
+        'code' in caught
+      ) {
+        setError('Could not copy this stack.')
+      } else {
+        const message = caught instanceof Error ? caught.message : ''
+        setError(message || 'Could not copy this stack.')
+      }
     } finally {
       setBusy(false)
     }
@@ -191,8 +252,15 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
         {done ? 'Copied' : busy ? 'Copying…' : 'Copy to my stacks'}
       </button>
       {done && (
-        <p role="status" className="text-sm text-fg-muted">
-          {done}{' '}
+        <p
+          role="status"
+          className={
+            done.hasLeftOut
+              ? 'rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg'
+              : 'text-sm text-fg-muted'
+          }
+        >
+          {done.message}{' '}
           <Link to="/stacks" className={textLink}>
             Open your stacks
           </Link>

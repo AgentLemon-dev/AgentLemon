@@ -121,7 +121,7 @@ export function WorkCategories({
   )
   const waitingState = useWaitingItems(ready, categories.applyDoc, refreshItems)
   const waitingByKey = useMemo(
-    () => new Map(waitingState.waiting.map((w) => [w.key, w])),
+    () => new Map(waitingState.waiting.map((w) => [w.ref as WorkItemKey, w])),
     [waitingState.waiting],
   )
   const visibleWaiting = useMemo(
@@ -133,7 +133,9 @@ export function WorkCategories({
       ready
         ? [
             ...[...byKey.keys()].filter((key) => isWorkItemHidden(ready, key)),
-            ...waitingState.waiting.filter((w) => w.hidden).map((w) => w.key),
+            ...waitingState.waiting
+              .filter((w) => w.hidden)
+              .map((w) => w.ref as WorkItemKey),
           ]
         : [],
     [ready, byKey, waitingState.waiting],
@@ -151,7 +153,7 @@ export function WorkCategories({
     return groups.map((group) => {
       const extra = visibleWaiting
         .filter((w) => w.category === group.id)
-        .map((w) => w.key)
+        .map((w) => w.ref as WorkItemKey)
       return extra.length
         ? { ...group, keys: [...group.keys, ...extra] }
         : group

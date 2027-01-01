@@ -17,6 +17,11 @@ import {
   useFriendCounts,
 } from '@/components/profile/friendItems'
 import { ProfileHero, type HeroCount } from '@/components/profile/ProfileHero'
+import { PictureTakedowns } from '@/components/profile/PictureModeration'
+import {
+  usePictures,
+  type ProfilePictures,
+} from '@/components/profile/usePictures'
 import {
   PublicCouncils,
   PublicSkills,
@@ -31,6 +36,8 @@ import { ProfileTabs, type ProfileTab } from '@/components/profile/ProfileTabs'
 import { secondaryButton } from '@/components/studio/parts'
 import { displayAuthorHandle } from '@/lib/authorBranding'
 import { agentRepository } from '@/lib/agentRepository'
+import { CONTENT_REPORT_QUERY } from '@/lib/contentReportTarget'
+import { isReportNumber } from '@/lib/legal'
 import { useLiveDelta } from '@/lib/liveCatalog'
 import { mergeLive } from '@/lib/liveMerge'
 import { useWithoutPulled } from '@/lib/pulledList'
@@ -107,6 +114,16 @@ export default function ProfilePage() {
     [catalog, handle, live, withoutPulled],
   )
   const me = status === 'signed-in' ? (user?.uid ?? null) : null
+  const reportNumber = new URLSearchParams(location.search).get(
+    CONTENT_REPORT_QUERY,
+  )
+  const reportId =
+    reportNumber && isReportNumber(reportNumber) ? reportNumber : null
+  const pictures = usePictures(
+    extras?.uid ?? undefined,
+    me ?? undefined,
+    reportId ? location.key : undefined,
+  )
   const knownUid = profile?.uid ?? null
   const mine =
     !!user &&
@@ -124,7 +141,7 @@ export default function ProfilePage() {
         import('@/services/follows'),
       ])
       const account = await profiles.getProfileByHandle(handle)
-      const uid = knownUid ?? account?.uid ?? null
+      const uid = account?.uid ?? knownUid
       if (!uid) {
         if (live)
           setExtras({
@@ -276,8 +293,7 @@ export default function ProfilePage() {
     <>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pt-10">
         <ProfileHero
-          owner={extras?.uid ?? undefined}
-          viewer={me ?? undefined}
+          pictures={pictures}
           name={name}
           handle={cleanHandle}
           isPrivate={extras?.isPrivate}
@@ -323,6 +339,15 @@ export default function ProfilePage() {
                   about="profile"
                   className={secondaryButton}
                 />
+                {extras?.uid && extras.uid !== me && pictures.admin && (
+                  <ProfileAdminActions
+                    key={location.key}
+                    owner={extras.uid}
+                    pictures={pictures}
+                    reportId={reportId}
+                    handle={handle}
+                  />
+                )}
               </>
             )
           }
@@ -385,6 +410,7 @@ export default function ProfilePage() {
               <PublicStacks
                 stacks={extras.stacks}
                 owner={`@${cleanHandle}`}
+                ownerUid={extras.uid ?? undefined}
                 canCopy={extras.uid !== me}
                 friendUid={friendUid}
               />
@@ -415,6 +441,69 @@ export default function ProfilePage() {
           agent={opened}
           onClose={() => setOpenId(null)}
         />
+      )}
+    </>
+  )
+}
+
+function ProfileAdminActions({
+  owner,
+  pictures,
+  reportId,
+  handle,
+}: {
+  owner: string
+  pictures: ProfilePictures
+  reportId: string | null
+  handle: string
+}) {
+  const [state, setState] = useState<
+    'idle' | 'offer' | 'saving' | 'saved' | 'error'
+  >('idle')
+
+  async function mark() {
+    if (!reportId || state === 'saving') return
+    setState('saving')
+    try {
+      const { markProfileReportActedOn } =
+        await import('@/services/contentReports')
+      await markProfileReportActedOn(reportId, handle)
+      setState('saved')
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <>
+      <PictureTakedowns
+        owner={owner}
+        pictures={pictures}
+        menu
+        onAction={reportId ? () => setState('offer') : undefined}
+      />
+      {state !== 'idle' && (
+        <div className="basis-full text-sm">
+          {state === 'saved' ? (
+            <p role="status">Report marked Acted on.</p>
+          ) : (
+            <>
+              {state === 'error' ? (
+                <p role="alert">Could not mark the report. Try again.</p>
+              ) : (
+                <p role="status">Picture taken down.</p>
+              )}
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={state === 'saving'}
+                onClick={() => void mark()}
+              >
+                Mark report Acted on
+              </button>
+            </>
+          )}
+        </div>
       )}
     </>
   )
