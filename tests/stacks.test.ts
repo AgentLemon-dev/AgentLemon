@@ -24,6 +24,7 @@ import {
   newStackId,
   placeNewItem,
   removeFromStack,
+  renameItem,
   routeNewItem,
   setCouncilMember,
   setCouncilSplit,
@@ -676,4 +677,26 @@ test('the Worker readers accept exactly what the zod schemas accept', () => {
     assert.equal(fast !== null, zod.ok, `log case ${index}`)
     if (zod.ok) assert.deepEqual(fast, zod.value, `log case ${index}`)
   }
+})
+
+test('publishing a council member at a new address carries its AI assignment', () => {
+  const current = starter()
+  const key = 'council:example'
+  const split = {
+    ...current,
+    placements: {
+      ...current.placements,
+      [key]: {
+        stacks: ['claude', 'chatgpt'],
+        members: { 'skill:original': 'chatgpt' },
+        placed_by: 'user' as const,
+        updated_at: T,
+      },
+    },
+  }
+  const moved = renameItem(split, 'skill:original', 'skill:published', T)
+  assert.deepEqual(moved.placements[key].members, {
+    'skill:published': 'chatgpt',
+  })
+  assert.deepEqual(moved.placements[key].stacks, ['claude', 'chatgpt'])
 })

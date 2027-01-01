@@ -76,8 +76,8 @@ export function NewStackDialog({
 
   return (
     <Dialog
-      title="New stack"
-      caption="A stack is one AI you use and the items it covers."
+      title="Add AI"
+      caption="Choose an AI and decide which items it should run."
       onClose={onClose}
       size="md"
       footer={
@@ -95,14 +95,14 @@ export function NewStackDialog({
             disabled={!valid || saving}
             className={primaryButtonClass}
           >
-            {saving ? 'Adding…' : 'Add stack'}
+            {saving ? 'Adding…' : 'Add AI'}
           </button>
         </>
       }
     >
       {full && (
         <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-fg">
-          You have {MAX_STACKS} stacks, the most there can be. Delete one to add
+          You have {MAX_STACKS} AIs, the most there can be. Delete one to add
           another.
         </p>
       )}
@@ -140,7 +140,7 @@ export function NewStackDialog({
                   </span>
                   {taken.has(option) && (
                     <span className="block text-xs text-fg-muted">
-                      Has a stack
+                      Already added
                     </span>
                   )}
                 </span>
@@ -153,7 +153,7 @@ export function NewStackDialog({
       {!isDetectable(app) && app !== 'other' && (
         <p className="mt-1 text-xs text-fg-muted">
           Ask {APP_LABELS[app]} for get_my_stack once it is connected, or paste
-          its brief from the stack&apos;s settings.
+          its brief from this AI’s settings.
         </p>
       )}
 
@@ -197,10 +197,10 @@ export function NewStackDialog({
               onChange={() => setMode('copy')}
               className="size-4 accent-[var(--lm-accent)]"
             />
-            Copy another stack
+            Copy another AI
             {mode === 'copy' && (
               <select
-                aria-label="Stack to copy"
+                aria-label="AI to copy"
                 value={from}
                 onChange={(event) => setFrom(event.target.value)}
                 className="h-9 rounded-lg border border-line bg-page px-2 text-sm"

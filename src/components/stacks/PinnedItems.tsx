@@ -92,7 +92,7 @@ export function usePinsDoc(): PinsState {
     }
   }
   /**
-   * Edit a pinned item: it becomes your own private copy on this stack and
+   * Edit a pinned item: it becomes your own private copy for this AI and
    * the pin goes away. Same copy Save makes (new id, private, you as author).
    */
   async function makeCopy(key: PinKey, from: string) {
@@ -201,7 +201,7 @@ export function PinnedItems({
                     type="button"
                     className={smallButton}
                     onClick={() => void makeCopy(key, stackId)}
-                    title="Edit it: you get your own private copy on this stack, and the pin goes away"
+                    title="Edit it: you get your own private copy for this AI, and the pin goes away"
                   >
                     Make my own copy
                   </button>

@@ -20,6 +20,7 @@ export function ItemDialog({
   categoryId,
   onCategory,
   actions,
+  onHide,
   onClose,
 }: {
   item: LoadedItem
@@ -28,6 +29,7 @@ export function ItemDialog({
   categoryId: string
   onCategory: (id: string) => void
   actions: CoverageActions
+  onHide: () => void
   onClose: () => void
 }) {
   const key = `${item.kind}:${item.id}` as ItemKey
@@ -38,13 +40,22 @@ export function ItemDialog({
       onClose={onClose}
       size="sm"
       footer={
-        <button
-          type="button"
-          onClick={onClose}
-          className={secondaryButtonClass}
-        >
-          Done
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={onHide}
+            className={secondaryButtonClass}
+          >
+            Hide from Stacks
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className={secondaryButtonClass}
+          >
+            Done
+          </button>
+        </>
       }
     >
       <div className="space-y-5">
@@ -55,14 +66,14 @@ export function ItemDialog({
           actions={actions}
         />
         <label className="block">
-          <span className="text-sm font-medium text-fg">Category</span>
+          <span className="text-sm font-medium text-fg">Stack</span>
           <select
             value={categoryId}
             onChange={(event) => onCategory(event.target.value)}
             data-autofocus
             className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-fg"
           >
-            <option value={UNSORTED}>No category</option>
+            <option value={UNSORTED}>No stack</option>
             {categories.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
