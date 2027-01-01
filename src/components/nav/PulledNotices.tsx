@@ -34,8 +34,8 @@ async function find(
   pinned: ReadonlySet<string>,
 ): Promise<Found | null> {
   const pulled = await loadPulled()
-  if (!pulled.readOk)
-    return { notices: [], restored: [], keys: new Set(), gone: new Set() }
+  // A failed check changes nothing, so warnings already shown stay up.
+  if (!pulled.readOk) return null
   const history = loadPulledHistory(uid)
   const dismissed = loadDismissedPulled(uid, pulled.keys)
   const released = Object.entries(history).filter(
@@ -146,8 +146,10 @@ async function find(
     else if (publicByKey.has(key)) restorations.set(key, null)
     if (publicByKey.get(key) === null) restorations.delete(key)
   }
+  // Read again: a notice may have been dismissed while the reads above ran.
+  const latest = loadPulledHistory(uid)
   const nextHistory = reconcilePulledHistory(
-    history,
+    latest,
     pulled.keys,
     warnings,
     restorations,
@@ -155,7 +157,7 @@ async function find(
     pulled.readOk,
   )
   const saved =
-    JSON.stringify(nextHistory) === JSON.stringify(history) ||
+    JSON.stringify(nextHistory) === JSON.stringify(latest) ||
     savePulledHistory(uid, nextHistory)
   const eligibleRestores = new Set<string>()
   for (const [key, result] of publicResults)

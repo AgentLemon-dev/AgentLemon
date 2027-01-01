@@ -164,10 +164,13 @@ export function reconcilePulledHistory(
     if (next[key]?.state === 'restored') delete next[key]
   }
   for (const notice of warnings) {
+    // The catalog drops a removed item, leaving only its id to show. Keep the
+    // name seen earlier.
+    const known = next[notice.key]?.name
     next[notice.key] = {
       kind: notice.kind,
       id: notice.id,
-      name: notice.name,
+      name: notice.name === notice.id && known ? known : notice.name,
       how: notice.how,
       state: 'removed',
     }

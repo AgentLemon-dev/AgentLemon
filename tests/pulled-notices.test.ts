@@ -268,3 +268,22 @@ test('blocked browser storage cannot invent a restore warning', () => {
   })
   assert.deepEqual(listRestoredPulled(loadPulledHistory('me')), [])
 })
+
+test('a removed item keeps its name after the catalog drops it', () => {
+  const seen = (name: string) =>
+    reconcilePulledHistory(
+      {},
+      new Set(['skill:bad']),
+      [{ key: 'skill:bad', kind: 'skill', id: 'bad', name, how: 'liked' }],
+      new Map(),
+      'removed',
+    )
+  const later = reconcilePulledHistory(
+    seen('Bad skill'),
+    new Set(['skill:bad']),
+    [{ key: 'skill:bad', kind: 'skill', id: 'bad', name: 'bad', how: 'liked' }],
+    new Map(),
+    'later',
+  )
+  assert.equal(later['skill:bad']?.name, 'Bad skill')
+})

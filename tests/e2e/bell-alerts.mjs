@@ -4,6 +4,7 @@
 // Shots go to AGENTLEMON_SHOTS.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
@@ -43,8 +44,29 @@ async function signIn(page, handle) {
   await page.goto(`${preview}/skills/new`)
   await page.locator('input[type=email]').fill(`${handle}@example.com`)
   await page.locator('input[type=password]').fill(password)
+  await page.getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
+}
+
+function privateCopy(id, uid, handle) {
+  const [sample] = JSON.parse(readFileSync('dist/skills.json', 'utf8')).skills
+  const full = JSON.parse(
+    readFileSync(`dist/skills/${sample.id}/${sample.version}.json`, 'utf8'),
+  )
+  return {
+    ...full,
+    id,
+    author: { uid, name: handle, handle, verified: false },
+    owner_uid: uid,
+    visibility: 'private',
+    review_status: 'pending',
+    stats: {
+      updated_at: new Date().toISOString(),
+      thumbs_up: 0,
+      thumbs_down: 0,
+    },
+  }
 }
 
 async function signOut(page) {
@@ -52,7 +74,8 @@ async function signOut(page) {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   const confirmation = page.getByRole('dialog', { name: 'Sign out?' })
   await confirmation.getByRole('button', { name: 'Sign out' }).click()
-  await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+  // Signed out, the top bar offers Sign in again.
+  await page.locator('header').getByText('Sign in', { exact: true }).waitFor()
 }
 
 async function seedBellSeen(uid) {
@@ -121,6 +144,7 @@ for (const width of [1440, 375]) {
     await page.goto(`${preview}/skills/new`)
     await page.locator('input[type=email]').fill(`${handle}@example.com`)
     await page.locator('input[type=password]').fill(password)
+    await page.getByRole('checkbox').check()
     await page.locator('button[type=submit]').click()
     await page.locator('input[type=email]').waitFor({ state: 'detached' })
 
@@ -184,12 +208,8 @@ for (const [width, theme] of [
       updated_at: FieldValue.serverTimestamp(),
     })
     const copyId = `my-copy-${stamp}`
-    await db.doc(`skills/${copyId}`).set({
-      id: copyId,
-      owner_uid: uid,
-      visibility: 'private',
-      review_status: 'pending',
-    })
+    // The bell only counts a copy it can read as a whole skill record.
+    await db.doc(`skills/${copyId}`).set(privateCopy(copyId, uid, firstHandle))
     await db.doc(`users/${uid}/private/saved_copies`).set({
       saved_copies_schema_version: 1,
       updated_at: new Date().toISOString(),
@@ -377,6 +397,46 @@ test('a liked item that is public again gets the use notice; a missing item does
   await page.getByRole('button', { name: 'Updates, nothing new' }).waitFor()
 })
 
+test('a failed re-check keeps the removal warning on screen', async (t) => {
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL,
+  })
+  t.after(() => browser.close())
+  const handle = `offline-check-${String(Date.now()).slice(-6)}`
+  const uid = await person(handle, 'Offline Person')
+  await seedBellSeen(uid)
+  await seedPulledSkill('pending')
+  await db.doc(`liked/${uid}`).set({
+    items: [`skill:${skillId}`],
+    visibility: 'private',
+    updated_at: FieldValue.serverTimestamp(),
+  })
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  })
+  await context.addInitScript(() => {
+    localStorage.setItem('agentlemon.firstVisit.seen', '1')
+    const now = Date.now
+    Date.now = () => now() + (window.__later ?? 0)
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(12000)
+  await signIn(page, handle)
+  await page.goto(`${preview}/skills/${skillId}`)
+  await page.getByRole('button', { name: 'Updates, 1 new' }).click()
+  const warning = page.getByText('You liked this. It was removed as harmful.')
+  await warning.waitFor()
+
+  // Ten minutes later the tab is looked at again, with no connection.
+  await context.setOffline(true)
+  await page.evaluate(() => {
+    window.__later = 10 * 60 * 1000
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.waitForTimeout(15000)
+  assert.equal(await warning.count(), 1)
+})
+
 test('blocked browser storage cannot turn a removal into a restore notice', async (t) => {
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL,
@@ -462,6 +522,7 @@ for (const width of [1440, 375]) {
     await page.goto(`${preview}/skills/new`)
     await page.locator('input[type=email]').fill(`${handle}@example.com`)
     await page.locator('input[type=password]').fill(password)
+    await page.getByRole('checkbox').check()
     await page.locator('button[type=submit]').click()
     await page.locator('input[type=email]').waitFor({ state: 'detached' })
     await page.goto(`${preview}/skills/${skillId}`)
