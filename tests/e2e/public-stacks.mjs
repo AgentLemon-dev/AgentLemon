@@ -336,9 +336,10 @@ for (const width of [1440, 375]) {
         .waitFor()
       await screenshot('share')
       await page.keyboard.press('Escape')
-      assert.equal(
-        await toggle.evaluate((element) => element === document.activeElement),
-        true,
+      await page.waitForFunction(
+        () =>
+          document.activeElement?.getAttribute('aria-label') ===
+          'Show Finance classes on your profile',
       )
       const move = page.getByRole('button', { name: 'Move Finance notes' })
       await move.focus()
@@ -351,9 +352,10 @@ for (const width of [1440, 375]) {
         .getByRole('region', { name: 'Job search' })
         .getByRole('button', { name: 'Move Finance notes' })
         .waitFor()
-      assert.equal(
-        await move.evaluate((element) => element === document.activeElement),
-        true,
+      await page.waitForFunction(
+        () =>
+          document.activeElement?.getAttribute('aria-label') ===
+          'Move Finance notes',
       )
       assert.deepEqual(
         (await privateDoc(data.owner, 'stacks').get()).data(),
@@ -499,8 +501,26 @@ test('A council’s private members are checked first; a write failure reports w
   const first = `private-member-first-${stamp}`
   const second = `private-member-second-${stamp}`
   const council = `desk-public-${stamp}`
-  await page.route('**/documents:commit', (route) => {
-    if (route.request().postData()?.includes(`/skills/${second}`))
+  const emulator = (url) => url.host === '127.0.0.1:8080'
+  let denied = false
+  const writeRequests = new Set()
+  await page.route(emulator, (route) => {
+    const request = route.request()
+    const text = request.postData() ?? ''
+    let body = text
+    try {
+      body = decodeURIComponent(text)
+    } catch {
+      // Keep the original body if it is already JSON.
+    }
+    if (request.method() === 'POST')
+      writeRequests.add(new URL(request.url()).pathname.split('/').at(-1))
+    if (
+      body.includes(`/skills/${second}`) &&
+      /"writes"|"update"/.test(body) &&
+      /"public"/.test(body)
+    ) {
+      denied = true
       return route.fulfill({
         status: 403,
         json: {
@@ -511,6 +531,7 @@ test('A council’s private members are checked first; a write failure reports w
           },
         },
       })
+    }
     return route.continue()
   })
   await page.getByRole('heading', { name: /1 of 3/ }).waitFor()
@@ -519,7 +540,15 @@ test('A council’s private members are checked first; a write failure reports w
   await review(page, second)
   await page.getByRole('heading', { name: /3 of 3/ }).waitFor()
   await review(page, council)
-  await page.getByText(/Submitted for public review: Finance notes/).waitFor()
+  await page
+    .getByText(/Submitted for public review: Finance notes/)
+    .waitFor()
+    .catch((error) => {
+      throw new Error(
+        `Expected a partial failure. Observed emulator operations: ${[...writeRequests].join(', ')}. Write denied: ${denied}.`,
+        { cause: error },
+      )
+    })
   await page.getByRole('button', { name: 'Try again' }).waitFor()
   assert.equal(
     (await db.doc(`skills/${first}`).get()).get('visibility'),
@@ -531,7 +560,7 @@ test('A council’s private members are checked first; a write failure reports w
     'private',
   )
   assert.deepEqual((await shares(data.owner).get()).data().stacks, [])
-  await page.unroute('**/documents:commit')
+  await page.unroute(emulator)
   await page.getByRole('button', { name: 'Try again' }).click()
   await page.getByRole('button', { name: 'Make all public' }).click()
   await review(page, second)

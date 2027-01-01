@@ -4,7 +4,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { loadCatalog } from '@/lib/publicCatalog'
 import { planStackCopy } from '@/lib/copyStack'
 import type { PublicStack } from '@/lib/profileStacks'
-import { makeCopiesInStacks } from '@/components/stacks/makeCopies'
+import { makePrivateCopies } from '@/components/stacks/makeCopies'
 import { emptyStacksDoc } from '@/lib/stacks'
 import {
   addCategory,
@@ -77,7 +77,7 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
         target = next.categories.at(-1)!.id
         return next
       })
-      const made = await makeCopiesInStacks(user, wanted, [], async (keys) => {
+      const made = await makePrivateCopies(user, wanted, async (keys) => {
         await categoryStore.change((doc) =>
           keys.reduce(
             (current, key) =>

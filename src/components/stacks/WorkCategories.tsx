@@ -8,7 +8,7 @@ import {
   Trash2,
   Waypoints,
 } from 'lucide-react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StackBoard } from './AiBoard'
 import type { CoverageActions } from './CoverageControls'
 import { ItemDialog } from './ItemDialog'
@@ -58,7 +58,9 @@ function writeLayout(layout: Layout) {
 }
 
 function coveredBy(doc: StacksDoc, key: WorkItemKey) {
-  return placementOf(doc, key)?.stacks ?? []
+  return (placementOf(doc, key)?.stacks ?? []).filter((id) =>
+    doc.stacks.some((ai) => ai.id === id),
+  )
 }
 
 export function WorkCategories({
@@ -84,6 +86,7 @@ export function WorkCategories({
   const [announcement, setAnnouncement] = useState('')
   const [attempt, setAttempt] = useState<ShareAttempt | null>(null)
   const [working, setWorking] = useState(false)
+  const [focusMove, setFocusMove] = useState<WorkItemKey | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const ready =
@@ -212,20 +215,22 @@ export function WorkCategories({
     if (sharedTarget) setOpen(null)
     setMoving(null)
     if (sharedTarget) await startShare(target, key)
-    else await saveMove(key, target)
-    if (layout === 'board')
-      requestAnimationFrame(() => {
-        if (document.querySelector('[role="dialog"], dialog[open]')) return
-        const button = [
-          ...document.querySelectorAll<HTMLButtonElement>('[data-move-key]'),
-        ].find((element) => element.dataset.moveKey === key)
-        if (button) {
-          button.focus({ preventScroll: true })
-          button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-          returnFocus.current = button
-        }
-      })
+    else if (await saveMove(key, target)) {
+      if (layout === 'board' && moving) setFocusMove(key)
+    } else restoreFocus()
   }
+
+  useLayoutEffect(() => {
+    if (!focusMove) return
+    const button = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-move-key]'),
+    ].find((element) => element.dataset.moveKey === focusMove)
+    if (button) {
+      button.focus({ preventScroll: true })
+      button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    } else heading.current?.focus()
+    setFocusMove(null)
+  }, [focusMove, groups])
 
   function showItem(key: WorkItemKey, move = false) {
     returnFocus.current = document.activeElement as HTMLElement
