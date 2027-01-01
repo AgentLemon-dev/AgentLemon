@@ -6,6 +6,7 @@ import {
   planStackCopy,
   resolveLiveStatus,
 } from '../src/lib/copyStack'
+import { makePrivateCopies } from '../src/components/stacks/makeCopies'
 import type { PublicStack } from '../src/lib/profileStacks'
 
 const stack: PublicStack = {
@@ -181,6 +182,118 @@ test('resolveLiveStatus handles all six status cases', () => {
   )
 })
 
+test('Cause A: an item on the harmful list is always removed, before and after approval', () => {
+  const v = { v: ['skill_test-1'], u: [] }
+  const pulled = new Set(['skill:test-1'])
+
+  // Before approval (denied or pending)
+  assert.deepEqual(
+    resolveLiveStatus({
+      kind: 'skill',
+      id: 'test-1',
+      inStackPending: true,
+      seenPublicBefore: false,
+      pulled,
+      verification: { v: [], u: [] },
+      live: { kind: 'denied' },
+    }),
+    { status: 'removed', name: null, reason: 'pulled' },
+  )
+  assert.deepEqual(
+    resolveLiveStatus({
+      kind: 'skill',
+      id: 'test-1',
+      inStackPending: true,
+      seenPublicBefore: false,
+      pulled,
+      verification: { v: [], u: [] },
+      live: {
+        kind: 'ok',
+        visibility: 'public',
+        review_status: 'pending',
+        name: 'Test 1',
+      },
+    }),
+    { status: 'removed', name: 'Test 1', reason: 'pulled' },
+  )
+
+  // After approval, before verification
+  assert.deepEqual(
+    resolveLiveStatus({
+      kind: 'skill',
+      id: 'test-1',
+      inStackPending: true,
+      seenPublicBefore: false,
+      pulled,
+      verification: { v: [], u: [] },
+      live: {
+        kind: 'ok',
+        visibility: 'public',
+        review_status: 'approved',
+        name: 'Test 1',
+      },
+    }),
+    { status: 'removed', name: 'Test 1', reason: 'pulled' },
+  )
+
+  // After approval and verification
+  assert.deepEqual(
+    resolveLiveStatus({
+      kind: 'skill',
+      id: 'test-1',
+      inStackPending: false,
+      seenPublicBefore: false,
+      pulled,
+      verification: v,
+      live: {
+        kind: 'ok',
+        visibility: 'public',
+        review_status: 'approved',
+        name: 'Test 1',
+      },
+    }),
+    { status: 'removed', name: 'Test 1', reason: 'pulled' },
+  )
+})
+
+test('a new item stays pending before and after approval until verified', () => {
+  const emptyPulled = new Set<string>()
+  const emptyV = { v: [], u: [] }
+
+  // Before approval (permission-denied while pending, listed in stack.pending)
+  assert.deepEqual(
+    resolveLiveStatus({
+      kind: 'skill',
+      id: 'fresh-1',
+      inStackPending: true,
+      seenPublicBefore: false,
+      pulled: emptyPulled,
+      verification: emptyV,
+      live: { kind: 'denied' },
+    }),
+    { status: 'pending', name: null, seenPublic: false },
+  )
+
+  // After approval, before verification
+  assert.deepEqual(
+    resolveLiveStatus({
+      kind: 'skill',
+      id: 'fresh-1',
+      inStackPending: true,
+      seenPublicBefore: false,
+      pulled: emptyPulled,
+      verification: emptyV,
+      live: {
+        kind: 'ok',
+        visibility: 'public',
+        review_status: 'approved',
+        name: 'Fresh 1',
+      },
+    }),
+    { status: 'pending', name: 'Fresh 1', seenPublic: true },
+  )
+})
+
 test('councils wait until the council and every member are verified', () => {
   const v = { v: ['council_c1', 'agent_a1'], u: [] }
   const emptyPulled = new Set<string>()
@@ -267,4 +380,50 @@ test('copy and removal messages match the plain-word wording', () => {
     }),
     "1 skill was removed from Exam prep because it isn't public anymore.",
   )
+  assert.equal(
+    formatRemovalNotice({
+      kind: 'skill',
+      stackName: 'Exam prep',
+      status: 'removed',
+      name: 'test-1',
+      reason: 'pulled',
+    }),
+    'test-1 was removed from Exam prep because it was removed as harmful.',
+  )
+  assert.equal(
+    formatCopyStackMessage({
+      name: 'Exam prep',
+      readyCount: 1,
+      waitingCount: 1,
+      pulledNames: ['test-1'],
+      unverifiedNames: ['Movie Vibe Picker'],
+      notPublicNames: ['gone-skill'],
+      failedCopyNames: ['Broken Skill'],
+    }),
+    "Copied as Exam prep. 1 item is ready and 1 is waiting for its check. test-1 was removed as harmful, so it wasn't copied. Movie Vibe Picker didn't pass AgentLemon's check, so it wasn't copied. gone-skill is not public anymore, so it wasn't copied. Broken Skill could not be copied.",
+  )
+})
+
+test('makePrivateCopies continues past a middle failure and only moves succeeded copies', async () => {
+  const moved: string[][] = []
+  const result = await makePrivateCopies(
+    { email: 'a@example.com', displayName: 'A', avatarUrl: null },
+    [
+      { kind: 'skill', id: 'first', name: 'First' },
+      { kind: 'skill', id: 'middle-fail', name: 'Middle Fail' },
+      { kind: 'agent', id: 'last', name: 'Last' },
+    ],
+    async (keys) => {
+      moved.push([...keys])
+    },
+    async (row) => {
+      if (row.id === 'middle-fail') throw new Error('network')
+      return `${row.id}-copy-1`
+    },
+  )
+  assert.deepEqual(result.made, ['skill:first-copy-1', 'agent:last-copy-1'])
+  assert.deepEqual(result.failed, [
+    { kind: 'skill', id: 'middle-fail', name: 'Middle Fail' },
+  ])
+  assert.deepEqual(moved, [['skill:first-copy-1', 'agent:last-copy-1']])
 })

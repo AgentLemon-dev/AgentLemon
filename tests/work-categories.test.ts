@@ -360,3 +360,113 @@ test('long legacy addresses pack and unpack losslessly in waiting markers', () =
   assert.equal(entry.key, longKey)
   assert.equal(entry.category, UNSORTED)
 })
+
+test('Cause B: the same item can wait in two stacks independently', () => {
+  let doc = addCategory(base(), 'Product', now)
+  const c2 = doc.categories[1].id
+  doc = addWaitingItem(doc, 'skill:same-one', 'c1', false, now)
+  doc = addWaitingItem(doc, 'skill:same-one', c2, false, now)
+  assert.ok(readWorkCategories(doc))
+  const entries = waitingItems(doc).filter((w) => w.key === 'skill:same-one')
+  assert.equal(entries.length, 2)
+  assert.deepEqual(entries.map((e) => e.category).sort(), ['c1', c2].sort())
+})
+
+test('two waiting copies of the same item settle, fail, remove, move, and hide independently', () => {
+  let doc = addCategory(base(), 'Product', now)
+  doc = addCategory(doc, 'Ops', now)
+  const c2 = doc.categories[1].id
+  const c3 = doc.categories[2].id
+  doc = addWaitingItem(doc, 'skill:shared', 'c1', false, now)
+  doc = addWaitingItem(doc, 'skill:shared', c2, false, now)
+  const [first, second] = waitingItems(doc)
+  assert.notEqual(first.markerKey, second.markerKey)
+
+  // Moving the first to c3 leaves the second in c2.
+  doc = moveWaitingItem(doc, first.markerKey, c3, now)
+  let list = waitingItems(doc)
+  assert.equal(list.length, 2)
+  assert.equal(list.find((w) => w.markerKey === first.markerKey)?.category, c3)
+  assert.equal(list.find((w) => w.markerKey === second.markerKey)?.category, c2)
+
+  // Hiding the first leaves the second visible in c2; restoring puts first in c1.
+  doc = hideWaitingItems(doc, [first.markerKey], now)
+  list = waitingItems(doc)
+  assert.equal(
+    list.find((w) => w.markerKey === first.markerKey),
+    undefined,
+  )
+  const hiddenFirst = list.find((w) => w.hidden && w.key === 'skill:shared')!
+  assert.ok(hiddenFirst)
+  assert.equal(
+    list.find((w) => w.markerKey === second.markerKey)?.hidden,
+    false,
+  )
+  assert.equal(list.find((w) => w.markerKey === second.markerKey)?.category, c2)
+  doc = restoreWaitingItems(doc, [[hiddenFirst.markerKey, 'c1']], now)
+  list = waitingItems(doc)
+  assert.equal(list.filter((w) => !w.hidden).length, 2)
+
+  // Removing one leaves the other untouched.
+  const firstEntry = list.find((w) => w.category === 'c1')!
+  const afterRemove = removeWaitingItem(doc, firstEntry.markerKey, now)
+  assert.equal(waitingItems(afterRemove).length, 1)
+  assert.equal(waitingItems(afterRemove)[0].markerKey, second.markerKey)
+
+  // Claiming both independently (passing): each stack gets its own claim.
+  const claim1 = claimWaitingItem(doc, firstEntry.markerKey, now)
+  assert.equal(claim1.claimed?.category, 'c1')
+  assert.equal(waitingItems(claim1.doc).length, 1)
+  const claim2 = claimWaitingItem(claim1.doc, second.markerKey, now)
+  assert.equal(claim2.claimed?.category, c2)
+  assert.deepEqual(waitingItems(claim2.doc), [])
+
+  // Failing: claiming each removes it without touching the other.
+  const fail1 = claimWaitingItem(doc, second.markerKey, now)
+  assert.equal(fail1.claimed?.category, c2)
+  assert.equal(waitingItems(fail1.doc).length, 1)
+  assert.equal(waitingItems(fail1.doc)[0].category, 'c1')
+})
+
+test('an old #312 marker works beside a new tagged marker', () => {
+  let doc = addCategory(base(), 'Product', now)
+  const c2 = doc.categories[1].id
+  // Seed a legacy #312 marker directly.
+  doc = {
+    ...doc,
+    by_item: {
+      ...doc.by_item,
+      'skill:Wait0.same-one': 'c1',
+    },
+  }
+  doc = addWaitingItem(doc, 'skill:same-one', c2, false, now)
+  assert.ok(readWorkCategories(doc))
+  const list = waitingItems(doc)
+  assert.equal(list.length, 2)
+  const legacy = list.find((w) => w.markerKey === 'skill:Wait0.same-one')!
+  const modern = list.find((w) => w.markerKey !== 'skill:Wait0.same-one')!
+  assert.equal(legacy.category, 'c1')
+  assert.equal(modern.category, c2)
+
+  // Upgrading legacy to seenPublic preserves the other marker.
+  doc = markWaitingSeenPublic(doc, legacy.markerKey, now)
+  const afterUpgrade = waitingItems(doc)
+  assert.equal(afterUpgrade.length, 2)
+  assert.equal(
+    afterUpgrade.find((w) => w.markerKey === 'skill:Wait1.same-one')
+      ?.seenPublic,
+    true,
+  )
+  assert.equal(
+    afterUpgrade.find((w) => w.markerKey === modern.markerKey)?.seenPublic,
+    false,
+  )
+
+  // Claiming legacy leaves modern waiting.
+  const claimed = claimWaitingItem(doc, 'skill:Wait1.same-one', now)
+  assert.equal(claimed.claimed?.category, 'c1')
+  assert.deepEqual(
+    waitingItems(claimed.doc).map((w) => w.markerKey),
+    [modern.markerKey],
+  )
+})

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { formatRemovalNotice, waitingItemLabel } from '@/lib/copyStack'
+import { formatRemovalNotice } from '@/lib/copyStack'
 import {
   addWaitingItem,
   claimWaitingItem,
-  hideWaitingItems,
   hideWorkItems,
   markWaitingSeenPublic,
   moveToCategory,
@@ -22,6 +21,8 @@ export interface WaitingDisplayItem extends WaitingWorkItem {
   hasLiveName: boolean
 }
 
+const RECHECK_MIN_INTERVAL_MS = 60_000
+
 export function useWaitingItems(
   doc: WorkCategoriesDoc | null,
   applyDoc: (doc: WorkCategoriesDoc) => void,
@@ -32,8 +33,10 @@ export function useWaitingItems(
     () => new Map(),
   )
   const [notices, setNotices] = useState<string[]>([])
+  const [recheckTick, setRecheckTick] = useState(0)
   const settling = useRef(false)
   const settledFor = useRef('')
+  const lastCheckedAt = useRef(0)
   // Not an effect flag: the effect cleans up whenever the stacks change, and a
   // move made while items settle must not swallow the one-time notice.
   const mounted = useRef(true)
@@ -55,10 +58,24 @@ export function useWaitingItems(
   )
 
   useEffect(() => {
+    if (!user || rawWaiting.length === 0) return
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      if (settling.current) return
+      if (Date.now() - lastCheckedAt.current < RECHECK_MIN_INTERVAL_MS) return
+      settledFor.current = ''
+      setRecheckTick((n) => n + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [user, rawWaiting.length])
+
+  useEffect(() => {
     if (!doc || !user || rawWaiting.length === 0) return
     if (settling.current || settledFor.current === signature) return
     settling.current = true
     settledFor.current = signature
+    lastCheckedAt.current = Date.now()
     void (async () => {
       try {
         const [
@@ -73,15 +90,24 @@ export function useWaitingItems(
           loadLiveCheckContext(),
         ])
 
+        const uniqueQueries = new Map<
+          string,
+          Promise<Awaited<ReturnType<typeof checkLiveItemStatus>>>
+        >()
         const checks = await Promise.all(
-          rawWaiting.map(async (entry) => ({
-            entry,
-            checked: await checkLiveItemStatus(entry.kind, entry.id, {
-              inStackPending: !entry.seenPublic,
-              seenPublicBefore: entry.seenPublic,
-              context,
-            }),
-          })),
+          rawWaiting.map(async (entry) => {
+            const qKey = `${entry.key}:${entry.seenPublic ? 1 : 0}`
+            let pendingCheck = uniqueQueries.get(qKey)
+            if (!pendingCheck) {
+              pendingCheck = checkLiveItemStatus(entry.kind, entry.id, {
+                inStackPending: !entry.seenPublic,
+                seenPublicBefore: entry.seenPublic,
+                context,
+              })
+              uniqueQueries.set(qKey, pendingCheck)
+            }
+            return { entry, checked: await pendingCheck }
+          }),
         )
 
         const discoveredNames = new Map<WorkItemKey, string>()
@@ -102,7 +128,7 @@ export function useWaitingItems(
           if (result.status === 'pending') {
             if (result.seenPublic && !entry.seenPublic) {
               latestDoc = await store.change((current) =>
-                markWaitingSeenPublic(current, entry.key, new Date()),
+                markWaitingSeenPublic(current, entry.markerKey, new Date()),
               )
             }
             continue
@@ -111,7 +137,7 @@ export function useWaitingItems(
           if (result.status === 'unverified' || result.status === 'removed') {
             let claimed: WaitingWorkItem | null = null
             latestDoc = await store.change((current) => {
-              const res = claimWaitingItem(current, entry.key, new Date())
+              const res = claimWaitingItem(current, entry.markerKey, new Date())
               claimed = res.claimed
               return res.doc
             })
@@ -124,7 +150,8 @@ export function useWaitingItems(
                 kind: entry.kind,
                 stackName,
                 status: result.status,
-                name: result.name,
+                name: result.name ?? entry.id,
+                reason: result.status === 'removed' ? result.reason : undefined,
               })
               if (mounted.current)
                 setNotices((prev) =>
@@ -137,7 +164,7 @@ export function useWaitingItems(
           if (result.status === 'verified') {
             let claimed: WaitingWorkItem | null = null
             latestDoc = await store.change((current) => {
-              const res = claimWaitingItem(current, entry.key, new Date())
+              const res = claimWaitingItem(current, entry.markerKey, new Date())
               claimed = res.claimed
               return res.doc
             })
@@ -146,9 +173,17 @@ export function useWaitingItems(
             const wasHidden = (claimed as WaitingWorkItem).hidden
             let copied = false
             try {
-              const made = await makePrivateCopies(
+              const { made } = await makePrivateCopies(
                 user,
-                [{ kind: entry.kind, id: entry.id, manifest, council }],
+                [
+                  {
+                    kind: entry.kind,
+                    id: entry.id,
+                    name: result.name,
+                    manifest,
+                    council,
+                  },
+                ],
                 async (keys) => {
                   copied = true
                   latestDoc = await store.change((current) => {
@@ -178,25 +213,38 @@ export function useWaitingItems(
                   })
                 },
               )
-              if (made.length > 0) copiedAny = true
+              if (made.length > 0) {
+                copiedAny = true
+              } else if (!copied) {
+                latestDoc = await store
+                  .change((current) =>
+                    addWaitingItem(
+                      current,
+                      entry.key,
+                      wasHidden ? UNSORTED : target,
+                      true,
+                      new Date(),
+                      wasHidden,
+                    ),
+                  )
+                  .catch(() => latestDoc)
+              }
             } catch {
               // A copy that was made stays made. Waiting again would make a
               // second one on the next visit.
               if (copied) copiedAny = true
               else
                 latestDoc = await store
-                  .change((current) => {
-                    const next = addWaitingItem(
+                  .change((current) =>
+                    addWaitingItem(
                       current,
                       entry.key,
                       wasHidden ? UNSORTED : target,
                       true,
                       new Date(),
-                    )
-                    return wasHidden
-                      ? hideWaitingItems(next, [entry.key], new Date())
-                      : next
-                  })
+                      wasHidden,
+                    ),
+                  )
                   .catch(() => latestDoc)
             }
           }
@@ -220,7 +268,7 @@ export function useWaitingItems(
         settling.current = false
       }
     })()
-  }, [doc, user, rawWaiting, signature, applyDoc, refreshItems])
+  }, [doc, user, rawWaiting, signature, recheckTick, applyDoc, refreshItems])
 
   const waiting = useMemo<WaitingDisplayItem[]>(
     () =>
@@ -228,7 +276,7 @@ export function useWaitingItems(
         const liveName = liveNames.get(item.key)
         return {
           ...item,
-          name: liveName ?? waitingItemLabel(item.kind),
+          name: liveName ?? item.id,
           hasLiveName: !!liveName,
         }
       }),

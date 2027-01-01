@@ -84,11 +84,15 @@ export function resolveLiveStatus(options: {
   const key = `${kind}:${id}`
 
   if (!pulled || live.kind === 'error') return { status: 'unknown' }
+  if (pulled.has(key))
+    return {
+      status: 'removed',
+      name: live.kind === 'ok' ? live.name : staticName,
+      reason: 'pulled',
+    }
   if (live.kind === 'missing')
     return { status: 'removed', name: staticName, reason: 'missing' }
   if (live.kind === 'denied') {
-    if (pulled.has(key))
-      return { status: 'removed', name: staticName, reason: 'pulled' }
     if (seenPublicBefore)
       return { status: 'removed', name: staticName, reason: 'not_public' }
     if (inStackPending)
@@ -96,10 +100,6 @@ export function resolveLiveStatus(options: {
     return { status: 'removed', name: staticName, reason: 'not_public' }
   }
 
-  const isPublicApproved =
-    live.visibility === 'public' && live.review_status === 'approved'
-  if (pulled.has(key) && !isPublicApproved)
-    return { status: 'removed', name: live.name, reason: 'pulled' }
   if (live.visibility !== 'public' || live.review_status === 'rejected')
     return { status: 'removed', name: live.name, reason: 'not_public' }
   if (live.review_status === 'pending')
@@ -118,8 +118,13 @@ export function resolveLiveStatus(options: {
       return { status: 'unknown' }
     if (memberStatuses.some((m) => m.status === 'unverified'))
       return { status: 'unverified', name: live.name }
-    if (memberStatuses.some((m) => m.status === 'removed'))
-      return { status: 'removed', name: live.name, reason: 'not_public' }
+    const removedMember = memberStatuses.find((m) => m.status === 'removed')
+    if (removedMember)
+      return {
+        status: 'removed',
+        name: live.name,
+        reason: removedMember.reason === 'pulled' ? 'pulled' : 'not_public',
+      }
     if (memberStatuses.some((m) => m.status === 'pending'))
       return { status: 'pending', name: live.name, seenPublic: true }
   }
@@ -142,10 +147,13 @@ export function formatRemovalNotice(options: {
   stackName: string
   status: 'unverified' | 'removed'
   name: string | null
+  reason?: 'pulled' | 'missing' | 'not_public'
 }): string {
-  const { kind, stackName, status, name } = options
+  const { kind, stackName, status, name, reason } = options
   if (status === 'unverified' && name)
     return `${name} didn't pass AgentLemon's check, so it was removed from ${stackName}.`
+  if (reason === 'pulled' && name)
+    return `${name} was removed from ${stackName} because it was removed as harmful.`
   if (name)
     return `${name} was removed from ${stackName} because it isn't public anymore.`
   return `1 ${KIND_WORD[kind]} was removed from ${stackName} because it isn't public anymore.`
@@ -161,17 +169,23 @@ export function formatCopyStackMessage(options: {
   name: string
   readyCount: number
   waitingCount: number
+  pulledNames?: readonly string[]
   unverifiedNames: readonly string[]
-  unavailableNames: readonly string[]
-  unnamedUnavailableCount: number
+  notPublicNames?: readonly string[]
+  failedCopyNames?: readonly string[]
+  unavailableNames?: readonly string[]
+  unnamedUnavailableCount?: number
 }): string {
   const {
     name,
     readyCount,
     waitingCount,
+    pulledNames = [],
     unverifiedNames,
-    unavailableNames,
-    unnamedUnavailableCount,
+    notPublicNames = [],
+    failedCopyNames = [],
+    unavailableNames = [],
+    unnamedUnavailableCount = 0,
   } = options
   const parts: string[] = [`Copied as ${name}.`]
   if (readyCount > 0 && waitingCount > 0) {
@@ -187,24 +201,33 @@ export function formatCopyStackMessage(options: {
       `${waitingCount} ${waitingCount === 1 ? 'item is' : 'items are'} waiting for ${waitingCount === 1 ? 'its' : 'their'} check.`,
     )
   }
+  if (pulledNames.length > 0) {
+    parts.push(
+      `${joinList(pulledNames)} ${pulledNames.length === 1 ? 'was' : 'were'} removed as harmful, so ${pulledNames.length === 1 ? "it wasn't" : "they weren't"} copied.`,
+    )
+  }
   if (unverifiedNames.length > 0) {
     parts.push(
       `${joinList(unverifiedNames)} didn't pass AgentLemon's check, so ${unverifiedNames.length === 1 ? "it wasn't" : "they weren't"} copied.`,
     )
   }
-  if (unavailableNames.length > 0 && unnamedUnavailableCount > 0) {
-    const total = unavailableNames.length + unnamedUnavailableCount
+  const notPublic = [...notPublicNames, ...unavailableNames]
+  if (notPublic.length > 0 && unnamedUnavailableCount > 0) {
+    const total = notPublic.length + unnamedUnavailableCount
     parts.push(
-      `${joinList(unavailableNames)} and ${unnamedUnavailableCount} other ${unnamedUnavailableCount === 1 ? 'item' : 'items'} ${total === 1 ? 'is' : 'are'} no longer available, so they weren't copied.`,
+      `${joinList(notPublic)} and ${unnamedUnavailableCount} other ${unnamedUnavailableCount === 1 ? 'item' : 'items'} ${total === 1 ? 'is' : 'are'} not public anymore, so they weren't copied.`,
     )
-  } else if (unavailableNames.length > 0) {
+  } else if (notPublic.length > 0) {
     parts.push(
-      `${joinList(unavailableNames)} ${unavailableNames.length === 1 ? 'is' : 'are'} no longer available, so ${unavailableNames.length === 1 ? "it wasn't" : "they weren't"} copied.`,
+      `${joinList(notPublic)} ${notPublic.length === 1 ? 'is' : 'are'} not public anymore, so ${notPublic.length === 1 ? "it wasn't" : "they weren't"} copied.`,
     )
   } else if (unnamedUnavailableCount > 0) {
     parts.push(
-      `${unnamedUnavailableCount} ${unnamedUnavailableCount === 1 ? 'item is' : 'items are'} no longer available, so ${unnamedUnavailableCount === 1 ? "it wasn't" : "they weren't"} copied.`,
+      `${unnamedUnavailableCount} ${unnamedUnavailableCount === 1 ? 'item is' : 'items are'} not public anymore, so ${unnamedUnavailableCount === 1 ? "it wasn't" : "they weren't"} copied.`,
     )
+  }
+  if (failedCopyNames.length > 0) {
+    parts.push(`${joinList(failedCopyNames)} could not be copied.`)
   }
   return parts.join(' ')
 }
