@@ -145,6 +145,17 @@ export function firestore(
         throw error
       }
     },
+    /** Which of these documents exist, in one request however many there are. */
+    async present(paths: readonly string[]) {
+      const rows = await call<{ found?: { name: string } }[]>(':batchGet', {
+        documents: paths.map((path) => `${root}/${path}`),
+      })
+      return new Set(
+        rows.flatMap(({ found }) =>
+          found ? [found.name.slice(root.length + 1)] : [],
+        ),
+      )
+    },
     async put(path: string, fields: object, updateTime?: string) {
       await call(':commit', {
         writes: [

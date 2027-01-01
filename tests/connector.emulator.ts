@@ -193,9 +193,12 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
         }),
       ])
     })
+    // Every outgoing call one request makes. Workers Free allows 50.
+    let upstreamCalls = 0
     const worker = connectorClient({
       project,
       fetch(url, init) {
+        upstreamCalls++
         const upstream = new URL(url)
         if (url.startsWith(TOKEN_ENDPOINT))
           return fetch(
@@ -517,6 +520,7 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
       ...seed,
       id: `big-member-${i}`,
     }))
+    upstreamCalls = 0
     const big = await toolBody(
       await call(aliceTokens.access_token, 'save_council', {
         manifest: {
@@ -534,6 +538,8 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
     )
     assert.equal(big.saved, true)
     assert.equal(big.members_saved.length, 20)
+    // Room is left under 50 for the public catalog reads a live save adds.
+    assert.ok(upstreamCalls <= 40, `a 20-member save took ${upstreamCalls}`)
 
     const savedUpdate = await toolBody(
       await call(aliceTokens.access_token, 'save_agent', {
