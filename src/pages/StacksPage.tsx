@@ -1,17 +1,15 @@
 import '@/theme/stacks.css'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { PageHold } from '@/components/PageShell'
 import RequireAccount from '@/components/RequireAccount'
 import { NewStackDialog } from '@/components/stacks/NewStackDialog'
 import { LiveRegion } from '@/components/stacks/parts'
-import { usePinsDoc } from '@/components/stacks/PinnedItems'
 import { RulesDialog } from '@/components/stacks/RulesDialog'
 import { SplitEditor } from '@/components/stacks/SplitEditor'
 import { WorkCategories } from '@/components/stacks/WorkCategories'
 import {
   isCouncil,
-  type LoadedItem,
   useMediaQuery,
   useNow,
   useStacks,
@@ -23,8 +21,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui'
-import type { PinKey } from '@/lib/stackPins'
-import type { StackApp, StacksDoc } from '@/types/stack'
+import type { StackApp } from '@/types/stack'
 import { APP_LABELS, STACK_APPS } from '@/lib/stacks'
 import {
   CategoryError,
@@ -181,56 +178,12 @@ function Setup({ state }: { state: StacksState }) {
 function StacksScreen() {
   const { user } = useAuth()
   const state = useStacks()
-  const pins = usePinsDoc()
   const now = useNow()
   const wide = useMediaQuery('(min-width: 768px)')
   const [split, setSplit] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [editingRules, setEditingRules] = useState(false)
 
-  // Bookmarks the AIs use show as cards beside the user's own items. They are
-  // read from the private bookmark list (no new stored field), and their
-  // category lives in the existing category document.
-  const bookmarks = useMemo<LoadedItem[]>(
-    () =>
-      Object.entries(pins.doc?.pins ?? {}).map(([key, pin]) => {
-        const [kind, ...rest] = key.split(':')
-        return {
-          kind: kind as 'agent' | 'skill',
-          id: rest.join(':'),
-          version: pin.version,
-          name: pin.name,
-          text: '',
-          tags: [],
-          bookmark: { author: pin.author, version: pin.version },
-        }
-      }),
-    [pins.doc],
-  )
-  const viewDoc = useMemo<StacksDoc | null>(
-    () =>
-      state.doc && {
-        ...state.doc,
-        placements: {
-          ...state.doc.placements,
-          ...Object.fromEntries(
-            Object.entries(pins.doc?.pins ?? {}).map(([key, pin]) => [
-              key,
-              {
-                stacks: pin.stacks,
-                placed_by: 'user' as const,
-                updated_at: pin.pinned_at,
-              },
-            ]),
-          ),
-        },
-      },
-    [state.doc, pins.doc],
-  )
-  const shown = useMemo(
-    () => [...state.items, ...bookmarks],
-    [state.items, bookmarks],
-  )
   if (state.status === 'loading') return <PageHold />
   if (state.status === 'error')
     return (
@@ -255,7 +208,7 @@ function StacksScreen() {
         </div>
       </main>
     )
-  if (!state.doc || !viewDoc) return <Setup state={state} />
+  if (!state.doc) return <Setup state={state} />
 
   const doc = state.doc
   const splitCouncil = split
@@ -273,15 +226,10 @@ function StacksScreen() {
       <WorkCategories
         uid={user!.uid}
         refreshItems={state.refreshItems}
-        doc={viewDoc}
-        items={shown}
+        doc={doc}
+        items={state.items}
         actions={{
           setCovered: (key, stackId, on) => {
-            if (pins.doc?.pins[key as PinKey]) {
-              if (on) void pins.addTo(key as PinKey, stackId)
-              else void pins.remove(key as PinKey, stackId, true)
-              return
-            }
             const placed = doc.placements[key]?.stacks ?? []
             if (!on) void state.remove(key, stackId)
             else if (placed.length === 0)

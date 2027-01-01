@@ -202,7 +202,6 @@ export function StackBoard({
                       </span>
                       <span className="text-xs capitalize text-fg-muted">
                         {item.kind}
-                        {item.bookmark && ' · Bookmark'}
                         {changed.has(key) && ' · Update'}
                         {item.visibility === 'public' &&
                           item.reviewStatus === 'pending' &&
