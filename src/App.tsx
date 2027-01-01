@@ -8,6 +8,7 @@ import { AnalyticsRunner } from './components/cookies/AnalyticsRunner'
 import { CookieBar } from './components/cookies/CookieBar'
 import { CookieChoicesLink } from './components/cookies/CookieChoicesLink'
 import { BottomTabs } from './components/nav/BottomTabs'
+import { FooterMenu } from './components/nav/FooterMenu'
 import { FirstVisitPrompt } from './components/welcome/FirstVisitPrompt'
 import { cn, GitHubIcon } from './components/ui'
 import { BugReportFooterLink } from './components/bugReports/BugReportFooterLink'
@@ -177,26 +178,62 @@ export default function App() {
       )}
 
       <footer className={cn('mx-auto mb-4 w-full max-w-7xl px-4 sm:px-6', route.name === 'enterprise' && 'pb-20')}>
-        <div className={cn('flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-3xl bg-surface px-6 py-6 text-sm text-fg-muted sm:px-8', route.name === 'enterprise' && 'pr-44 sm:pr-52')}>
-          <Link to="/about" className="rounded-full hover:text-fg">
+        <div className={cn('flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 rounded-3xl bg-surface px-6 py-5 text-sm text-fg-muted sm:px-8 md:gap-y-3 md:py-6', route.name === 'enterprise' && 'pr-44 sm:pr-52')}>
+          <Link to="/about" className="rounded-full hover:text-fg max-md:inline-flex max-md:min-h-11 max-md:items-center">
             About AgentLemon
           </Link>
-          <Link to="/terms" className="rounded-full hover:text-fg">
-            Terms
-          </Link>
-          <Link to="/privacy" className="rounded-full hover:text-fg">
-            Privacy
-          </Link>
+          <FooterMenu label="Terms and privacy">
+            {({ close, itemClass, tabIndex }) => (
+              <>
+                <Link
+                  to="/terms"
+                  role="menuitem"
+                  tabIndex={tabIndex}
+                  onClick={close}
+                  className={itemClass}
+                >
+                  Terms
+                </Link>
+                <Link
+                  to="/privacy"
+                  role="menuitem"
+                  tabIndex={tabIndex}
+                  onClick={close}
+                  className={itemClass}
+                >
+                  Privacy
+                </Link>
+              </>
+            )}
+          </FooterMenu>
           <CookieChoicesLink />
-          <Link to="/report-content" className="rounded-full hover:text-fg">
-            Report content
-          </Link>
-          <BugReportFooterLink />
+          <FooterMenu label="Report content or a bug">
+            {({ close, itemClass, tabIndex, returnFocus }) => (
+              <>
+                <Link
+                  to="/report-content"
+                  role="menuitem"
+                  tabIndex={tabIndex}
+                  onClick={close}
+                  className={itemClass}
+                >
+                  Report content
+                </Link>
+                <BugReportFooterLink
+                  role="menuitem"
+                  tabIndex={tabIndex}
+                  className={itemClass}
+                  onOpen={close}
+                  returnFocus={returnFocus}
+                />
+              </>
+            )}
+          </FooterMenu>
           <a
             href="https://github.com/aarmenia10/AgentLemon"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-full hover:text-fg"
+            className="inline-flex items-center gap-1.5 rounded-full hover:text-fg max-md:min-h-11"
           >
             <GitHubIcon className="size-4" />
             Source on GitHub

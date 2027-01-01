@@ -74,9 +74,9 @@ export function NavSearch() {
         onSubmit={onSubmit}
         className={
           expanded && !inlineOnPhone
-            ? 'absolute inset-0 z-10 flex items-center gap-2 bg-page px-4 sm:px-6 md:static md:z-auto md:ml-auto md:min-w-18 md:flex-[0_1_18rem] md:bg-transparent md:p-0 lg:min-w-24'
+            ? 'absolute inset-0 z-10 flex items-center gap-2 bg-page px-4 sm:px-6 md:static md:z-auto md:ml-auto md:min-w-16 md:flex-[0_1_18rem] md:bg-transparent md:p-0 lg:min-w-20'
             : cn(
-                'md:ml-auto md:block md:min-w-18 md:flex-[0_1_18rem] lg:min-w-24',
+                'md:ml-auto md:block md:min-w-16 md:flex-[0_1_18rem] lg:min-w-20',
                 inlineOnPhone ? 'min-w-0 flex-1 md:flex-[0_1_18rem]' : 'hidden',
               )
         }

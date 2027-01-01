@@ -18,14 +18,18 @@ test('desktop bug reports load on demand, reopen, and explain a full guest quota
       reportRequests.push(request.url())
   })
   await page.goto(preview + '/', { waitUntil: 'networkidle' })
-  const open = page.getByRole('link', { name: 'Report a bug' })
-  await open.waitFor()
+  const menuButton = page.getByRole('button', {
+    name: 'Report content or a bug',
+  })
+  const open = page.getByRole('menuitem', { name: 'Report a bug' })
+  await menuButton.waitFor()
   assert.deepEqual(reportRequests, [])
   const dialog = page.getByRole('dialog', { name: 'Report a bug' })
   const description = dialog.getByLabel(/What happened/)
   const submit = dialog.getByRole('button', { name: 'Send bug report' })
 
   for (let run = 1; run <= 3; run++) {
+    await menuButton.click()
     await open.click()
     await description.waitFor()
     assert.equal(await description.inputValue(), '')
@@ -36,10 +40,15 @@ test('desktop bug reports load on demand, reopen, and explain a full guest quota
     await dialog.waitFor({ state: 'hidden' })
   }
 
+  await menuButton.click()
   await open.click()
   await description.fill(
     'This draft should stay after the shared limit is reached.',
   )
+  // The footer menu around the link must not take the form's arrow keys.
+  await description.press('End')
+  await description.press('Home')
+  assert.equal(await description.evaluate((box) => box.selectionStart), 0)
   await submit.click()
   const error = dialog.getByRole('alert')
   await error.waitFor()
@@ -48,7 +57,7 @@ test('desktop bug reports load on demand, reopen, and explain a full guest quota
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert.equal(
-    await open.evaluate((link) => link === document.activeElement),
+    await menuButton.evaluate((button) => button === document.activeElement),
     true,
   )
 })

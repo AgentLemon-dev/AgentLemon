@@ -30,8 +30,8 @@ export default function FrozenNotice() {
         <p>
           AgentLemon froze this account after unusual activity. Following, chat
           and reporting are blocked now, and your sign-in is being turned off.
-          Your items are untouched. To ask for a review, use the bug report link
-          at the bottom of the page.
+          Your items are untouched. To ask for a review, open Report content or
+          a bug at the bottom of the page and choose Report a bug.
         </p>
         {note && <p>Note from the team: {note}</p>}
       </Notice>
