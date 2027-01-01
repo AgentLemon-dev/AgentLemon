@@ -268,14 +268,7 @@ export async function eraseAccount(
           .collection(name)
           .where('owner_uid', '==', uid)
           .get()
-        for (const row of rows.docs) {
-          // An old version of an item deleted earlier: its address is used up.
-          const id = String(row.get('id') ?? row.id.split('@')[0])
-          const gone = !(await db.doc(`${collection}/${id}`).get()).exists
-          if (!dry && gone)
-            await db.doc(await retiredPath(KIND[collection], id)).set({})
-          await remove(name, row.ref)
-        }
+        for (const row of rows.docs) await remove(name, row.ref)
       }
     })
   }

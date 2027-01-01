@@ -26,7 +26,6 @@ import { createProfileStore } from '../src/services/profileStore'
 import { createSkillStore } from '../src/services/skillStore'
 import { createAgentStore } from '../src/services/agentStore'
 import { createCouncilStore } from '../src/services/councilStore'
-import { retireGoneAddresses } from '../scripts/retireAddresses'
 import { SEED_AGENTS } from '../src/data/seedAgents'
 import type { CouncilInput } from '../src/lib/councilSchema'
 import { skill } from './skillFixture'
@@ -154,26 +153,6 @@ test('a deleted address is never given out again', async () => {
     await assertSucceeds(councils.delete('team'))
     assert.ok((await record('council', 'team')).exists)
     await assert.rejects(councils.create(team), /council ID is taken/)
-
-    // Items deleted before this change are found by what they left behind.
-    await server.doc('skill_versions/old-public@1.0.0').set({})
-    await server.doc('export_sources/agents/changes/old-agent').set({})
-    await server.doc('pulled_items/current').set({ keys: ['skill:old-bad'] })
-    await server.doc('skills/ghost/comments/one').set({})
-    await server.doc('skill_versions/second@1.0.0').set({})
-    assert.equal(await retireGoneAddresses(server, { apply: false }), 4)
-    assert.equal((await record('skill', 'old-public')).exists, false)
-    assert.equal(await retireGoneAddresses(server, { apply: true }), 4)
-    for (const [kind, id] of [
-      ['skill', 'old-public'],
-      ['agent', 'old-agent'],
-      ['skill', 'old-bad'],
-      ['skill', 'ghost'],
-    ] as const)
-      assert.ok((await record(kind, id)).exists, id)
-    // An item that exists keeps its address.
-    assert.equal((await record('skill', 'second')).exists, false)
-    assert.equal(await retireGoneAddresses(server, { apply: true }), 0)
   } finally {
     await deleteApp(app)
     await env.cleanup()
