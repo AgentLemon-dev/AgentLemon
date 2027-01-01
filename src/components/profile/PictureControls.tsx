@@ -1,33 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
 import { draw, exportPicture, openPhoto } from '@/lib/pictureCrop'
-import type { Kind } from '@/lib/pictureFormat'
-
-const api = () => import('@/services/pictures')
-function useRecord(path?: string) {
-  const [value, set] = useState<{
-    path: string
-    data: Record<string, unknown>
-  }>()
-  useEffect(() => {
-    if (!path) return
-    let active = true
-    let stop: (() => void) | undefined
-    void api()
-      .then((m) => {
-        if (active) stop = m.watch(path, (data) => set({ path, data }))
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-      stop?.()
-    }
-  }, [path])
-  return value?.path === path ? value?.data : undefined
-}
+import { PICTURE_UPLOAD_WAIT, type Kind } from '@/lib/pictureFormat'
+import {
+  picturesApi,
+  usePictureRecord,
+  type ProfilePictures,
+} from './usePictures'
 
 export function PictureSwitch() {
-  const config = useRecord('config/pictures')
+  const config = usePictureRecord('config/pictures')
   const [failed, setFailed] = useState(false)
   return (
     <section className="space-y-2">
@@ -44,7 +26,7 @@ export function PictureSwitch() {
           onChange={(e) => {
             const checked = e.target.checked
             setFailed(false)
-            void api()
+            void picturesApi()
               .then((m) => m.enablePictures(checked))
               .catch(() => setFailed(true))
           }}
@@ -56,129 +38,16 @@ export function PictureSwitch() {
   )
 }
 
-function useImage(
-  uid: string | undefined,
-  kind: Kind,
-  admin: boolean | undefined,
-) {
-  const data = useRecord(uid && `picture_images/${uid}_${kind}`)
-  const hash = typeof data?.hash === 'string' ? data.hash : undefined
-  const ban = useRecord(hash && 'picture_bans/' + hash)
-  const id =
-    hash &&
-    ban?.missing === true &&
-    !data?.removed &&
-    typeof data?.id === 'string'
-      ? data.id
-      : undefined
-  const [shown, show] = useState<string>()
-  const [loaded, set] = useState<{ id: string; url: string }>()
-  const allowed = admin === false || (admin === true && shown === id)
-  useEffect(() => {
-    if (!uid || !id || !allowed) return
-    let active = true,
-      url = ''
-    void api()
-      .then((m) => m.loadPicture(uid, kind, id))
-      .then((blob) => {
-        if (!active) return
-        url = URL.createObjectURL(blob)
-        set({ id, url })
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-      if (url) {
-        URL.revokeObjectURL(url)
-        set((previous) => (previous?.url === url ? undefined : previous))
-      }
-    }
-  }, [uid, kind, id, allowed])
-  async function act(locked: boolean) {
-    const message = locked
-      ? 'Child abuse image: preserve in locked storage and block uploads? Do not download, copy or forward. Report immediately to the NCMEC CyberTipline.'
-      : 'Take down this picture and all exact copies and prevent reupload?'
-    if (uid && hash && window.confirm(message)) {
-      try {
-        await (await api()).takeDown(uid, kind, hash, locked)
-      } catch {
-        window.alert('Could not take down this picture. Try again.')
-      }
-    }
-  }
-  const controls =
-    admin && id ? (
-      <div className="my-2 flex flex-wrap gap-2 text-sm">
-        <button
-          className={secondaryButton}
-          onClick={() => show(allowed ? undefined : id)}
-        >
-          {allowed ? 'Hide' : 'Show'} {kind}
-        </button>
-        <button className={secondaryButton} onClick={() => void act(false)}>
-          Take down {kind}
-        </button>
-        <button className={secondaryButton} onClick={() => void act(true)}>
-          Child abuse image ({kind})
-        </button>
-        <p>
-          Do not download, copy or forward. Report child abuse images
-          immediately to the{' '}
-          <a
-            className="underline"
-            href="https://report.cybertip.org/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            NCMEC CyberTipline
-          </a>
-          .
-        </p>
-      </div>
-    ) : null
-  return {
-    url: allowed && id && loaded?.id === id ? loaded.url : undefined,
-    controls,
-  }
-}
-export function usePictures(owner?: string, viewer?: string) {
-  const config = useRecord(owner && viewer ? 'config/pictures' : undefined)
-  const uid = config?.enabled === true && viewer ? owner : undefined
-  const role = useRecord(uid && viewer ? 'admins/' + viewer : undefined)
-  const admin = role ? role.missing !== true : undefined
-  const photo = useImage(uid, 'photo', admin)
-  const banner = useImage(uid, 'banner', admin)
-  const mine = uid && uid === viewer
-  const job = useRecord(mine ? 'picture_jobs/' + uid : undefined)
-  const notice = useRecord(mine ? 'picture_notices/' + uid : undefined)
-  const controls = (
-    <>
-      {photo.controls}
-      {banner.controls}
-      {mine && (
-        <div role="status" className="text-sm">
-          <Status state={job?.state} />
-          {notice?.kind && typeof notice.kind === 'string' ? (
-            <p>Your {notice.kind} was removed.</p>
-          ) : null}
-        </div>
-      )}
-    </>
-  )
-  return { photo: photo.url, banner: banner.url, controls }
-}
-
-function Status({ state }: { state: unknown }) {
-  if (state === 'pending') return <p>Checking your picture</p>
-  if (state === 'rejected')
-    return <p>This picture can't be used. Try a different one.</p>
-  return null
-}
-
-export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
-  const enabled = useRecord('config/pictures')?.enabled === true
-  const job = useRecord(enabled ? 'picture_jobs/' + uid : undefined)
-  const image = useRecord(enabled ? `picture_images/${uid}_${kind}` : undefined)
+export function PictureEditor({
+  uid,
+  kind,
+  pictures,
+}: {
+  uid: string
+  kind: Kind
+  pictures: ProfilePictures
+}) {
+  const { enabled, job } = pictures
   const [source, setSource] = useState<ImageBitmap>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -197,23 +66,27 @@ export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
     }
   }, [source, x, y, zoom, kind])
   if (!enabled) return null
-  const waiting = job?.state === 'pending' || job?.state === 'cancel'
   async function change(remove = false) {
+    if (!remove && job.waiting) return
     setBusy(true)
     setError('')
     try {
-      const m = await api()
-      if (remove) await m.removePicture(uid, kind)
-      else
+      const m = await picturesApi()
+      if (remove) {
+        await m.removePicture(uid, kind)
+        if (job.kind === kind) job.markRemoved()
+      } else
         await m.sendPicture(
           uid,
           kind,
           await exportPicture(canvas.current!, kind),
         )
       setSource(undefined)
-    } catch {
+    } catch (reason) {
       setError(
-        'Could not save this picture. Check your connection and daily limit, then try again.',
+        reason instanceof Error && reason.message === PICTURE_UPLOAD_WAIT
+          ? PICTURE_UPLOAD_WAIT
+          : 'Could not save this picture. Check your connection and daily limit, then try again.',
       )
     } finally {
       setBusy(false)
@@ -228,12 +101,13 @@ export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
             aria-label={'Upload ' + kind}
             className="absolute inset-0 w-full cursor-pointer opacity-0"
             type="file"
-            disabled={busy || waiting}
+            disabled={busy}
+            aria-describedby={job.waiting ? 'picture-upload-wait' : undefined}
             accept="image/jpeg,image/png,image/webp"
             onChange={async (e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
-              if (!file) return
+              if (!file || job.waiting) return
               setBusy(true)
               setError('')
               setSource(undefined)
@@ -250,8 +124,7 @@ export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
             }}
           />
         </label>
-        {((!!image?.id && !image.removed) ||
-          (waiting && job?.kind === kind)) && (
+        {(pictures[kind].uploaded || (job.waiting && job.kind === kind)) && (
           <button
             type="button"
             className={secondaryButton}
@@ -263,8 +136,7 @@ export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
         )}
       </div>
       <p className="text-fg-muted">
-        Only signed-in members see uploads. Remove your upload to show the
-        preset again.
+        Members see approved uploads. Remove yours to show the preset again.
       </p>
       {source && (
         <>
@@ -310,7 +182,9 @@ export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
               <p>Computer</p>
               <canvas
                 ref={desktop}
-                className="aspect-[7/1] h-auto w-full rounded-lg object-cover"
+                aria-label="Computer banner crop"
+                // A full-width profile is 77rem wide inside its page padding.
+                className="aspect-[77/17.625] h-auto w-full rounded-lg object-cover"
               />
             </>
           )}
@@ -341,7 +215,8 @@ export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
             <button
               type="button"
               className={primaryButton}
-              disabled={busy || waiting}
+              disabled={busy}
+              aria-describedby={job.waiting ? 'picture-upload-wait' : undefined}
               onClick={() => void change()}
             >
               Send {kind}
@@ -357,10 +232,9 @@ export function PictureEditor({ uid, kind }: { uid: string; kind: Kind }) {
           </div>
         </>
       )}
-      <div role="status">
-        {job?.kind === kind && <Status state={job.state} />}
-        {error}
-      </div>
+      {error && (!job.waiting || error !== PICTURE_UPLOAD_WAIT) && (
+        <p role="status">{error}</p>
+      )}
     </div>
   )
 }

@@ -4,6 +4,11 @@ export const formats = {
 } as const
 export type Kind = keyof typeof formats
 
+export const PICTURE_UPLOAD_WAIT =
+  'One picture can be checked at a time. Try again when this one finishes.'
+export const PICTURE_PRIVATE_PREVIEW =
+  'Only you can see the new picture while it waits.'
+
 // Only baseline JPEG tables, frame, optional restart interval and scan.
 // Browsers can add APP segments even when drawing onto a fresh canvas.
 export function header(bytes: Uint8Array, kind: Kind, strip = false) {

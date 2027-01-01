@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { EditProfileDialog } from '@/components/profile/EditProfileDialog'
 import { ProfileHero, type HeroCount } from '@/components/profile/ProfileHero'
+import { usePictures } from '@/components/profile/usePictures'
 import { rememberProfile } from '@/components/profile/profileMemory'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
 import { EMPTY_DETAILS, type ProfileDetails } from '@/lib/profileDetails'
@@ -30,6 +31,7 @@ type Load =
 export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
   const { user } = useAuth()
   const uid = user?.uid ?? null
+  const pictures = usePictures(user?.uid, user?.uid)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const profileOff = useCompanyOff('profile')
   const [editing, setEditing] = useState(false)
@@ -78,8 +80,8 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
   return (
     <>
       <ProfileHero
-        owner={user.uid}
-        viewer={user.uid}
+        pictures={pictures}
+        hidePictureStatus={editing}
         name={name}
         handle={ready?.handle ?? null}
         isPrivate={ready?.isPrivate}
@@ -139,6 +141,7 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
       {editing && ready && (
         <EditProfileDialog
           uid={user.uid}
+          pictures={pictures}
           initial={ready.details}
           name={name}
           googleUrl={avatar}

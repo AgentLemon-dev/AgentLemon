@@ -1,11 +1,14 @@
 import { Link2, Lock, Plus } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { Link } from '@/router/Router'
+import { PICTURE_PRIVATE_PREVIEW } from '@/lib/pictureFormat'
 import { linkLabel, safeLink, type ProfileDetails } from '@/lib/profileDetails'
-import { usePictures } from './PictureControls'
+import { CoveredPicture } from './PictureModeration'
+import type { ProfilePictures } from './usePictures'
 import { ProfileAvatar, ProfileBanner } from './ProfileVisuals'
 
 const HAND_FONT = '/assets/fonts/v1/patrick-hand.css'
+const BANNER_FRAME = 'pf-round-md h-28 border border-line sm:h-[17.625rem]'
 
 /** The handwriting font is only needed on profiles, so only they load it. */
 function useHandFont() {
@@ -53,8 +56,8 @@ export interface HeroCount {
  * bio, links, the counts, and the actions that fit the viewer.
  */
 export function ProfileHero({
-  owner,
-  viewer,
+  pictures,
+  hidePictureStatus,
   name,
   handle,
   isPrivate = false,
@@ -66,8 +69,8 @@ export function ProfileHero({
   beforeActions,
   note,
 }: {
-  owner?: string
-  viewer?: string
+  pictures: ProfilePictures
+  hidePictureStatus?: boolean
   name: string
   handle: string | null
   isPrivate?: boolean
@@ -81,42 +84,62 @@ export function ProfileHero({
   note?: ReactNode
 }) {
   useHandFont()
-  const pictures = usePictures(owner, viewer)
   const links = (details?.links ?? [])
     .map((link) => safeLink(link))
     .filter((link): link is URL => link !== null)
   return (
     <div className="pf-hand">
-      {pictures.controls}
-      <ProfileBanner
-        uploaded={pictures.banner}
-        id={details?.banner}
-        className="pf-round-md h-28 border border-line sm:h-44"
-      />
+      {!hidePictureStatus &&
+        (pictures.job.url || pictures.job.problem || pictures.job.notice) && (
+          <div role="status" className="mb-2 text-sm">
+            {pictures.job.url && <p>{PICTURE_PRIVATE_PREVIEW}</p>}
+            {pictures.job.problem && <p>{pictures.job.problem}</p>}
+            {pictures.job.notice && (
+              <p>Your {pictures.job.notice} was removed.</p>
+            )}
+          </div>
+        )}
+      <CoveredPicture
+        kind="banner"
+        picture={pictures.banner}
+        className={BANNER_FRAME}
+      >
+        <ProfileBanner
+          uploaded={pictures.banner.url}
+          id={details?.banner}
+          className={BANNER_FRAME}
+        />
+      </CoveredPicture>
       <div className="px-2 sm:px-6">
         <div className="-mt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:-mt-16">
-          <div className="sm:hidden">
-            <ProfileAvatar
-              uploaded={pictures.photo}
-              name={name}
-              googleUrl={googleUrl}
-              choice={details?.avatar}
-              size={96}
-              ring
-            />
-          </div>
-          <div className="hidden sm:block">
-            <ProfileAvatar
-              uploaded={pictures.photo}
-              name={name}
-              googleUrl={googleUrl}
-              choice={details?.avatar}
-              size={128}
-              ring
-            />
-          </div>
+          <CoveredPicture
+            kind="photo"
+            picture={pictures.photo}
+            className="pf-avatar-ring size-24 shrink-0 rounded-full sm:size-32"
+          >
+            <div className="sm:hidden">
+              <ProfileAvatar
+                uploaded={pictures.photo.url}
+                name={name}
+                googleUrl={googleUrl}
+                choice={details?.avatar}
+                size={96}
+                ring
+              />
+            </div>
+            <div className="hidden sm:block">
+              <ProfileAvatar
+                uploaded={pictures.photo.url}
+                name={name}
+                googleUrl={googleUrl}
+                choice={details?.avatar}
+                size={128}
+                ring
+              />
+            </div>
+          </CoveredPicture>
           {actions && (
-            <div className="flex flex-wrap items-center gap-2 sm:pb-2">
+            <div className="relative flex flex-wrap items-center gap-2 sm:pb-2">
               {actions}
             </div>
           )}

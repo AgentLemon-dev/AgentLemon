@@ -25,6 +25,7 @@ test('picture ticket, storage boundary, publication and hash ban', async () => {
     email: 'sample@example.invalid',
   })
   const other = env.authenticatedContext('viewer')
+  const admin = env.authenticatedContext('moderator')
   const guest = env.unauthenticatedContext()
   const ownerDb = owner.firestore()
   const id = 'a'.repeat(32)
@@ -61,6 +62,7 @@ test('picture ticket, storage boundary, publication and hash ban', async () => {
     await env.clearFirestore()
     await env.clearStorage()
     await seed('users/sample', { handle: 'sample' })
+    await seed('admins/moderator', {})
     await assertFails(issue())
     await seed('config/pictures', { enabled: true })
     await seed('frozen_accounts/sample', {})
@@ -76,6 +78,8 @@ test('picture ticket, storage boundary, publication and hash ban', async () => {
     await assertFails(send(owner))
     await assertSucceeds(issue())
     await assertFails(getDoc(doc(other.firestore(), job)))
+    await assertFails(getDoc(doc(admin.firestore(), job)))
+    await assertFails(issue(2))
     await assertFails(send(owner, 1, 'image/png'))
     await assertFails(send(owner, 200001))
     await assertFails(send(other))
@@ -94,6 +98,7 @@ test('picture ticket, storage boundary, publication and hash ban', async () => {
     await assertFails(send(owner))
     await assertFails(deleteObject(file(other)))
     await assertFails(getBytes(file(other)))
+    await assertFails(getBytes(file(admin)))
     await assertFails(getBytes(file(guest)))
     const key = 'picture_images/sample_photo'
     const published = {
