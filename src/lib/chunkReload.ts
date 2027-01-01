@@ -50,9 +50,9 @@ export function reloadForNewVersion(
   // person was doing. The "This page did not load" card has a Reload button.
   if (typeof navigator !== 'undefined' && navigator.onLine === false)
     return false
-  const last = Number(storage.getItem(RELOAD_KEY) ?? 0)
-  if (now - last < RELOAD_WINDOW_MS) return false
   try {
+    const last = Number(storage.getItem(RELOAD_KEY) ?? 0)
+    if (now - last < RELOAD_WINDOW_MS) return false
     storage.setItem(RELOAD_KEY, String(now))
   } catch {
     return false
