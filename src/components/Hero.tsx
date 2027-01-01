@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { Link } from '@/router/Router'
 import type { HelixRefs, HelixStage } from './home/HelixScene'
+import { homeWrap } from './home/HomeSection'
 import { ArrowIcon, cn, primaryButtonClass, secondaryButtonClass } from './ui'
 
 // The demo form reaches Firestore, so it is fetched only when "Get a demo" is
@@ -11,7 +12,8 @@ const RequestDemo = lazy(() => import('./RequestDemo'))
 // the hero text paints first.
 const HelixScene = lazy(() => import('./home/HelixScene'))
 
-const heroButton = 'h-12 px-[26px] text-[15px]'
+const heroButton =
+  'h-12 px-[26px] text-[15px] min-[1600px]:px-[1.625rem] min-[1600px]:text-[0.9375rem]'
 
 /**
  * The first screen of the home page: a two-column grid, the text on the left
@@ -42,7 +44,12 @@ export function Hero({ helixStage }: { helixStage?: HelixStage }) {
         <HelixScene refs={refs} stage={helixStage} />
       </Suspense>
 
-      <div className="relative z-10 mx-auto max-w-[1200px] px-5 pt-14 pb-[72px] min-[761px]:px-10 min-[761px]:pt-24">
+      <div
+        className={cn(
+          homeWrap,
+          'relative z-10 pt-14 pb-[72px] min-[761px]:pt-24 min-[1600px]:pb-18',
+        )}
+      >
         <div className="grid grid-cols-1 items-center gap-8 min-[761px]:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
           <div ref={heroText} className="flex flex-col items-start gap-6">
             <p className="eyebrow text-accent-fg">
@@ -51,12 +58,12 @@ export function Hero({ helixStage }: { helixStage?: HelixStage }) {
 
             <h1
               id="home-hero-title"
-              className="text-[64px] leading-[0.95] font-semibold tracking-[-0.02em] min-[761px]:text-[clamp(64px,9.4vw,112px)]"
+              className="text-[64px] leading-[0.95] font-semibold tracking-[-0.02em] min-[761px]:text-[clamp(64px,9.4vw,112px)] min-[1600px]:text-[7rem]"
             >
               Achieve <span className="text-accent-fg">More.</span>
             </h1>
 
-            <p className="max-w-[30em] text-[18px] leading-[1.55] text-pretty text-fg-muted">
+            <p className="max-w-[30em] text-[18px] leading-[1.55] text-pretty text-fg-muted min-[1600px]:text-[1.125rem]">
               Discover, download, and share AI tools that help you complete
               everyday tasks, save time, and work smarter. No coding or AI
               expertise required.
@@ -81,7 +88,7 @@ export function Hero({ helixStage }: { helixStage?: HelixStage }) {
           <div
             ref={heroSlot}
             aria-hidden="true"
-            className="hidden h-[520px] min-[761px]:block"
+            className="hidden h-[520px] min-[761px]:block min-[1600px]:h-130"
           />
         </div>
       </div>
