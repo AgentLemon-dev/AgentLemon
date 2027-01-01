@@ -45,6 +45,10 @@ test('desktop bug reports load on demand, reopen, and explain a full guest quota
   await description.fill(
     'This draft should stay after the shared limit is reached.',
   )
+  // The footer menu around the link must not take the form's arrow keys.
+  await description.press('End')
+  await description.press('Home')
+  assert.equal(await description.evaluate((box) => box.selectionStart), 0)
   await submit.click()
   const error = dialog.getByRole('alert')
   await error.waitFor()

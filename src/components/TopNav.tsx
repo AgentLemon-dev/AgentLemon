@@ -11,7 +11,7 @@ import { SITE_LINKS, STACKS_LINK } from './nav/siteLinks'
 import { cn } from './ui'
 
 const navButton =
-  'inline-flex h-10 items-center whitespace-nowrap rounded-full px-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg lg:px-2 lg:text-sm xl:px-3.5'
+  'inline-flex h-10 items-center whitespace-nowrap rounded-full px-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg lg:px-2 lg:text-sm xl:px-2.5'
 
 /**
  * The top bar. Left to right: the logo and the "AgentLemon" wordmark, the

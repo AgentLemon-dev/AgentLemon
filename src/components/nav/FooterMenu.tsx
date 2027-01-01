@@ -166,7 +166,7 @@ export function FooterMenu({
           else openMenu('first')
         }}
         onKeyDown={onButtonKeyDown}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-full hover:text-fg max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
+        className="inline-flex cursor-pointer items-center gap-1 rounded-full text-left hover:text-fg max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
       >
         <span>{label}</span>
         <ChevronUp
