@@ -51,8 +51,6 @@ export interface LoadedItem extends StackItem {
   visibility?: 'public' | 'friends' | 'private'
   reviewStatus?: 'pending' | 'approved' | 'rejected'
   tags: readonly string[]
-  /** Set on a bookmark an AI uses: someone else's public item, a link at one version. */
-  bookmark?: { author: string; version: string }
 }
 
 export type CouncilItem = LoadedItem & {

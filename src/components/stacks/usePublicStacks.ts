@@ -18,7 +18,6 @@ import { isCouncil, type LoadedItem } from './useStacks'
 export function usePublicStacks(
   groups: readonly CategoryGroup[] | null,
   items: ReadonlyMap<WorkItemKey, LoadedItem>,
-  assignments: Readonly<Record<string, string>> | undefined,
   hold: boolean,
   refreshItems: (quiet: boolean) => Promise<void>,
 ) {
@@ -111,7 +110,7 @@ export function usePublicStacks(
     (key: WorkItemKey) => {
       const visible = (key: WorkItemKey) => {
         const item = items.get(key)
-        if (!item || item.bookmark) return !!catalog?.has(key)
+        if (!item) return !!catalog?.has(key)
         if (item.visibility === 'friends')
           return privacy === true && !!friends?.has(key)
         return item.visibility === 'public' && item.reviewStatus !== 'rejected'
@@ -202,12 +201,8 @@ export function usePublicStacks(
     const dropped: string[] = []
     for (const before of published) {
       const group = groups.find(({ id }) => sharedStackId(id) === before.id)
-      const unavailable =
-        group?.keys.find((key) => !allowed(key)) ??
-        before.items.find(
-          (key) =>
-            assignments?.[key] === group?.id && !items.has(key as WorkItemKey),
-        )
+      // A deleted item is no longer in the group, so it just leaves the share.
+      const unavailable = group?.keys.find((key) => !allowed(key))
       if (!group || unavailable || group.keys.length > PUBLIC_STACK_ITEMS_MAX) {
         changes.set(before.id, { before })
         if (group) {
@@ -250,7 +245,6 @@ export function usePublicStacks(
     busy,
     allowed,
     pending,
-    assignments,
     items,
     change,
     companyOff,

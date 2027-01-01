@@ -123,11 +123,13 @@ async function seed(suffix) {
   const skillA = `finance-notes-${suffix}`
   const skillB = `reading-list-${suffix}`
   const skillC = `job-checklist-${suffix}`
+  const skillD = `shared-notes-${suffix}`
   const council = `research-desk-${suffix}`
   await Promise.all([
     skill(owner, skillA, 'Finance notes'),
     skill(owner, skillB, 'Reading list'),
     skill(owner, skillC, 'Job checklist'),
+    skill(owner, skillD, 'Shared notes', 'public'),
     db.doc(`councils/${council}`).set({
       council_schema_version: 1,
       id: council,
@@ -175,6 +177,11 @@ async function seed(suffix) {
         placed_by: 'user',
         updated_at: at,
       },
+      [`skill:${skillD}`]: {
+        stacks: ['claude'],
+        placed_by: 'user',
+        updated_at: at,
+      },
       [`council:${council}`]: {
         stacks: ['claude', 'chatgpt'],
         members: {
@@ -198,6 +205,8 @@ async function seed(suffix) {
       [`skill:${skillA}`]: 'c1',
       [`skill:${skillB}`]: 'c1',
       [`council:${council}`]: 'c2',
+      [`skill:${skillD}`]: 'c3',
+      // An old bookmark: stored, but Stacks must not show or share it.
       [`skill:${exampleId}`]: 'c3',
     },
     updated_at: at,
@@ -237,6 +246,7 @@ async function seed(suffix) {
     skillA,
     skillB,
     skillC,
+    skillD,
     council,
   }
 }
@@ -369,6 +379,10 @@ test('All-public share, own profile and a second account’s private copy', asyn
   const browser = await launch()
   t.after(() => browser.close())
   const data = await seed(`copy-${String(Date.now()).slice(-5)}`)
+  // Copying needs an item in the built catalog, so the owner holds one here.
+  await skill(data.owner, exampleId, 'Shared notes', 'public')
+  delete data.categories.by_item[`skill:${data.skillD}`]
+  await privateDoc(data.owner, 'work_categories').set(data.categories)
   const page = await browser.newPage()
   await signIn(page, data.owner.email)
   await waitForMigration(page, data)
@@ -810,14 +824,14 @@ test('Hiding from a shared stack warns first and Undo restores its shared card',
   const pins = privateDoc(data.owner, 'stack_pins')
   const originalPins = (await pins.get()).data()
   await shareSwitch(page, 'Shared reading').click()
-  await waitForSharedItems(data.owner, 'Shared reading', [`skill:${exampleId}`])
+  await waitForSharedItems(data.owner, 'Shared reading', [
+    `skill:${data.skillD}`,
+  ])
   const shared = page.getByRole('region', {
     name: 'Shared reading',
     exact: true,
   })
-  await shared
-    .getByRole('button', { name: /^Binomial option pricing/ })
-    .press('Enter')
+  await shared.getByRole('button', { name: /^Shared notes/ }).press('Enter')
   await hideFromStacks(page).press('Enter')
   await page
     .getByRole('dialog')
@@ -832,9 +846,11 @@ test('Hiding from a shared stack warns first and Undo restores its shared card',
   )
   await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
   await shared
-    .getByRole('button', { name: 'Move Binomial option pricing', exact: true })
+    .getByRole('button', { name: 'Move Shared notes', exact: true })
     .waitFor()
-  await waitForSharedItems(data.owner, 'Shared reading', [`skill:${exampleId}`])
+  await waitForSharedItems(data.owner, 'Shared reading', [
+    `skill:${data.skillD}`,
+  ])
 })
 
 test('A hidden skill stays hidden when its public web address changes', async (t) => {
@@ -874,3 +890,77 @@ test('A hidden skill stays hidden when its public web address changes', async (t
   )
   assert.deepEqual(coverage[`skill:${newId}`].stacks, ['claude'])
 })
+
+test('Old bookmarks leave Stacks and shared stacks without erasing the list', async (t) => {
+  const browser = await launch()
+  t.after(() => browser.close())
+  const data = await seed(`bookmark-${String(Date.now()).slice(-5)}`)
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  await signIn(page, data.owner.email)
+  await waitForMigration(page, data)
+  const pins = privateDoc(data.owner, 'stack_pins')
+  const originalPins = (await pins.get()).data()
+  // A share made before this change, still listing the bookmark.
+  await shares(data.owner).set({
+    stacks: [
+      {
+        id: 'work:c3',
+        name: 'Shared reading',
+        app: 'other',
+        color: 'teal',
+        items: [`skill:${exampleId}`, `skill:${data.skillD}`],
+      },
+    ],
+    updated_at: FieldValue.serverTimestamp(),
+  })
+  await page.reload()
+  await board(page)
+  await waitForSharedItems(data.owner, 'Shared reading', [
+    `skill:${data.skillD}`,
+  ])
+  assert.equal(await page.getByText('Binomial option pricing').count(), 0)
+  assert.equal(
+    await shareSwitch(page, 'Shared reading').getAttribute('aria-checked'),
+    'true',
+  )
+  await page.goto(`${preview}/stacks/claude`)
+  await page.getByRole('heading', { name: 'Claude', exact: true }).waitFor()
+  assert.equal(await page.getByText('Binomial option pricing').count(), 0)
+  assert.deepEqual((await pins.get()).data(), originalPins)
+})
+
+test('Deleting an item leaves its stack shared', async (t) => {
+  const browser = await launch()
+  t.after(() => browser.close())
+  const data = await seed(`delete-${String(Date.now()).slice(-5)}`)
+  await skill(data.owner, data.skillA, 'Finance notes', 'public')
+  await skill(data.owner, data.skillB, 'Reading list', 'public')
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+  })
+  await signIn(page, data.owner.email)
+  await waitForMigration(page, data)
+  await board(page)
+  const items = async () =>
+    (await shares(data.owner).get()).data().stacks[0]?.items
+  await shareSwitch(page, 'Finance classes').click()
+  await until(async () => (await items())?.length === 2)
+  await db.doc(`skills/${data.skillB}`).delete()
+  await page.reload()
+  await board(page)
+  await until(async () => (await items())?.length === 1)
+  assert.deepEqual(await items(), [`skill:${data.skillA}`])
+  assert.equal(
+    await shareSwitch(page, 'Finance classes').getAttribute('aria-checked'),
+    'true',
+  )
+})
+
+async function until(check) {
+  for (let i = 0; i < 100; i++) {
+    if (await check()) return
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  assert.fail('The share did not reach the expected state.')
+}
