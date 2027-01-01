@@ -410,6 +410,7 @@ export default function ProfilePage() {
               <PublicStacks
                 stacks={extras.stacks}
                 owner={`@${cleanHandle}`}
+                ownerUid={extras.uid ?? undefined}
                 canCopy={extras.uid !== me}
                 friendUid={friendUid}
               />
