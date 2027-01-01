@@ -132,8 +132,18 @@ service cloud.firestore {
       'student-capstone-council'
       ];
     }
-    function mayUseAddress(reserved) {
-      return !reserved || isOfficialUid(request.auth.uid);
+    // A sample's address belongs to the official account, which may also put a
+    // deleted sample back. Anyone else may have an address never used up. One
+    // expression, because the largest skills sit near the rules' work limit.
+    function mayUseAddress(reserved, kind, id) {
+      return reserved ? isOfficialUid(request.auth.uid) : !exists(retiredPath(kind, id));
+    }
+    // Used-up addresses (README section 4, 2027-01-01). Deleting an item retires
+    // its address for good, because saved copies, Liked lists, shared stacks and
+    // removed-as-harmful locks are all stored by address. The record is empty
+    // and named by a hash of kind:id, since an address can hold a username.
+    function retiredPath(kind, id) {
+      return /databases/$(database)/documents/retired_addresses/$(hashing.sha256(kind + ':' + id).toHexString());
     }
     function validProfile(uid) {
       let data = request.resource.data;
@@ -227,6 +237,9 @@ service cloud.firestore {
         || (doc == 'bell_seen' && validBellSeen(data))
         || (doc == 'work_categories' && validWorkCategories(data))
         || (doc == 'saved_copies' && validSavedCopies(data))
+        // Which address is being retired, written with the delete.
+        || (doc == 'address_retiring' && data.keys().hasOnly(['kind', 'id']) && data.keys().hasAll(['kind', 'id'])
+          && data.kind in ['agent', 'skill', 'council'] && data.id is string && data.id.size() <= 1500)
         || (doc == 'terms_agreement' && validTermsAgreement(data));
     }
     match /users/{uid} {
@@ -290,12 +303,12 @@ service cloud.firestore {
       }
       match /private/{doc} {
         allow read: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies', 'terms_agreement'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies', 'terms_agreement', 'address_retiring'];
         allow create, update: if signedIn() && request.auth.uid == uid
           && validPrivateDoc(doc, request.resource.data)
           && (doc != 'stacks' || companyAllows(['stacks']));
         allow delete: if signedIn() && request.auth.uid == uid
-          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies', 'terms_agreement'];
+          && doc in ['preferences', 'stacks', 'stack_activity', 'stack_pins', 'bell_seen', 'work_categories', 'saved_copies', 'terms_agreement', 'address_retiring'];
       }
       match /chat_blocks/{blockedUid} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
@@ -306,6 +319,20 @@ service cloud.firestore {
           // A block removes the blocked user as a follower in the same write.
           && !existsAfter(followPath(uid, blockedUid));
       }
+    }
+    // Used-up addresses. Nothing in the record; nobody can list, change or
+    // remove one from the site. One is made only in the commit that deletes the
+    // item, so nobody can block a name they never held.
+    match /retired_addresses/{hash} {
+      function retiresAnItem() {
+        let note = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/private/address_retiring).data;
+        let item = /databases/$(database)/documents/$(note.kind + 's')/$(note.id);
+        return retiredPath(note.kind, note.id) == /databases/$(database)/documents/retired_addresses/$(hash)
+          && exists(item) && !existsAfter(item);
+      }
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.size() == 0 && retiresAnItem();
+      allow list, update, delete: if false;
     }
     // Items removed as harmful, so saved copies can be locked (README section
     // 4, 2026-12-29). Keys only; admins write it.
@@ -944,7 +971,7 @@ service cloud.firestore {
         && request.resource.data.author.verified == false
         && request.resource.data.stats.stars == 0 && request.resource.data.stats.views == 0
         && request.resource.data.shared_with == []
-        && mayUseAddress(reservedAgentId(agentId))
+        && mayUseAddress(reservedAgentId(agentId), 'agent', agentId)
         && validAgent(request.resource.data, agentId);
       allow update: if isAgentVoteDelta()
         ? (signedIn() && readableAgent(resource.data)
@@ -959,6 +986,7 @@ service cloud.firestore {
           /databases/$(database)/documents/agent_versions/$(agentId + '@' + resource.data.version));
       allow delete: if verifiedEmail() && resource.data.owner_uid == request.auth.uid
         && !existsAfter(editPath(agentId))
+        && existsAfter(retiredPath('agent', agentId))
         && (!liveApproved(resource.data) || exportMarked('agents', agentId));
       match /stars/{userId} {
         allow get: if signedIn() && request.auth.uid == userId
@@ -1180,7 +1208,7 @@ service cloud.firestore {
         && request.resource.data.author.verified == false
         && request.resource.data.stats.get('thumbs_up', 0) == 0
         && request.resource.data.stats.get('thumbs_down', 0) == 0
-        && mayUseAddress(reservedSkillId(skillId))
+        && mayUseAddress(reservedSkillId(skillId), 'skill', skillId)
         && validSkill(request.resource.data, skillId);
       allow update: if (((!liveApproved(resource.data) && !liveApproved(request.resource.data))
             || exportMarked('skills', skillId))
@@ -1196,6 +1224,7 @@ service cloud.firestore {
           /databases/$(database)/documents/skill_versions/$(skillId + '@' + resource.data.version));
       allow delete: if verifiedEmail() && resource.data.owner_uid == request.auth.uid
         && !existsAfter(skillEditPath(skillId))
+        && existsAfter(retiredPath('skill', skillId))
         && (!liveApproved(resource.data) || exportMarked('skills', skillId));
       match /votes/{userId} {
         function canVote() {
@@ -1411,7 +1440,7 @@ service cloud.firestore {
         && request.resource.data.author.verified == false && request.resource.data.review_status == 'pending'
         && mayShare(request.resource.data.visibility)
         && companyAllows(['save', request.resource.data.visibility])
-        && mayUseAddress(reservedCouncilId(id))
+        && mayUseAddress(reservedCouncilId(id), 'council', id)
         && validCouncil(request.resource.data, id) && councilSharing(request.resource.data);
       allow update: if ((!liveApproved(resource.data) && !liveApproved(request.resource.data))
           || councilExportMarked('councils', id))
@@ -1419,6 +1448,7 @@ service cloud.firestore {
           || (companyTakeDown() && !existsAfter(councilEditPath(id))));
       allow delete: if verifiedEmail() && resource.data.owner_uid == request.auth.uid
         && !existsAfter(councilEditPath(id))
+        && existsAfter(retiredPath('council', id))
         && (!liveApproved(resource.data) || councilExportMarked('councils', id));
     }
     match /councils/{id}/reports/{userId} {

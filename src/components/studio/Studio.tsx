@@ -79,6 +79,7 @@ import {
   reservedIdMessage,
 } from '@/lib/reservedIds'
 import { useOfficialUid } from '@/lib/useOfficialUid'
+import { useCheckRetired, useWithRetired } from '@/lib/useRetiredAddresses'
 import { moveItemAddress } from '@/services/moveSkillAddress'
 import { StepIO } from './StepIO'
 import { StepVisibility } from './StepVisibility'
@@ -144,7 +145,8 @@ export function Studio({ editId }: { editId: string | null }) {
     flash = null
     return message
   })
-  const [catalogIds, setCatalogIds] = useState<Set<string> | null>(null)
+  const [publicIds, setPublicIds] = useState<Set<string> | null>(null)
+  const catalogIds = useWithRetired('agent', publicIds)
   const [hidden] = useState(() => hiddenSuffix())
   /** A public address typed for a private agent being shared. */
   const [claim, setClaim] = useState<string | null>(null)
@@ -192,7 +194,7 @@ export function Studio({ editId }: { editId: string | null }) {
       .then((r) => (r.ok ? r.json() : []))
       .then((list: { id?: unknown }[]) => {
         if (active && Array.isArray(list))
-          setCatalogIds(new Set(list.map((a) => String(a.id))))
+          setPublicIds(new Set(list.map((a) => String(a.id))))
       })
       .catch(() => {})
     return () => {
@@ -298,6 +300,7 @@ export function Studio({ editId }: { editId: string | null }) {
         ? nameSlug && hiddenItemId('agent', nameSlug, hidden)
         : freeItemId('agent', nameSlug, avoid)
   const moveFrom = claiming && live && address !== live.id ? live.id : null
+  useCheckRetired('agent', editing && !moveFrom ? null : address)
   const addressed = useMemo(
     () => (address === draft.id ? draft : { ...draft, id: address }),
     [draft, address],
@@ -346,7 +349,7 @@ export function Studio({ editId }: { editId: string | null }) {
         path: 'id',
         message: isReservedId('agent', built.manifest.id)
           ? reservedIdMessage('agent', built.manifest.id)
-          : 'An agent in the public catalog already uses this id. Choose another one.',
+          : 'An agent in the public catalog already uses this id, or one did before. Choose another one.',
       })
     if (liveApproved && live && !list.some((p) => p.path === 'version'))
       if (!isHigherVersion(built.manifest.version, live.version))

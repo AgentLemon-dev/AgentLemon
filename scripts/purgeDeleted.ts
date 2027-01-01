@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { type Firestore } from 'firebase-admin/firestore'
 import { ITEM_COLLECTIONS, VERSIONS, type Report } from './accountErasure'
 import { readOfficial, SEED_OWNER } from './officialAccount'
+import { retireGoneAddresses } from './retireAddresses'
 import { dropStaleVotes } from './staleVotes'
 
 const itemRef = (db: Firestore, collection: string, id: string) =>
@@ -26,6 +27,9 @@ export async function purgeDeleted(
   const bump = (what: string) => {
     report[what] = (report[what] ?? 0) + 1
   }
+
+  // First: the leftovers removed below are how a deleted address is known.
+  if (options.apply) await retireGoneAddresses(db, { apply: true })
 
   // Which items still exist, and who owns them.
   const owners = new Map<string, string | undefined>()

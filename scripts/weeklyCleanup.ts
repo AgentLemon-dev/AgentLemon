@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { type Firestore } from 'firebase-admin/firestore'
 import { errorCode, type Report } from './accountErasure'
 import { purgeDeleted } from './purgeDeleted'
+import { retireGoneAddresses } from './retireAddresses'
 
 // The first cleanup ever (2026-12-30) found 16 in total, 3 of them deleted
 // items with records still under them.
@@ -20,6 +21,9 @@ export async function weeklyCleanup(
   options: { dryRun?: boolean; log?: (line: string) => void } = {},
 ): Promise<{ found: Report; stopped: boolean }> {
   const log = options.log ?? (() => {})
+  // Before anything is cleared away, and even when the cleanup then stops:
+  // this only adds records.
+  await retireGoneAddresses(db, { apply: !options.dryRun, log })
   const found = await purgeDeleted(db, { apply: false, log })
   const entries = Object.entries(found)
   const total = entries.reduce((sum, [, n]) => sum + n, 0)

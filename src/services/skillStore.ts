@@ -26,6 +26,7 @@ import type { Page } from './profiles'
 import { compareVersions } from '../lib/semver'
 import { requireShareable, reviewedVisibility } from '../lib/publishingPrivacy'
 import { markExportChange } from './firestore'
+import { retiredRef, retirement } from './retiredAddresses'
 import { buildSkillRecord, type RecordIdentity } from './itemRecords'
 
 type ReviewStatus = SkillRecord['review_status']
@@ -221,7 +222,10 @@ export function createSkillStore(db: Firestore, uid: string): SkillStore {
           tx.get(skillRef),
           tx.get(profile),
         ])
-        if (skill.exists()) throw new Error('Skill id is taken')
+        // An address someone deleted is never given out again.
+        const used = await tx.get(await retiredRef(db, 'skill', manifest.id))
+        if (skill.exists() || used.exists())
+          throw new Error('Skill id is taken')
         if (!person.exists()) throw new Error('Create your profile first')
         tx.set(
           skillRef,
@@ -252,6 +256,8 @@ export function createSkillStore(db: Firestore, uid: string): SkillStore {
         const current = checked(live.data(), id)
         if (current.owner_uid !== uid)
           throw new Error('Only the owner can delete this skill')
+        const retire = await retirement(tx, db, uid, 'skill', id)
+        retire()
         tx.delete(target)
         tx.delete(editRef(id))
         if (

@@ -57,6 +57,7 @@ import { AddressPicker } from '@/components/AddressPicker'
 import { moveSkillAddress } from '@/services/moveSkillAddress'
 import { claimsPublicAddress } from '@/lib/reservedIds'
 import { useOfficialUid } from '@/lib/useOfficialUid'
+import { useCheckRetired, useWithRetired } from '@/lib/useRetiredAddresses'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
 import { entriesFromDrop, entriesFromFileList } from './filePickers'
 import {
@@ -142,7 +143,8 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   )
   const [profileError, setProfileError] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [takenIds, setTakenIds] = useState<Set<string> | null>(null)
+  const [publicIds, setPublicIds] = useState<Set<string> | null>(null)
+  const takenIds = useWithRetired('skill', publicIds)
   const [reading, setReading] = useState(false)
   const uploadRequest = useRef(0)
   const [uploadNote, setUploadNote] = useState<UploadNote | null>(null)
@@ -192,7 +194,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     let active = true
     skillRepository
       .listSkills()
-      .then((r) => active && setTakenIds(new Set(r.skills.map((s) => s.id))))
+      .then((r) => active && setPublicIds(new Set(r.skills.map((s) => s.id))))
       .catch(() => {})
     return () => {
       active = false
@@ -280,6 +282,10 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     base: guided ? slugify(name) : undefined,
     hidden: editing ? undefined : hidden,
   }
+  useCheckRetired(
+    'skill',
+    moveFrom ? claimTarget : editing ? null : effectiveId(draft, avoid),
+  )
   const selfContained = useMemo(
     () => checkSelfContained({ files: draftFiles(checked) }, 'skill'),
     [checked],

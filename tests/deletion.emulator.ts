@@ -1,3 +1,4 @@
+import { retiredPath } from '../src/lib/retiredAddress'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
@@ -56,8 +57,20 @@ test('only verified owners can atomically delete items and public exports', asyn
     id: string,
     includeEdit: boolean,
     includeMarker: boolean,
+    includeRetired = true,
   ) {
     const batch = writeBatch(db)
+    if (includeRetired) {
+      // The delete retires the address (README section 4, 2027-01-01).
+      const type = kind.item.slice(0, -1) as 'agent' | 'skill' | 'council'
+      const uid =
+        db === outsider ? 'outsider' : db === admin ? 'admin' : 'owner'
+      batch.set(doc(db, 'users', uid, 'private', 'address_retiring'), {
+        kind: type,
+        id,
+      })
+      batch.set(doc(db, await retiredPath(type, id)), {})
+    }
     batch.delete(doc(db, kind.item, id))
     if (includeEdit) batch.delete(doc(db, kind.edit, id))
     if (includeMarker)
@@ -80,6 +93,7 @@ test('only verified owners can atomically delete items and public exports', asyn
       for (const visibility of ['private', 'friends'] as const) {
         const id = `${kind.item}-${visibility}`
         await seed(kind.item, kind.edit, id, visibility)
+        await assertFails(remove(owner, kind, id, true, false, false))
         await remove(owner, kind, id, true, false)
         assert.equal(
           (await getDocFromServer(doc(owner, kind.item, id))).exists(),
