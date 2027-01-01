@@ -19,6 +19,7 @@ import {
   categoryNameProblem,
   moveToCategory,
   workItemKey,
+  workStacks,
   type WorkCategoriesDoc,
 } from '@/lib/workCategories'
 import {
@@ -212,7 +213,7 @@ export function ItemSaveActions({
   const problemText: Record<string, string> = {
     blank: 'Type a name for the new stack.',
     too_long: 'Keep the name to 36 characters.',
-    reserved: '"No stack" is taken. Pick another name.',
+    reserved: 'That name is reserved for Stacks. Pick another name.',
     duplicate: 'You already have a stack with that name.',
   }
 
@@ -291,7 +292,7 @@ export function ItemSaveActions({
 
   const done = !!copy
   const stackList = stacks && stacks !== 'none' ? stacks.stacks : []
-  const categoryList = categoryDoc?.categories ?? []
+  const categoryList = categoryDoc ? workStacks(categoryDoc) : []
   const summary = [
     category === NEW
       ? newName.trim() || 'New stack'

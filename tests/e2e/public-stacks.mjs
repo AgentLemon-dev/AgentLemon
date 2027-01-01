@@ -580,3 +580,297 @@ test('A council’s private members are checked first; a write failure reports w
     [`skill:${second}`]: 'chatgpt',
   })
 })
+
+const noStack = (page) =>
+  page.getByRole('region', { name: 'No stack', exact: true })
+const moveCard = (page, name) =>
+  page.getByRole('button', { name: `Move ${name}`, exact: true })
+const hideFromStacks = (page) =>
+  page.getByRole('button', { name: 'Hide from Stacks', exact: true })
+
+async function openHideFromMove(page, name) {
+  await moveCard(page, name).press('Enter')
+  await hideFromStacks(page).press('Enter')
+}
+
+async function confirmHide(page, count) {
+  const dialog = page.getByRole('dialog')
+  await dialog
+    .getByRole('heading', {
+      name: `Hide ${count} ${count === 1 ? 'item' : 'items'} from Stacks?`,
+    })
+    .waitFor()
+  await dialog
+    .getByText('Your AIs can still use them.', { exact: false })
+    .waitFor()
+  const confirm = dialog.getByRole('button', {
+    name: count === 1 ? 'Hide item' : `Hide ${count} items`,
+    exact: true,
+  })
+  await confirm.press('Enter')
+  await dialog.waitFor({ state: 'hidden' })
+}
+
+for (const [mode, theme] of [
+  ['light', 't1'],
+  ['dark', 't5'],
+]) {
+  test(`Hide, undo and restore with the keyboard at 375px in ${mode}`, async (t) => {
+    const browser = await launch()
+    t.after(() => browser.close())
+    const suffix = `hide-${mode}-${String(Date.now()).slice(-6)}`
+    const data = await seed(suffix)
+    await Promise.all([
+      skill(data.owner, `spare-${suffix}`, 'Spare checklist'),
+      skill(data.owner, `archive-${suffix}`, 'Archive notes'),
+    ])
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 812 },
+      reducedMotion: 'reduce',
+    })
+    await page.addInitScript(
+      (id) => localStorage.setItem('agentlemon.theme', id),
+      theme,
+    )
+    await signIn(page, data.owner.email)
+    await waitForMigration(page, data)
+    async function shot(name) {
+      if (!process.env.AGENTLEMON_HIDE_SHOTS) return
+      const folder = process.env.AGENTLEMON_HIDE_SHOTS
+      await mkdir(folder, { recursive: true })
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: `${folder}/${name}-375-${mode}.png` })
+    }
+
+    await page
+      .getByRole('group', { name: 'Filter by AI' })
+      .getByRole('button', { name: 'Claude', exact: true })
+      .press('Enter')
+    await page
+      .getByText('Claude handles 3 of 7 items', { exact: true })
+      .waitFor()
+    await openHideFromMove(page, 'Job checklist')
+    await page.getByRole('button', { name: 'Cancel', exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute('aria-label') ===
+        'Move Job checklist',
+    )
+    await openHideFromMove(page, 'Job checklist')
+    // Tab from the confirmation's Cancel button to the action.
+    await page.getByRole('button', { name: 'Cancel', exact: true }).waitFor()
+    await page.waitForFunction(
+      () => document.activeElement?.textContent?.trim() === 'Cancel',
+    )
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await page
+      .getByText('Claude handles 3 of 6 items, 1 hidden', { exact: true })
+      .waitFor()
+    await page.waitForFunction(
+      () => document.activeElement?.textContent?.trim() === 'Undo',
+    )
+    for (const view of ['Constellation', 'Map']) {
+      await page.getByRole('button', { name: view, exact: true }).press('Enter')
+      const graph = page.getByRole('region', {
+        name: `${view} view of your items`,
+      })
+      assert.equal(
+        await graph.getByRole('button', { name: /^Finance notes,/ }).count(),
+        1,
+      )
+      assert.equal(
+        await graph.getByRole('button', { name: /^Job checklist,/ }).count(),
+        0,
+      )
+    }
+    await page
+      .getByRole('button', { name: 'Board', exact: true })
+      .press('Enter')
+    await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+    await noStack(page)
+      .getByRole('button', { name: 'Move Job checklist', exact: true })
+      .waitFor()
+    assert.equal(
+      await page.getByRole('button', { name: /^Hidden \(/ }).count(),
+      0,
+    )
+
+    await page
+      .getByRole('group', { name: 'Filter by AI' })
+      .getByRole('button', { name: 'All', exact: true })
+      .press('Enter')
+    await noStack(page)
+      .getByRole('checkbox', { name: 'Select Job checklist', exact: true })
+      .press('Space')
+    await noStack(page)
+      .getByRole('checkbox', { name: 'Select Spare checklist', exact: true })
+      .press('Space')
+    const hideSelected = noStack(page).getByRole('button', {
+      name: 'Hide selected (2)',
+      exact: true,
+    })
+    await hideSelected.scrollIntoViewIfNeeded()
+    await shot('board')
+    await hideSelected.press('Enter')
+    await confirmHide(page, 2)
+    await noStack(page)
+      .getByRole('button', { name: 'Move Archive notes', exact: true })
+      .waitFor()
+    assert.equal(await moveCard(page, 'Job checklist').count(), 0)
+    assert.equal(await moveCard(page, 'Spare checklist').count(), 0)
+
+    await page
+      .getByRole('button', { name: 'Hidden (2)', exact: true })
+      .press('Enter')
+    const list = page.getByRole('dialog', { name: 'Hidden (2)', exact: true })
+    await list.getByRole('button', { name: 'Show all', exact: true }).waitFor()
+    await shot('hidden-list')
+    await list
+      .getByRole('button', { name: 'Show Job checklist again', exact: true })
+      .press('Enter')
+    const remaining = page.getByRole('dialog', {
+      name: 'Hidden (1)',
+      exact: true,
+    })
+    await remaining
+      .getByRole('button', { name: 'Show Spare checklist again', exact: true })
+      .waitFor()
+    assert.equal(
+      await remaining
+        .getByRole('button', { name: 'Show Job checklist again', exact: true })
+        .count(),
+      0,
+    )
+    await page
+      .getByRole('button', { name: 'Show all', exact: true })
+      .press('Enter')
+    await noStack(page)
+      .getByRole('button', { name: 'Move Spare checklist', exact: true })
+      .waitFor()
+    await page
+      .getByRole('button', { name: /^Hidden \(/ })
+      .waitFor({ state: 'detached' })
+
+    await noStack(page)
+      .getByRole('button', { name: 'Hide all', exact: true })
+      .press('Enter')
+    await page
+      .getByRole('dialog', { name: 'Hide 3 items from Stacks?' })
+      .waitFor()
+    await shot('hide-confirmation')
+    await skill(data.owner, `new-${suffix}`, 'Saved later')
+    await confirmHide(page, 3)
+    await page
+      .getByRole('button', { name: 'Hidden (3)', exact: true })
+      .waitFor()
+    await page.reload()
+    await noStack(page)
+      .getByRole('button', { name: 'Move Saved later', exact: true })
+      .waitFor()
+    await page.getByText('5 items, 3 hidden', { exact: true }).waitFor()
+    assert.deepEqual(
+      (await privateDoc(data.owner, 'stacks').get()).data(),
+      data.coverage,
+    )
+
+    if (mode === 'light') {
+      const secondDevice = await browser.newPage()
+      await signIn(secondDevice, data.owner.email)
+      await secondDevice
+        .getByRole('button', { name: 'Hidden (3)', exact: true })
+        .waitFor()
+      await noStack(secondDevice)
+        .getByRole('button', { name: 'Move Saved later', exact: true })
+        .waitFor()
+    }
+  })
+}
+
+async function waitForSharedItems(owner, name, expected) {
+  for (let attempt = 0; attempt < 35; attempt++) {
+    const stack = (await shares(owner).get())
+      .get('stacks')
+      ?.find((row) => row.name === name)
+    if (stack && JSON.stringify(stack.items) === JSON.stringify(expected))
+      return
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  assert.fail('The shared stack did not update to the expected items.')
+}
+
+test('Hiding from a shared stack warns first and Undo restores its shared card', async (t) => {
+  const browser = await launch()
+  t.after(() => browser.close())
+  const data = await seed(`hide-share-${String(Date.now()).slice(-6)}`)
+  const page = await browser.newPage()
+  await signIn(page, data.owner.email)
+  await waitForMigration(page, data)
+  const pins = privateDoc(data.owner, 'stack_pins')
+  const originalPins = (await pins.get()).data()
+  await shareSwitch(page, 'Shared reading').click()
+  await waitForSharedItems(data.owner, 'Shared reading', [`skill:${exampleId}`])
+  const shared = page.getByRole('region', {
+    name: 'Shared reading',
+    exact: true,
+  })
+  await shared
+    .getByRole('button', { name: /^Binomial option pricing/ })
+    .press('Enter')
+  await hideFromStacks(page).press('Enter')
+  await page
+    .getByRole('dialog')
+    .getByText(/remove this item from the shared stack Shared reading/)
+    .waitFor()
+  await confirmHide(page, 1)
+  await waitForSharedItems(data.owner, 'Shared reading', [])
+  assert.deepEqual((await pins.get()).data(), originalPins)
+  assert.equal(
+    await shareSwitch(page, 'Shared reading').getAttribute('aria-checked'),
+    'true',
+  )
+  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await shared
+    .getByRole('button', { name: 'Move Binomial option pricing', exact: true })
+    .waitFor()
+  await waitForSharedItems(data.owner, 'Shared reading', [`skill:${exampleId}`])
+})
+
+test('A hidden skill stays hidden when its public web address changes', async (t) => {
+  const browser = await launch()
+  t.after(() => browser.close())
+  const suffix = String(Date.now()).slice(-6)
+  const data = await seed(`hide-address-${suffix}`)
+  const page = await browser.newPage()
+  await signIn(page, data.owner.email)
+  await waitForMigration(page, data)
+  await openHideFromMove(page, 'Finance notes')
+  await confirmHide(page, 1)
+  const newId = `published-practice-notes-${suffix}`
+  await page.goto(`${preview}/skills/new?edit=${data.skillA}`)
+  await page.getByRole('radio', { name: /^Public Everyone/ }).check()
+  await page.getByRole('textbox', { name: 'Public web address' }).fill(newId)
+  await page.getByRole('button', { name: 'Publish', exact: true }).click()
+  await page.waitForURL((url) => url.searchParams.get('edit') === newId)
+  assert.equal((await db.doc(`skills/${data.skillA}`).get()).exists, false)
+  assert.equal(
+    (await db.doc(`skills/${newId}`).get()).get('visibility'),
+    'public',
+  )
+  await page.goto(`${preview}/stacks?layout=board`)
+  await page
+    .getByRole('button', { name: 'Hidden (1)', exact: true })
+    .press('Enter')
+  assert.equal(await moveCard(page, 'Finance notes').count(), 0)
+  await page
+    .getByRole('button', { name: 'Show Finance notes again', exact: true })
+    .press('Enter')
+  await noStack(page)
+    .getByRole('button', { name: 'Move Finance notes', exact: true })
+    .waitFor()
+  const coverage = (await privateDoc(data.owner, 'stacks').get()).get(
+    'placements',
+  )
+  assert.deepEqual(coverage[`skill:${newId}`].stacks, ['claude'])
+})

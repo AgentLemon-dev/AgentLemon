@@ -20,6 +20,7 @@ export function ItemDialog({
   categoryId,
   onCategory,
   actions,
+  onHide,
   onClose,
 }: {
   item: LoadedItem
@@ -28,6 +29,7 @@ export function ItemDialog({
   categoryId: string
   onCategory: (id: string) => void
   actions: CoverageActions
+  onHide: () => void
   onClose: () => void
 }) {
   const key = `${item.kind}:${item.id}` as ItemKey
@@ -38,13 +40,22 @@ export function ItemDialog({
       onClose={onClose}
       size="sm"
       footer={
-        <button
-          type="button"
-          onClick={onClose}
-          className={secondaryButtonClass}
-        >
-          Done
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={onHide}
+            className={secondaryButtonClass}
+          >
+            Hide from Stacks
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className={secondaryButtonClass}
+          >
+            Done
+          </button>
+        </>
       }
     >
       <div className="space-y-5">

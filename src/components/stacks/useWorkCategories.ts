@@ -9,10 +9,15 @@ export type WorkCategoriesState =
 const reasons: Record<string, string> = {
   blank: 'Enter a name.',
   too_long: 'Use 36 characters or fewer.',
-  reserved: 'That name is used for items with no stack.',
+  reserved: 'That name is reserved for Stacks.',
   duplicate: 'You already have a stack with that name.',
   limit: 'You have reached the limit. Delete a stack first.',
   missing: 'That stack no longer exists.',
+  changed:
+    'An item moved or was hidden in another tab. Reload Stacks and try again.',
+  hide_limit:
+    'Your Stacks assignments are full. Show a hidden item or move another item to No stack, then try again.',
+  hide_address: 'This item’s address is too long to hide.',
 }
 
 /** Loads `work_categories` once and applies edits through a transaction. */

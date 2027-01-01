@@ -1,5 +1,5 @@
 import { Pencil, Plus } from 'lucide-react'
-import { useState, type DragEvent } from 'react'
+import { useEffect, useState, type DragEvent } from 'react'
 import { useCopyUpdates } from '@/components/nav/CopyUpdates'
 import { KIND_COLOR, stackColor } from './parts'
 import { StackShareSwitch } from './StackShareSwitch'
@@ -27,6 +27,7 @@ export function StackBoard({
   onMove,
   onPickMove,
   onShare,
+  onHide,
 }: {
   groups: readonly CategoryGroup[]
   items: ReadonlyMap<WorkItemKey, LoadedItem>
@@ -35,12 +36,24 @@ export function StackBoard({
   matches: (key: WorkItemKey) => boolean
   sharing: StackSharing
   onShare: (id: string) => void
+  onHide: (keys: readonly WorkItemKey[]) => void
   onEdit: (id: string) => void
   onOpen: (key: WorkItemKey) => void
   onMove: (key: WorkItemKey, target: string) => void
   onPickMove: (key: WorkItemKey) => void
 }) {
   const [over, setOver] = useState<string | null>(null)
+  const [selected, setSelected] = useState<ReadonlySet<WorkItemKey>>(new Set())
+  const unstacked = groups.find(({ id }) => id === UNSORTED)
+  const selectedKeys = unstacked?.keys.filter((key) => selected.has(key)) ?? []
+
+  useEffect(() => {
+    setSelected((current) => {
+      const stillHere = unstacked?.keys.filter((key) => current.has(key)) ?? []
+      return stillHere.length === current.size ? current : new Set(stillHere)
+    })
+  }, [unstacked])
+
   const { updates } = useCopyUpdates()
   const changed = new Set(
     updates.flatMap((update) => update.parts.map((part) => part.key)),
@@ -115,6 +128,26 @@ export function StackBoard({
                   onShare={onShare}
                 />
               )}
+              {group.id === UNSORTED && group.keys.length > 0 && (
+                <div className="flex flex-wrap gap-2 border-t border-line pt-2">
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    onClick={() => onHide(group.keys)}
+                  >
+                    Hide all
+                  </button>
+                  {selectedKeys.length > 0 && (
+                    <button
+                      type="button"
+                      className={secondaryButtonClass}
+                      onClick={() => onHide(selectedKeys)}
+                    >
+                      Hide selected ({selectedKeys.length})
+                    </button>
+                  )}
+                </div>
+              )}
             </header>
             <ul className="space-y-2">
               {group.keys.map((key) => {
@@ -128,6 +161,25 @@ export function StackBoard({
                       !matches(key) && 'opacity-40 focus-within:opacity-100',
                     )}
                   >
+                    {group.id === UNSORTED && (
+                      <label className="grid size-10 shrink-0 cursor-pointer place-items-center">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(key)}
+                          aria-label={`Select ${item.name}`}
+                          className="size-5 accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
+                          onChange={(event) => {
+                            const checked = event.target.checked
+                            setSelected((current) => {
+                              const next = new Set(current)
+                              if (checked) next.add(key)
+                              else next.delete(key)
+                              return next
+                            })
+                          }}
+                        />
+                      </label>
+                    )}
                     <button
                       type="button"
                       draggable

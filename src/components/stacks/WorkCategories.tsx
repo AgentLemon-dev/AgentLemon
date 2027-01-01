@@ -12,6 +12,11 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StackBoard } from './AiBoard'
 import type { CoverageActions } from './CoverageControls'
 import { ItemDialog } from './ItemDialog'
+import {
+  HideItemsDialog,
+  HiddenItemsDialog,
+  hiddenItemCount,
+} from './HiddenItems'
 import { Dialog, LiveRegion, StackTile } from './parts'
 import { isCouncil, type LoadedItem } from './useStacks'
 import { categoryProblemText, useWorkCategories } from './useWorkCategories'
@@ -28,14 +33,19 @@ import {
   categoryNameProblem,
   deleteCategory,
   groupItems,
+  hideWorkItems,
+  isWorkItemHidden,
   MAX_CATEGORIES,
   MAX_CATEGORY_NAME,
   moveToCategory,
   renameCategory,
+  restoreWorkItems,
   UNSORTED,
   workItemKey,
+  workStacks,
   type WorkCategoriesDoc,
   type WorkItemKey,
+  type WorkItemPlacement,
 } from '@/lib/workCategories'
 import type { StacksDoc } from '@/types/stack'
 
@@ -86,7 +96,16 @@ export function WorkCategories({
   const [announcement, setAnnouncement] = useState('')
   const [attempt, setAttempt] = useState<ShareAttempt | null>(null)
   const [working, setWorking] = useState(false)
-  const [focusMove, setFocusMove] = useState<WorkItemKey | null>(null)
+  const [hideRequest, setHideRequest] = useState<
+    readonly WorkItemPlacement[] | null
+  >(null)
+  const [showHidden, setShowHidden] = useState(false)
+  const [visibilityBusy, setVisibilityBusy] = useState(false)
+  const [undo, setUndo] = useState<readonly WorkItemPlacement[] | null>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
+  const focusUndo = useRef(false)
+  const showAllButton = useRef<HTMLButtonElement>(null)
+  const [focusMove, setFocusMove] = useState<WorkItemPlacement | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const ready =
@@ -94,6 +113,13 @@ export function WorkCategories({
   const byKey = useMemo(
     () => new Map(items.map((item) => [workItemKey(item.kind, item.id), item])),
     [items],
+  )
+  const hiddenKeys = useMemo(
+    () =>
+      ready
+        ? [...byKey.keys()].filter((key) => isWorkItemHidden(ready, key))
+        : [],
+    [ready, byKey],
   )
   const groups = useMemo(() => {
     if (!ready) return null
@@ -143,7 +169,9 @@ export function WorkCategories({
       (currentFilter === '' ? !ais.length : ais.includes(currentFilter))
     )
   }
-  const matched = [...byKey.keys()].filter(matches).length
+  const visibleKeys = groups?.flatMap(({ keys }) => keys) ?? []
+  const total = visibleKeys.length
+  const matched = visibleKeys.filter(matches).length
   const categoryOf = (key: WorkItemKey) => ready?.by_item[key] ?? UNSORTED
 
   function restoreFocus() {
@@ -153,6 +181,86 @@ export function WorkCategories({
       else heading.current?.focus()
     })
   }
+
+  function requestHide(keys: readonly WorkItemKey[]) {
+    if (!ready || visibilityBusy || attempt) return
+    if (!open && !moving)
+      returnFocus.current = document.activeElement as HTMLElement
+    categories.clearProblem()
+    setOpen(null)
+    setMoving(null)
+    setHideRequest(keys.map((key) => [key, categoryOf(key)]))
+  }
+
+  function closeHide() {
+    setHideRequest(null)
+    categories.clearProblem()
+    restoreFocus()
+  }
+
+  async function confirmHide() {
+    if (!hideRequest || visibilityBusy) return
+    setVisibilityBusy(true)
+    const saved = await categories.change((current) =>
+      hideWorkItems(current, hideRequest, new Date()),
+    )
+    if (saved) {
+      focusUndo.current = true
+      setUndo(hideRequest)
+      setHideRequest(null)
+    }
+    setVisibilityBusy(false)
+  }
+
+  async function showItems(
+    placements: readonly WorkItemPlacement[],
+    undoing = false,
+  ) {
+    if (visibilityBusy) return
+    setVisibilityBusy(true)
+    const saved = await categories.change((current) =>
+      restoreWorkItems(current, placements, new Date()),
+    )
+    if (saved) {
+      const shown = new Set(placements.map(([key]) => key))
+      const remaining = hiddenKeys.filter((key) => !shown.has(key))
+      setAnnouncement(`Showing ${hiddenItemCount(placements.length)} again.`)
+      setUndo((current) => {
+        const other = current?.filter(([key]) => !shown.has(key))
+        return other?.length ? other : null
+      })
+      if (showHidden && remaining.length) {
+        requestAnimationFrame(() => showAllButton.current?.focus())
+      } else {
+        setShowHidden(false)
+        restoreFocus()
+      }
+    } else if (undoing) {
+      requestAnimationFrame(() => undoButton.current?.focus())
+    } else {
+      requestAnimationFrame(() => showAllButton.current?.focus())
+    }
+    setVisibilityBusy(false)
+  }
+
+  useLayoutEffect(() => {
+    if (!undo || !focusUndo.current) return
+    focusUndo.current = false
+    const frame = requestAnimationFrame(() => undoButton.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [undo])
+
+  const sharedNames = [
+    ...new Set(
+      (hideRequest ?? []).flatMap(([, id]) =>
+        (groups ?? [])
+          .filter((group) => group.id === id && sharing.isPublic(id))
+          .map(({ name }) => name),
+      ),
+    ),
+  ]
+  const waitingForShares =
+    !sharing.sharesLoaded && !!hideRequest?.some(([, id]) => id !== UNSORTED)
 
   async function saveMove(key: WorkItemKey, target: string) {
     const ok = await categories.change((current) =>
@@ -216,20 +324,30 @@ export function WorkCategories({
     setMoving(null)
     if (sharedTarget) await startShare(target, key)
     else if (await saveMove(key, target)) {
-      if (layout === 'board' && moving) setFocusMove(key)
+      if (layout === 'board' && moving) setFocusMove([key, target])
     } else restoreFocus()
   }
 
   useLayoutEffect(() => {
     if (!focusMove) return
-    const button = [
-      ...document.querySelectorAll<HTMLButtonElement>('[data-move-key]'),
-    ].find((element) => element.dataset.moveKey === focusMove)
-    if (button) {
-      button.focus({ preventScroll: true })
-      button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    } else heading.current?.focus()
-    setFocusMove(null)
+    const [key, target] = focusMove
+    if (
+      !groups?.some((group) => group.id === target && group.keys.includes(key))
+    )
+      return
+    // The old dialog restores focus when it closes. Wait for the destination
+    // card to be committed before transferring focus to its Move button.
+    const frame = requestAnimationFrame(() => {
+      const button = [
+        ...document.querySelectorAll<HTMLButtonElement>('[data-move-key]'),
+      ].find((element) => element.dataset.moveKey === key)
+      if (button) {
+        button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        button.focus({ preventScroll: true })
+      } else heading.current?.focus()
+      setFocusMove(null)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [focusMove, groups])
 
   function showItem(key: WorkItemKey, move = false) {
@@ -317,25 +435,58 @@ export function WorkCategories({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className={secondaryButtonClass}
-          onClick={() => setAiSettings(true)}
-        >
-          <Bot className="size-4" aria-hidden="true" /> Your AIs
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {hiddenKeys.length > 0 && (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => {
+                returnFocus.current = document.activeElement as HTMLElement
+                categories.clearProblem()
+                setShowHidden(true)
+              }}
+            >
+              Hidden ({hiddenKeys.length})
+            </button>
+          )}
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setAiSettings(true)}
+          >
+            <Bot className="size-4" aria-hidden="true" /> Your AIs
+          </button>
+        </div>
       </div>
       <p role="status" className="text-sm text-fg-muted">
         {selectedAi
-          ? `${selectedAi.name} handles ${matched} of ${byKey.size} items`
+          ? `${selectedAi.name} handles ${matched} of ${total} items`
           : currentFilter === ''
-            ? `${matched} of ${byKey.size} items have no AI yet`
-            : `${byKey.size} ${byKey.size === 1 ? 'item' : 'items'}`}
+            ? `${matched} of ${total} items have no AI yet`
+            : hiddenItemCount(total)}
+        {hiddenKeys.length > 0 && `, ${hiddenKeys.length} hidden`}
       </p>
-      {(categories.problem || sharing.error) && (
+      {((categories.problem && !hideRequest && !showHidden) ||
+        sharing.error) && (
         <p role="alert" className="text-sm text-danger-text">
-          {categories.problem || sharing.error}
+          {(!hideRequest && !showHidden && categories.problem) || sharing.error}
         </p>
+      )}
+      {undo && (
+        <div className="flex flex-wrap items-center gap-2 border border-line bg-surface px-3 py-2 text-sm">
+          <p role="status">
+            {hiddenItemCount(undo.length)} hidden from Stacks.
+          </p>
+          <button
+            type="button"
+            ref={undoButton}
+            disabled={visibilityBusy}
+            className={secondaryButtonClass}
+            onClick={() => void showItems(undo, true)}
+          >
+            Undo
+          </button>
+        </div>
       )}
       {sharing.notice && (
         <p role="status" className="text-sm text-fg-muted">
@@ -370,6 +521,7 @@ export function WorkCategories({
             onOpen={showItem}
             onMove={(key, id) => void moveItem(key, id)}
             onPickMove={(key) => showItem(key, true)}
+            onHide={requestHide}
             onShare={(id) => {
               returnFocus.current = document.activeElement as HTMLElement
               void startShare(id)
@@ -391,9 +543,10 @@ export function WorkCategories({
         <ItemDialog
           item={activeItem}
           doc={doc}
-          categories={ready.categories}
+          categories={workStacks(ready)}
           categoryId={categoryOf(open)}
           onCategory={(id) => void moveItem(open, id)}
+          onHide={() => requestHide([open])}
           actions={actions}
           onClose={() => setOpen(null)}
         />
@@ -421,8 +574,42 @@ export function WorkCategories({
                 {name}
               </button>
             ))}
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => requestHide([moving])}
+            >
+              Hide from Stacks
+            </button>
           </div>
         </Dialog>
+      )}
+      {hideRequest && (
+        <HideItemsDialog
+          items={hideRequest}
+          byKey={byKey}
+          sharedNames={sharedNames}
+          busy={visibilityBusy}
+          waitingForShares={waitingForShares}
+          problem={categories.problem}
+          onHide={() => void confirmHide()}
+          onClose={closeHide}
+        />
+      )}
+      {showHidden && hiddenKeys.length > 0 && (
+        <HiddenItemsDialog
+          keys={hiddenKeys}
+          byKey={byKey}
+          busy={visibilityBusy}
+          problem={categories.problem}
+          showAllButton={showAllButton}
+          onShow={(keys) => void showItems(keys.map((key) => [key, UNSORTED]))}
+          onClose={() => {
+            setShowHidden(false)
+            categories.clearProblem()
+            restoreFocus()
+          }}
+        />
       )}
       {managing && ready && (
         <CategoryDialog
@@ -568,7 +755,7 @@ function CategoryDialog({
   async function save() {
     const problem = categoryNameProblem(doc, name, current?.id)
     if (problem) return setError(categoryProblemText(problem))
-    if (!current && doc.categories.length >= MAX_CATEGORIES)
+    if (!current && workStacks(doc).length >= MAX_CATEGORIES)
       return setError(categoryProblemText('limit'))
     const ok = await change((latest) =>
       current

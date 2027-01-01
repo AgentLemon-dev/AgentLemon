@@ -10,6 +10,14 @@ A stack groups skills, agents and councils by what you use them for, such as Fin
 - Create, rename and delete stacks on the Board. Deleting a stack sends its cards to No stack. Existing categories and their assignments are used directly. `?layout=ais` opens the Board.
 - A new account can pick its AIs and name a stack or use a suggested name. Connected AI saves still route to the AI that made them according to the account's routing rules.
 
+## Hide items from Stacks
+
+Use **Hide from Stacks** in an item's pop-up or its Board **Move** menu. The No stack column also has **Hide all** and checkboxes for hiding selected cards. The confirmation counts the items it will hide. Items saved later still appear in No stack.
+
+Hidden items stay in your library and your AIs can still use them. Hiding leaves an item's stack and keeps its visibility and AI coverage. The confirmation names a shared stack before removing the item from its shared copy.
+
+The filter counts visible items and reports the number hidden. **Hidden** opens the list. **Show again** and **Show all** return items to No stack. **Undo** restores the most recent hide to the original stacks. If an original stack has been deleted, use **Show again** to put its item in No stack. An item stays hidden if its web address changes.
+
 ## Share a stack
 
 The Board switch shares a stack on your profile after its name passes the existing name check. The limit is 12 shared stacks with up to 100 items each. On a private account, approved followers see shared stacks, and Friends items remain available to friends only. Company sharing restrictions still apply.
@@ -22,7 +30,8 @@ On `/me`, Shared stacks uses the visitor's view. Visitors can make their own pri
 
 ## Storage and compatibility
 
-- `users/{uid}/private/work_categories` stores stack names, IDs and one optional stack per item. It still caps categories at 32 and assignments at 600. No category migration is needed.
+- `users/{uid}/private/work_categories` stores stack names, IDs and one optional stack per item. Hidden choices travel with that private document. The 32 ordinary stack slots stay available, and placements and hidden choices share the existing 600-entry limit. New stack names reserve **Hidden** and existing stacks with that name keep it.
+- Hidden markers use keys that older readers accept as assignments but cannot match to real item addresses. Each points to an existing category, with a reserved entry only when there are no ordinary stacks. Older tabs can still read the document and may show hidden items in No stack. The new views use the markers to leave them out.
 - `users/{uid}/private/stacks` continues to store the AI settings, rules, placements and council splits. `stack_pins` and `stack_activity` keep their existing roles. The routing and split helpers in `src/lib/stacks.ts` retain the connector contract.
 - `profile_stacks/{uid}` holds share snapshots. IDs starting with `work:` identify category shares. Snapshots retain the `app` and `color` fields for older readers. The optional `pending` list holds only the keys of first submissions already sent to public review.
 - The connector and `get_my_stack` keep their existing response, including the brief, item lists and council parts for the calling AI. Its tool name and response still use the word stack for compatibility. The private activity log tracks which items each AI loads and can be cleared in Settings.

@@ -290,6 +290,7 @@ export function usePublicStacks(
 
   return {
     ready,
+    sharesLoaded: published !== null,
     isPublic,
     setPublic,
     checkCanShare,

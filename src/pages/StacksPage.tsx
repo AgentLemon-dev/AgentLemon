@@ -31,6 +31,7 @@ import {
   addCategory,
   MAX_CATEGORY_NAME,
   normalizeCategoryName,
+  workStacks,
 } from '@/lib/workCategories'
 import { workCategoryStore } from '@/services/stackStore'
 import { categoryProblemText } from '@/components/stacks/useWorkCategories'
@@ -65,7 +66,7 @@ function Setup({ state }: { state: StacksState }) {
     try {
       const store = await workCategoryStore()
       await store.change((doc) => {
-        const existing = doc.categories.some(
+        const existing = workStacks(doc).some(
           (stack) =>
             stack.name.toLowerCase() ===
             normalizeCategoryName(name).toLowerCase(),
