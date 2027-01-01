@@ -25,7 +25,11 @@ import {
 } from './BellAlerts'
 import { cn } from '../ui'
 import { ReviewNoticeRow, useReviewNotices } from './ReviewNotices'
-import { PulledNoticeRow, usePulledNotices } from './PulledNotices'
+import {
+  PulledNoticeRow,
+  RestoredPulledNoticeRow,
+  usePulledNotices,
+} from './PulledNotices'
 import { CopyUpdateRow, useCopyUpdates } from './CopyUpdates'
 import { RemovalNoticeRow, useRemovalNotices } from './RemovalNotices'
 
@@ -145,7 +149,7 @@ function BellPanel({ uid }: { uid: string }) {
     }
   }, [epoch])
 
-  const pulled = usePulledNotices(uid, pinInfo?.keys ?? null)
+  const pulled = usePulledNotices(uid, pinInfo?.keys ?? null, epoch)
   // A removed item gets its own notice, not an update offer.
   const pinUpdates = updates.filter((update) => !pulled.gone.has(update.key))
   const alerts = extra.alerts.filter(
@@ -203,8 +207,14 @@ function BellPanel({ uid }: { uid: string }) {
     copyUpdates.length +
     alerts.length +
     notices.length +
-    pulled.notices.length
+    pulled.notices.length +
+    pulled.restored.length
   const feed = newestFirst([
+    ...pulled.restored.map((notice) => ({
+      type: 'restored' as const,
+      at: notice.at,
+      notice,
+    })),
     ...pulled.notices.map((notice) => ({
       type: 'pulled' as const,
       at: notice.at,
@@ -301,6 +311,15 @@ function BellPanel({ uid }: { uid: string }) {
                         key={entry.notice.key}
                         notice={entry.notice}
                         onDismiss={pulled.dismiss}
+                        onNavigate={() => setOpen(false)}
+                      />
+                    )
+                  if (entry.type === 'restored')
+                    return (
+                      <RestoredPulledNoticeRow
+                        key={`restored:${entry.notice.key}`}
+                        notice={entry.notice}
+                        onDismiss={pulled.dismissRestored}
                         onNavigate={() => setOpen(false)}
                       />
                     )
