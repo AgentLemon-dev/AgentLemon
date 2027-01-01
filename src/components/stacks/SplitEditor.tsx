@@ -335,7 +335,7 @@ function FormBody({
                           name={`split-${key}`}
                           value={draft[key]}
                           onChange={(stack) => setMember(key, stack)}
-                          label={`Stack for ${member.ref.id}`}
+                          label={`AI for ${member.ref.id}`}
                         />
                       </div>
                     </li>
@@ -610,7 +610,7 @@ function LaneBody({
                               </span>
                               <label className="mt-1 flex items-center gap-1 text-[11px]">
                                 <span className="sr-only">
-                                  Stack for {member.ref.id}
+                                  AI for {member.ref.id}
                                 </span>
                                 <span aria-hidden="true" className="st-muted">
                                   Run on
@@ -771,7 +771,7 @@ function LaneBody({
             }
             className="rounded-md border border-[var(--st-line)] bg-[var(--st-espresso)] px-2 py-1"
           >
-            <option value="">Choose a stack</option>
+            <option value="">Choose an AI</option>
             {unused.map((stack) => (
               <option key={stack.id} value={stack.id}>
                 {stack.name} ({APP_LABELS[stack.app]})
@@ -886,8 +886,8 @@ export function SplitEditor({
             )}
           >
             Saving updates{' '}
-            {stacksAfter === 2 ? 'both stacks' : 'each stack it runs on'}. The
-            council itself doesn&apos;t change.
+            {stacksAfter === 2 ? 'both AIs' : 'each AI it runs on'}. The council
+            itself doesn&apos;t change.
           </p>
           {wide && (
             <button

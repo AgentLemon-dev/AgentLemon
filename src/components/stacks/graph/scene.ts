@@ -1262,8 +1262,23 @@ export class GraphScene {
     ctx.fillText(shown, x, y)
   }
 
+  private aiFilter = '*'
+
+  setAiFilter(value: string) {
+    this.aiFilter = value
+    this.request()
+  }
+
   private matches(n: Node) {
-    return !this.query || n.item!.name.toLowerCase().includes(this.query)
+    const item = n.item!
+    const matchesAi =
+      this.aiFilter === '*' ||
+      (this.aiFilter === ''
+        ? !item.ais.length
+        : item.ais.includes(this.aiFilter))
+    return (
+      matchesAi && (!this.query || item.name.toLowerCase().includes(this.query))
+    )
   }
 
   private related(n: Node) {
@@ -1316,10 +1331,10 @@ export class GraphScene {
             (focusNode === item ||
               focusNode === ai ||
               (focusNode.type === 'hub' && this.hubOf(item) === focusNode))
-          const dim = this.query && !this.matches(item)
+          const dim = !this.matches(item)
           ctx.strokeStyle = rgba(
             ai.color,
-            hot ? 0.55 : dim ? 0.02 : focusNode ? 0.04 : 0.09,
+            dim ? 0.02 : hot ? 0.55 : focusNode ? 0.04 : 0.09,
           )
           ctx.beginPath()
           ctx.moveTo(ai.sx, ai.sy)
@@ -1340,8 +1355,8 @@ export class GraphScene {
     for (const item of this.items) {
       const hub = this.hubOf(item)
       const rel = this.related(item)
-      const dim = this.query && !this.matches(item)
-      ctx.strokeStyle = rgba(hub.color, rel ? 0.75 : dim ? 0.05 : 0.26)
+      const dim = !this.matches(item)
+      ctx.strokeStyle = rgba(hub.color, dim ? 0.05 : rel ? 0.75 : 0.26)
       ctx.lineWidth = rel ? 1.4 : 1
       ctx.beginPath()
       ctx.moveTo(hub.sx, hub.sy)
@@ -1356,7 +1371,7 @@ export class GraphScene {
       this.drawGlow(hub.sx, hub.sy, 110 * k * pulse, hub.color, 0.55)
     }
     for (const item of this.items) {
-      const dim = this.query && !this.matches(item)
+      const dim = !this.matches(item)
       this.drawGlow(
         item.sx,
         item.sy,
@@ -1431,7 +1446,7 @@ export class GraphScene {
         continue
       const hub = this.hubOf(item)
       const rel = this.related(item)
-      const dim = this.query && !this.matches(item)
+      const dim = !this.matches(item)
       const r = Math.max(3.6, 5.2 * Math.min(k, 1.6))
       ctx.globalAlpha = dim ? 0.25 : 1
       this.shape(item.item!.kind, item.sx, item.sy, r)
@@ -1467,17 +1482,12 @@ export class GraphScene {
             .item!.ais.map((id) => this.byId.get(`ai:${id}`)?.label)
             .filter(Boolean)
             .join(' + ')
-          this.text(
-            names || 'Not in an AI yet',
-            item.sx + side * 10,
-            item.sy + 8,
-            {
-              size: 10.5,
-              color: rgba(this.colors.muted, 0.9),
-              align: side < 0 ? 'right' : 'left',
-              halo: true,
-            },
-          )
+          this.text(names || 'No AI yet', item.sx + side * 10, item.sy + 8, {
+            size: 10.5,
+            color: rgba(this.colors.muted, 0.9),
+            align: side < 0 ? 'right' : 'left',
+            halo: true,
+          })
         }
       }
       ctx.globalAlpha = 1
@@ -1679,7 +1689,7 @@ export class GraphScene {
       const hub = this.hubOf(item)
       const dir = item.x < hub.x ? -1 : 1
       const rel = this.related(item)
-      const dim = this.query && !this.matches(item)
+      const dim = !this.matches(item)
       ctx.strokeStyle = rgba(hub.color, rel ? 0.95 : dim ? 0.08 : 0.38)
       ctx.lineWidth = rel ? 1.6 : 1.1
       curve(
@@ -1809,7 +1819,7 @@ export class GraphScene {
         continue
       const hub = this.hubOf(item)
       const rel = this.related(item)
-      const dim = this.query && !this.matches(item)
+      const dim = !this.matches(item)
       ctx.globalAlpha = dim ? 0.25 : 1
       const sel = this.selected === item.id || this.dragNode === item
       if (sel || rel) {

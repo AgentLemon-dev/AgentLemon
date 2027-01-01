@@ -41,12 +41,15 @@ import type {
   ItemKey,
   Stack,
   StackActivityDoc,
+  StackApp,
   StacksDoc,
 } from '@/types/stack'
 
 export interface LoadedItem extends StackItem {
   name: string
   text: string
+  visibility?: 'public' | 'friends' | 'private'
+  reviewStatus?: 'pending' | 'approved' | 'rejected'
   tags: readonly string[]
   /** Set on a bookmark an AI uses: someone else's public item, a link at one version. */
   bookmark?: { author: string; version: string }
@@ -91,6 +94,8 @@ async function loadOwnItems(): Promise<LoadedItem[]> {
         description: record.description,
         tags: record.tags,
         origin_app: record.origin_app ?? null,
+        visibility: record.visibility,
+        reviewStatus: record.review_status,
         text: extractItemText(record),
       })
     after = page.items.length < 50 ? undefined : (page.cursor ?? undefined)
@@ -104,10 +109,12 @@ async function loadOwnItems(): Promise<LoadedItem[]> {
         kind: 'skill',
         id: record.id,
         version: record.version,
-        name: record.name,
+        name: record.title || record.name,
         description: record.description,
         tags: record.tags,
         origin_app: record.origin_app ?? null,
+        visibility: record.visibility,
+        reviewStatus: record.review_status,
         text: extractItemText(record),
       })
     after = page.items.length < 20 ? undefined : (page.cursor ?? undefined)
@@ -126,6 +133,8 @@ async function loadOwnItems(): Promise<LoadedItem[]> {
         description: record.description,
         tags: record.tags,
         origin_app: record.origin_app ?? null,
+        visibility: record.visibility,
+        reviewStatus: record.review_status,
         text: extractItemText(record),
         members: record.members.map(({ ref, role, order }) => ({
           ref: { kind: ref.kind, id: ref.id, version: ref.version },
@@ -215,9 +224,9 @@ export function useStacks() {
 
   // The user's items: one load. They change only when the user saves or
   // deletes an item, which happens on other pages.
-  const loadItems = useCallback(async () => {
+  const loadItems = useCallback(async (quiet = false) => {
     const request = ++loadRequest.current
-    setItemsReady(false)
+    if (!quiet) setItemsReady(false)
     setItemsError(null)
     try {
       const loaded = await loadOwnItems()
@@ -225,7 +234,7 @@ export function useStacks() {
       setItems(loaded)
       setItemsReady(true)
     } catch (failure) {
-      if (loadRequest.current === request)
+      if (!quiet && loadRequest.current === request)
         setItemsError(describeStackLoadError(failure))
     }
   }, [])
@@ -384,22 +393,25 @@ export function useStacks() {
     [queueWrite, say, receive],
   )
 
-  const setup = useCallback(async () => {
-    if (!store.current) return null
-    setProblem(null)
-    try {
-      const created = await store.current.create(
-        createStarterDoc(items, new Date()),
-      )
-      docRef.current = created
-      setDoc(created)
-      say('Stacks are set up. Claude and ChatGPT stacks were created.')
-      return created
-    } catch (failure) {
-      setProblem(message(failure))
-      return null
-    }
-  }, [items, say])
+  const setup = useCallback(
+    async (apps?: readonly StackApp[]) => {
+      if (!store.current) return null
+      setProblem(null)
+      try {
+        const created = await store.current.create(
+          createStarterDoc(items, new Date(), apps),
+        )
+        docRef.current = created
+        setDoc(created)
+        say('Your AIs are ready.')
+        return created
+      } catch (failure) {
+        setProblem(message(failure))
+        return null
+      }
+    },
+    [items, say],
+  )
 
   const nameOf = useCallback((key: ItemKey) => parseItemKey(key)?.id ?? key, [])
 
@@ -516,7 +528,7 @@ export function useStacks() {
       return apply(
         (base) => deleteStackFrom(base, id, new Date()),
         [],
-        `Deleted the ${stackName(current, id)} stack. Its items are now not in an AI, or stay in their other stacks.`,
+        `Removed ${stackName(current, id)}. Your items are still in your library.`,
       )
     },
     [apply],
@@ -534,6 +546,7 @@ export function useStacks() {
     lastMove,
     live: liveStatus(visible, connection),
     reload,
+    refreshItems: loadItems,
     setup,
     apply,
     move,

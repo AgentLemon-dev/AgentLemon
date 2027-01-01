@@ -118,9 +118,9 @@ export function relativeTime(at: string | undefined, now: number): string {
 
 export function readStatus(stack: Stack, now: number): string {
   return stack.last_read_at
-    ? `${stack.name} last read this stack ${relativeTime(stack.last_read_at, now)}`
+    ? `${stack.name} last checked for its items ${relativeTime(stack.last_read_at, now)}`
     : // Loading an item does not count: only get_my_stack reads the stack.
-      `${stack.name} has not read this stack yet`
+      `${stack.name} has not checked for its items yet`
 }
 
 export function autoFillText(doc: StacksDoc, stack: Stack): string {
@@ -133,7 +133,7 @@ export function autoFillText(doc: StacksDoc, stack: Stack): string {
 export function undetectableNote(stack: Pick<Stack, 'app'>): string | null {
   return isDetectable(stack.app)
     ? null
-    : `AgentLemon can't tell yet when you save from ${APP_LABELS[stack.app]}, so those saves land in Not in an AI yet. Move them here by hand.`
+    : `AgentLemon can't tell yet when you save from ${APP_LABELS[stack.app]}, so those saves show as No AI yet. You can mark them for this AI.`
 }
 
 /** Focusable elements inside a container, in order. */
@@ -177,6 +177,7 @@ export function Dialog({
   tone = 'site',
   size = 'md',
   placement = 'center',
+  busy = false,
 }: {
   title: ReactNode
   caption?: ReactNode
@@ -188,6 +189,7 @@ export function Dialog({
   size?: 'sm' | 'md' | 'lg' | 'xl'
   /** "sheet" docks to the bottom (phones). */
   placement?: 'center' | 'sheet'
+  busy?: boolean
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
@@ -218,7 +220,9 @@ export function Dialog({
       <div
         aria-hidden="true"
         className="fixed inset-0 bg-scrim/75 backdrop-blur-[3px]"
-        onClick={() => close.current()}
+        onClick={() => {
+          if (!busy) close.current()
+        }}
       />
       <div
         ref={panel}
@@ -227,7 +231,7 @@ export function Dialog({
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
+          if (!busy && event.key === 'Escape') {
             event.stopPropagation()
             close.current()
           }
@@ -264,8 +268,11 @@ export function Dialog({
           </div>
           <button
             type="button"
-            onClick={() => close.current()}
+            onClick={() => {
+              if (!busy) close.current()
+            }}
             aria-label="Close"
+            disabled={busy}
             className={cn(
               'grid size-10 shrink-0 place-items-center rounded-full transition',
               tone === 'map'

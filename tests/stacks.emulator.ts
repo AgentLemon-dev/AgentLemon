@@ -23,7 +23,19 @@ import {
   MAX_ACTIVITY_STORED,
 } from '../src/lib/stacks'
 import { addPin, emptyPins } from '../src/lib/stackPins'
-import { createStackStore, optimisticChange } from '../src/services/stackStore'
+import {
+  createStackStore,
+  createWorkCategoryStore,
+  optimisticChange,
+} from '../src/services/stackStore'
+import {
+  hideWorkItems,
+  isWorkItemHidden,
+  readWorkCategories,
+  renameWorkItem,
+  restoreWorkItems,
+  UNSORTED,
+} from '../src/lib/workCategories'
 import type { StacksDoc } from '../src/types/stack'
 
 const T = '2026-12-05T12:00:00.000Z'
@@ -267,6 +279,36 @@ test('work_categories rules: owner-only and shape-checked', async () => {
     await assertFails(setDoc(doc(anon, path), valid))
     // Other users cannot list the collection.
     await assertFails(getDocs(collection(bob, 'users/wc-alice/private')))
+    const store = createWorkCategoryStore(alice, 'wc-alice')
+    const original = [
+      ['agent:a1', 'c1'],
+      ['skill:notes', UNSORTED],
+    ] as const
+    const hidden = await assertSucceeds(
+      store.change((doc) => hideWorkItems(doc, original, new Date(T))),
+    )
+    assert.ok(readWorkCategories(hidden))
+    assert.equal(hidden.by_item['agent:a1'], undefined)
+    assert.equal(isWorkItemHidden(hidden, 'agent:a1'), true)
+    const secondDevice = createWorkCategoryStore(
+      env.authenticatedContext('wc-alice').firestore(),
+      'wc-alice',
+    )
+    assert.equal(
+      isWorkItemHidden(await secondDevice.load(), 'skill:notes'),
+      true,
+    )
+    await store.change((doc) =>
+      renameWorkItem(doc, 'skill:notes', 'skill:new-address', new Date(T)),
+    )
+    const restored = await secondDevice.change((doc) =>
+      restoreWorkItems(
+        doc,
+        [original[0], ['skill:new-address', UNSORTED]],
+        new Date(T),
+      ),
+    )
+    assert.deepEqual(restored, valid)
     const categories33 = Array.from({ length: 33 }, (_, n) => ({
       id: `c${n}`,
       name: `N${n}`,

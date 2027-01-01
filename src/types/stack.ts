@@ -1,10 +1,9 @@
 /**
  * AgentLemon stacks contract (ST-1). Specification: docs/STACKS.md.
  *
- * A stack is one AI app the user has plus the list of the user's own items
- * that this AI covers. Everything lives in one owner-only document,
- * `users/{uid}/private/stacks`, so one read loads the page and one write makes
- * a move atomic. Field names are snake_case, like every stored record.
+ * The connector calls each AI's coverage list a stack. The owner-only
+ * `users/{uid}/private/stacks` document stores those AIs, routing rules and
+ * placements. The site's named work stacks live in `work_categories`.
  *
  * Nothing here is public. The app list is wider than `OriginApp` on purpose
  * and never leaves stacks data: released local servers parse `origins.json`

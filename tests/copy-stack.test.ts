@@ -15,18 +15,17 @@ const catalog = new Map([
   ['agent:b', { version: '2.0.0', name: 'B', author: 'Bo' }],
 ])
 
-test('a copy pins public skills and agents at their current version', () => {
+test('a copy plans private copies of public skills, agents and councils', () => {
   const plan = planStackCopy(stack, catalog)
   assert.deepEqual(
-    plan.items.map((i) => `${i.kind}:${i.id}@${i.version} by ${i.author}`),
-    ['skill:a@1.0.0 by Ann', 'agent:b@2.0.0 by Bo'],
+    plan.items.map((i) => `${i.kind}:${i.id}`),
+    ['skill:a', 'agent:b'],
   )
   assert.equal(plan.councils.length, 1)
   assert.equal(plan.unavailable, 1)
 })
 
-test('the copy gets a name that fits the 40 character limit', () => {
+test('the copy uses the stack name within the 36 character limit', () => {
   const plan = planStackCopy(stack, catalog)
-  assert.ok(plan.name.length <= 40)
-  assert.ok(plan.name.endsWith(' (copy)'))
+  assert.equal(plan.name, stack.name.slice(0, 36))
 })

@@ -1,44 +1,61 @@
-import { Bot, Orbit, Pencil, Plus, Tags, Trash2, Waypoints } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
-import { AiBoard } from '@/components/stacks/AiBoard'
-import type { CoverageActions } from '@/components/stacks/CoverageControls'
-import { ItemDialog } from '@/components/stacks/ItemDialog'
-import { Dialog, LiveRegion } from '@/components/stacks/parts'
-import type { LoadedItem } from '@/components/stacks/useStacks'
 import {
-  categoryProblemText,
-  useWorkCategories,
-} from '@/components/stacks/useWorkCategories'
-import { StackGraph } from '@/components/stacks/graph/StackGraph'
-import type { GraphData } from '@/components/stacks/graph/types'
+  Bot,
+  Columns3,
+  Orbit,
+  Plus,
+  Route,
+  Scissors,
+  Trash2,
+  Waypoints,
+} from 'lucide-react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { StackBoard } from './AiBoard'
+import type { CoverageActions } from './CoverageControls'
+import { ItemDialog } from './ItemDialog'
+import {
+  HideItemsDialog,
+  HiddenItemsDialog,
+  hiddenItemCount,
+} from './HiddenItems'
+import { Dialog, LiveRegion, StackTile } from './parts'
+import { isCouncil, type LoadedItem } from './useStacks'
+import { categoryProblemText, useWorkCategories } from './useWorkCategories'
+import { StackGraph } from './graph/StackGraph'
+import type { GraphData } from './graph/types'
+import { ShareStackDialog, type ShareAttempt } from './ShareStackDialog'
+import { usePublicStacks } from './usePublicStacks'
 import { cn, primaryButtonClass, secondaryButtonClass } from '@/components/ui'
+import { Link } from '@/router/Router'
 import { placementOf } from '@/lib/stacks'
+import { stackPublishPlan } from '@/services/stackPublishing'
 import {
   addCategory,
   categoryNameProblem,
   deleteCategory,
   groupItems,
+  hideWorkItems,
+  isWorkItemHidden,
   MAX_CATEGORIES,
   MAX_CATEGORY_NAME,
   moveToCategory,
   renameCategory,
+  restoreWorkItems,
   UNSORTED,
   workItemKey,
-  type CategoryGroup,
+  workStacks,
   type WorkCategoriesDoc,
   type WorkItemKey,
+  type WorkItemPlacement,
 } from '@/lib/workCategories'
-import type { ItemKey, StacksDoc } from '@/types/stack'
+import type { StacksDoc } from '@/types/stack'
 
-type Layout = 'constellation' | 'map' | 'ais'
+type Layout = 'constellation' | 'map' | 'board'
 
 function readLayout(): Layout {
   const query = new URLSearchParams(window.location.search)
   const value = query.get('layout') ?? query.get('view')
   if (value === 'map') return 'map'
-  // The category board is gone (README section 4, 2026-12-16); its old links
-  // land on Your AIs, the board that replaced it.
-  if (value === 'ais' || value === 'board' || value === 'list') return 'ais'
+  if (value === 'ais' || value === 'board' || value === 'list') return 'board'
   return 'constellation'
 }
 
@@ -50,172 +67,434 @@ function writeLayout(layout: Layout) {
   window.history.replaceState(window.history.state, '', url)
 }
 
-/** An AI's color for the graph, from its stack color token. */
-function stackRgb(color: string): string {
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(`--st-c-${color}`)
-    .trim()
-  // parseColor turns an empty value into a neutral grey.
-  return value
+function coveredBy(doc: StacksDoc, key: WorkItemKey) {
+  return (placementOf(doc, key)?.stacks ?? []).filter((id) =>
+    doc.stacks.some((ai) => ai.id === id),
+  )
 }
 
-/**
- * The Stacks page: three views (README section 4, 2026-12-16). Constellation
- * and Map draw the user's items by category; Your AIs is a board with one
- * column per AI. Clicking an item opens its pop-up, where its category and
- * the AIs that load it are edited. Categories live in their own private
- * document (README section 4, 2026-12-13); AI coverage is changed through
- * `actions` and never touches categories.
- */
 export function WorkCategories({
   uid,
   doc,
   items,
   actions,
+  refreshItems,
 }: {
-  uid: string | null
+  uid: string
   doc: StacksDoc
   items: readonly LoadedItem[]
   actions: CoverageActions
+  refreshItems: (quiet: boolean) => Promise<void>
 }) {
   const categories = useWorkCategories(uid)
   const [layout, setLayout] = useState<Layout>(readLayout)
+  const [filter, setFilter] = useState('*')
   const [open, setOpen] = useState<WorkItemKey | null>(null)
-  const [managing, setManaging] = useState<string | 'new' | null>(null)
-  const [listing, setListing] = useState(false)
+  const [moving, setMoving] = useState<WorkItemKey | null>(null)
+  const [managing, setManaging] = useState<string | null>(null)
+  const [aiSettings, setAiSettings] = useState(false)
   const [announcement, setAnnouncement] = useState('')
-
+  const [attempt, setAttempt] = useState<ShareAttempt | null>(null)
+  const [working, setWorking] = useState(false)
+  const [hideRequest, setHideRequest] = useState<
+    readonly WorkItemPlacement[] | null
+  >(null)
+  const [showHidden, setShowHidden] = useState(false)
+  const [visibilityBusy, setVisibilityBusy] = useState(false)
+  const [undo, setUndo] = useState<readonly WorkItemPlacement[] | null>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
+  const focusUndo = useRef(false)
+  const showAllButton = useRef<HTMLButtonElement>(null)
+  const [focusMove, setFocusMove] = useState<WorkItemPlacement | null>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const ready =
     categories.state.status === 'ready' ? categories.state.doc : null
   const byKey = useMemo(
     () => new Map(items.map((item) => [workItemKey(item.kind, item.id), item])),
     [items],
   )
-  const groups: CategoryGroup[] = useMemo(() => {
-    if (!ready) return []
+  const hiddenKeys = useMemo(
+    () =>
+      ready
+        ? [...byKey.keys()].filter((key) => isWorkItemHidden(ready, key))
+        : [],
+    [ready, byKey],
+  )
+  const groups = useMemo(() => {
+    if (!ready) return null
     const grouped = groupItems(ready, items)
-    // Unsorted is always there, so an item can be dropped back on it.
-    return grouped.some((group) => group.id === UNSORTED)
+    return grouped.some(({ id }) => id === UNSORTED)
       ? grouped
-      : [...grouped, { id: UNSORTED, name: 'No category', keys: [] }]
+      : [...grouped, { id: UNSORTED, name: 'No stack', keys: [] }]
   }, [ready, items])
-  const total = byKey.size
+  const sharing = usePublicStacks(
+    groups,
+    byKey,
+    ready?.by_item,
+    working || !!attempt,
+    refreshItems,
+  )
   const graphData: GraphData = useMemo(
     () => ({
-      categories: groups.map((group) => ({ id: group.id, name: group.name })),
-      items: groups.flatMap((group) =>
-        group.keys.flatMap((key) => {
-          const item = byKey.get(key)
-          return item
-            ? [
-                {
-                  key,
-                  name: item.name,
-                  kind: item.kind,
-                  category: group.id,
-                  ais: placementOf(doc, key)?.stacks ?? [],
-                },
-              ]
-            : []
+      categories: (groups ?? []).map(({ id, name }) => ({ id, name })),
+      items: (groups ?? []).flatMap((group) =>
+        group.keys.map((key) => {
+          const item = byKey.get(key)!
+          return {
+            key,
+            name: item.name,
+            kind: item.kind,
+            category: group.id,
+            ais: coveredBy(doc, key),
+          }
         }),
       ),
-      ais: doc.stacks.map((stack) => ({
-        id: stack.id,
-        name: stack.name,
-        color: stackRgb(stack.color),
+      ais: doc.stacks.map(({ id, name, color }) => ({
+        id,
+        name,
+        color: getComputedStyle(document.documentElement)
+          .getPropertyValue(`--st-c-${color}`)
+          .trim(),
       })),
     }),
     [groups, byKey, doc],
   )
-  const nameOfGroup = (id: string) =>
-    id === UNSORTED
-      ? 'No category'
-      : (ready?.categories.find((entry) => entry.id === id)?.name ?? '')
+  const currentFilter =
+    filter === '' || doc.stacks.some(({ id }) => id === filter) ? filter : '*'
+  const matches = (key: WorkItemKey) => {
+    const ais = coveredBy(doc, key)
+    return (
+      currentFilter === '*' ||
+      (currentFilter === '' ? !ais.length : ais.includes(currentFilter))
+    )
+  }
+  const visibleKeys = groups?.flatMap(({ keys }) => keys) ?? []
+  const total = visibleKeys.length
+  const matched = visibleKeys.filter(matches).length
+  const categoryOf = (key: WorkItemKey) => ready?.by_item[key] ?? UNSORTED
 
-  async function moveItem(key: WorkItemKey, target: string) {
+  function restoreFocus() {
+    requestAnimationFrame(() => {
+      const target = returnFocus.current
+      if (target?.isConnected) target.focus()
+      else heading.current?.focus()
+    })
+  }
+
+  function requestHide(keys: readonly WorkItemKey[]) {
+    if (!ready || visibilityBusy || attempt) return
+    if (!open && !moving)
+      returnFocus.current = document.activeElement as HTMLElement
+    categories.clearProblem()
+    setOpen(null)
+    setMoving(null)
+    setHideRequest(keys.map((key) => [key, categoryOf(key)]))
+  }
+
+  function closeHide() {
+    setHideRequest(null)
+    categories.clearProblem()
+    restoreFocus()
+  }
+
+  async function confirmHide() {
+    if (!hideRequest || visibilityBusy) return
+    setVisibilityBusy(true)
+    const saved = await categories.change((current) =>
+      hideWorkItems(current, hideRequest, new Date()),
+    )
+    if (saved) {
+      focusUndo.current = true
+      setUndo(hideRequest)
+      setHideRequest(null)
+    }
+    setVisibilityBusy(false)
+  }
+
+  async function showItems(
+    placements: readonly WorkItemPlacement[],
+    undoing = false,
+  ) {
+    if (visibilityBusy) return
+    setVisibilityBusy(true)
+    const saved = await categories.change((current) =>
+      restoreWorkItems(current, placements, new Date()),
+    )
+    if (saved) {
+      const shown = new Set(placements.map(([key]) => key))
+      const remaining = hiddenKeys.filter((key) => !shown.has(key))
+      setAnnouncement(`Showing ${hiddenItemCount(placements.length)} again.`)
+      setUndo((current) => {
+        const other = current?.filter(([key]) => !shown.has(key))
+        return other?.length ? other : null
+      })
+      if (showHidden && remaining.length) {
+        requestAnimationFrame(() => showAllButton.current?.focus())
+      } else {
+        setShowHidden(false)
+        restoreFocus()
+      }
+    } else if (undoing) {
+      requestAnimationFrame(() => undoButton.current?.focus())
+    } else {
+      requestAnimationFrame(() => showAllButton.current?.focus())
+    }
+    setVisibilityBusy(false)
+  }
+
+  useLayoutEffect(() => {
+    if (!undo || !focusUndo.current) return
+    focusUndo.current = false
+    const frame = requestAnimationFrame(() => undoButton.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [undo])
+
+  const sharedNames = [
+    ...new Set(
+      (hideRequest ?? []).flatMap(([, id]) =>
+        (groups ?? [])
+          .filter((group) => group.id === id && sharing.isPublic(id))
+          .map(({ name }) => name),
+      ),
+    ),
+  ]
+  const waitingForShares =
+    !sharing.sharesLoaded && !!hideRequest?.some(([, id]) => id !== UNSORTED)
+
+  async function saveMove(key: WorkItemKey, target: string) {
     const ok = await categories.change((current) =>
       moveToCategory(current, key, target, new Date()),
     )
     if (ok)
       setAnnouncement(
-        `Moved ${byKey.get(key)?.name ?? key} to ${nameOfGroup(target)}.`,
+        `Moved ${byKey.get(key)?.name ?? key} to ${groups?.find(({ id }) => target === id)?.name}.`,
       )
+    return ok
   }
 
-  function pickLayout(next: Layout) {
-    setLayout(next)
-    writeLayout(next)
+  async function startShare(id: string, adding?: WorkItemKey) {
+    const group = groups?.find((entry) => entry.id === id)
+    if (!group || working) return
+    setWorking(true)
+    sharing.setError('')
+    try {
+      if (!adding && sharing.isPublic(id)) {
+        await sharing.setPublic(id)
+        return
+      }
+      const keys = [...new Set([...group.keys, ...(adding ? [adding] : [])])]
+      sharing.checkCanShare(id, keys.length)
+      const blockers = keys.filter((key) => !sharing.allowed(key))
+      if (blockers.some((key) => byKey.get(key)?.bookmark))
+        throw new Error(
+          'A bookmarked item is no longer public. Move it out before sharing.',
+        )
+      if (blockers.length && sharing.privacy)
+        throw new Error(
+          'On a private account, first share these items with friends before sharing the stack with approved followers.',
+        )
+      // Check council dependencies as well as the cards directly in the stack.
+      const candidates = keys.filter(
+        (key) => blockers.includes(key) || byKey.get(key)?.kind === 'council',
+      )
+      const entries =
+        candidates.length && !sharing.privacy
+          ? await stackPublishPlan(candidates, uid)
+          : []
+      if (entries.length) setAttempt({ categoryId: id, adding, entries })
+      else if (adding) await saveMove(adding, id)
+      else await sharing.setPublic(id, group)
+    } catch (error) {
+      sharing.setError(
+        error instanceof Error ? error.message : 'Could not share this stack.',
+      )
+      restoreFocus()
+    } finally {
+      setWorking(false)
+    }
   }
 
-  const openItem = open ? byKey.get(open) : undefined
-  const categoryOf = (key: WorkItemKey) => {
-    const id = ready?.by_item[key]
-    return id && ready?.categories.some((entry) => entry.id === id)
-      ? id
-      : UNSORTED
+  async function moveItem(key: WorkItemKey, target: string) {
+    if (categoryOf(key) === target || working || attempt) return
+    const sharedTarget = sharing.isPublic(target)
+    if (!open && !moving)
+      returnFocus.current = document.activeElement as HTMLElement
+    if (sharedTarget) setOpen(null)
+    setMoving(null)
+    if (sharedTarget) await startShare(target, key)
+    else if (await saveMove(key, target)) {
+      if (layout === 'board' && moving) setFocusMove([key, target])
+    } else restoreFocus()
   }
+
+  useLayoutEffect(() => {
+    if (!focusMove) return
+    const [key, target] = focusMove
+    if (
+      !groups?.some((group) => group.id === target && group.keys.includes(key))
+    )
+      return
+    // The old dialog restores focus when it closes. Wait for the destination
+    // card to be committed before transferring focus to its Move button.
+    const frame = requestAnimationFrame(() => {
+      const button = [
+        ...document.querySelectorAll<HTMLButtonElement>('[data-move-key]'),
+      ].find((element) => element.dataset.moveKey === key)
+      if (button) {
+        button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        button.focus({ preventScroll: true })
+      } else heading.current?.focus()
+      setFocusMove(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusMove, groups])
+
+  function showItem(key: WorkItemKey, move = false) {
+    returnFocus.current = document.activeElement as HTMLElement
+    if (move) setMoving(key)
+    else setOpen(key)
+  }
+
+  const activeItem = open && byKey.get(open)
+  const moveItemName = moving && byKey.get(moving)?.name
+  const selectedAi = doc.stacks.find(({ id }) => id === currentFilter)
+  const setupAi = (action: () => void) => {
+    setAiSettings(false)
+    action()
+  }
+  const options = [
+    { id: '*', name: 'All' },
+    ...doc.stacks,
+    { id: '', name: 'No AI yet' },
+  ]
 
   return (
     <main className="w-full flex-1 space-y-4 px-4 pt-6 pb-16 sm:px-6">
       <LiveRegion text={announcement} />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1
+          ref={heading}
           tabIndex={-1}
           className="text-3xl font-semibold tracking-[-0.02em] text-fg outline-none"
         >
           Stacks
         </h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="View"
-            className="inline-flex rounded-full bg-surface p-1"
-          >
-            {(
-              [
-                ['constellation', 'Constellation', Orbit],
-                ['map', 'Map', Waypoints],
-                ['ais', 'Your AIs', Bot],
-              ] as const
-            ).map(([value, label, Icon]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={layout === value}
-                onClick={() => pickLayout(value)}
-                className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full px-3 sm:px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
-                  layout === value
-                    ? 'bg-fg text-page'
-                    : 'text-fg-muted hover:text-fg',
-                )}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => setListing(true)}
-            disabled={!ready}
-            className={secondaryButtonClass}
-          >
-            <Tags className="size-4" aria-hidden="true" />
-            Categories
-          </button>
+        <div
+          role="group"
+          aria-label="View"
+          className="inline-flex max-w-full flex-wrap rounded-full bg-surface p-1"
+        >
+          {(
+            [
+              ['constellation', 'Constellation', Orbit],
+              ['map', 'Map', Waypoints],
+              ['board', 'Board', Columns3],
+            ] as const
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={layout === value}
+              onClick={() => {
+                setLayout(value)
+                writeLayout(value)
+              }}
+              className={cn(
+                'inline-flex h-9 items-center gap-1.5 rounded-full px-3 sm:px-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
+                layout === value
+                  ? 'bg-fg text-page'
+                  : 'text-fg-muted hover:text-fg',
+              )}
+            >
+              <Icon className="size-4" aria-hidden="true" /> {label}
+            </button>
+          ))}
         </div>
       </header>
-
-      {categories.problem && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Filter by AI"
+          className="flex flex-wrap gap-2"
+        >
+          {options.map(({ id, name }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={currentFilter === id}
+              onClick={() => setFilter(id)}
+              className={cn(
+                'inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg',
+                currentFilter === id
+                  ? 'bg-fg text-page'
+                  : 'bg-surface-2 text-fg hover:bg-surface',
+              )}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {hiddenKeys.length > 0 && (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => {
+                returnFocus.current = document.activeElement as HTMLElement
+                categories.clearProblem()
+                setShowHidden(true)
+              }}
+            >
+              Hidden ({hiddenKeys.length})
+            </button>
+          )}
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setAiSettings(true)}
+          >
+            <Bot className="size-4" aria-hidden="true" /> Your AIs
+          </button>
+        </div>
+      </div>
+      <p role="status" className="text-sm text-fg-muted">
+        {selectedAi
+          ? `${selectedAi.name} handles ${matched} of ${total} items`
+          : currentFilter === ''
+            ? `${matched} of ${total} items have no AI yet`
+            : hiddenItemCount(total)}
+        {hiddenKeys.length > 0 && `, ${hiddenKeys.length} hidden`}
+      </p>
+      {((categories.problem && !hideRequest && !showHidden) ||
+        sharing.error) && (
         <p role="alert" className="text-sm text-danger-text">
-          {categories.problem}
+          {(!hideRequest && !showHidden && categories.problem) || sharing.error}
+        </p>
+      )}
+      {undo && (
+        <div className="flex flex-wrap items-center gap-2 border border-line bg-surface px-3 py-2 text-sm">
+          <p role="status">
+            {hiddenItemCount(undo.length)} hidden from Stacks.
+          </p>
+          <button
+            type="button"
+            ref={undoButton}
+            disabled={visibilityBusy}
+            className={secondaryButtonClass}
+            onClick={() => void showItems(undo, true)}
+          >
+            Undo
+          </button>
+        </div>
+      )}
+      {sharing.notice && (
+        <p role="status" className="text-sm text-fg-muted">
+          {sharing.notice}
         </p>
       )}
       {categories.state.status === 'loading' && (
-        <p role="status" className="text-fg-muted">
-          Loading your categories…
-        </p>
+        <p role="status">Loading your stacks…</p>
       )}
       {categories.state.status === 'error' && (
         <div role="alert" className="space-y-3">
@@ -227,144 +506,233 @@ export function WorkCategories({
           >
             Try again
           </button>
-          <p className="text-sm text-fg-muted">
-            Your AIs still work: open the Your AIs view.
-          </p>
         </div>
       )}
-
-      {layout === 'ais' ? (
-        <AiBoard
-          doc={doc}
-          items={items}
-          categoryOf={(key: ItemKey) => nameOfGroup(categoryOf(key))}
-          actions={actions}
-          onOpen={setOpen}
-        />
-      ) : (
-        ready &&
-        (total === 0 ? (
-          <p className="text-fg-muted">
-            You have no items yet. Save one from an AI chat, or open a public
-            skill, agent or council and choose Save. It shows up here.
-          </p>
+      {groups &&
+        (layout === 'board' ? (
+          <StackBoard
+            groups={groups}
+            items={byKey}
+            ais={doc.stacks}
+            coverage={(key) => coveredBy(doc, key)}
+            matches={matches}
+            sharing={sharing}
+            onEdit={setManaging}
+            onOpen={showItem}
+            onMove={(key, id) => void moveItem(key, id)}
+            onPickMove={(key) => showItem(key, true)}
+            onHide={requestHide}
+            onShare={(id) => {
+              returnFocus.current = document.activeElement as HTMLElement
+              void startShare(id)
+            }}
+          />
         ) : (
           <StackGraph
             key={layout}
             variant={layout}
             data={graphData}
             openKey={open}
-            className="h-[calc(100dvh-16rem)] min-h-[460px] sm:h-[calc(100dvh-11.5rem)]"
+            aiFilter={currentFilter}
+            className="h-[calc(100dvh-18rem)] min-h-[400px] sm:h-[calc(100dvh-14.5rem)]"
             onMove={(key, to) => void moveItem(key as WorkItemKey, to)}
-            onOpen={(key) => setOpen(key as WorkItemKey)}
+            onOpen={(key) => showItem(key as WorkItemKey)}
           />
-        ))
-      )}
-
-      {openItem && ready && open && (
+        ))}
+      {activeItem && ready && open && (
         <ItemDialog
-          item={openItem}
+          item={activeItem}
           doc={doc}
-          categories={ready.categories}
+          categories={workStacks(ready)}
           categoryId={categoryOf(open)}
           onCategory={(id) => void moveItem(open, id)}
+          onHide={() => requestHide([open])}
           actions={actions}
           onClose={() => setOpen(null)}
         />
       )}
-      {listing && ready && (
-        <CategoryList
-          doc={ready}
-          groups={groups}
-          onPick={(id) => {
-            setListing(false)
-            setManaging(id)
+      {moving && moveItemName && groups && (
+        <Dialog
+          title={`Move ${moveItemName}`}
+          size="sm"
+          onClose={() => setMoving(null)}
+        >
+          <div className="grid gap-2">
+            {groups.map(({ id, name }) => (
+              <button
+                type="button"
+                key={id}
+                className={secondaryButtonClass}
+                disabled={categoryOf(moving) === id}
+                data-autofocus={
+                  groups.find(({ id }) => categoryOf(moving) !== id)?.id === id
+                    ? ''
+                    : undefined
+                }
+                onClick={() => void moveItem(moving, id)}
+              >
+                {name}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => requestHide([moving])}
+            >
+              Hide from Stacks
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {hideRequest && (
+        <HideItemsDialog
+          items={hideRequest}
+          byKey={byKey}
+          sharedNames={sharedNames}
+          busy={visibilityBusy}
+          waitingForShares={waitingForShares}
+          problem={categories.problem}
+          onHide={() => void confirmHide()}
+          onClose={closeHide}
+        />
+      )}
+      {showHidden && hiddenKeys.length > 0 && (
+        <HiddenItemsDialog
+          keys={hiddenKeys}
+          byKey={byKey}
+          busy={visibilityBusy}
+          problem={categories.problem}
+          showAllButton={showAllButton}
+          onShow={(keys) => void showItems(keys.map((key) => [key, UNSORTED]))}
+          onClose={() => {
+            setShowHidden(false)
+            categories.clearProblem()
+            restoreFocus()
           }}
-          onClose={() => setListing(false)}
         />
       )}
       {managing && ready && (
         <CategoryDialog
           id={managing}
-          onClose={() => setManaging(null)}
+          onClose={() => {
+            setManaging(null)
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                heading.current?.focus()
+            })
+          }}
           doc={ready}
           change={categories.change}
           announce={setAnnouncement}
-          count={
-            groups.find((group) => group.id === managing)?.keys.length ?? 0
+          beforeDelete={async (id) => {
+            if (sharing.isPublic(id)) await sharing.setPublic(id)
+          }}
+          count={groups?.find(({ id }) => id === managing)?.keys.length ?? 0}
+        />
+      )}
+      {aiSettings && (
+        <Dialog
+          title="Your AIs"
+          onClose={() => setAiSettings(false)}
+          size="sm"
+          footer={
+            <>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => setupAi(actions.rules)}
+              >
+                <Route className="size-4" /> Routing rules
+              </button>
+              <button
+                type="button"
+                className={primaryButtonClass}
+                onClick={() => setupAi(actions.addAi)}
+              >
+                <Plus className="size-4" /> Add AI
+              </button>
+            </>
           }
+        >
+          <ul className="space-y-2">
+            {doc.stacks.map((ai) => (
+              <li key={ai.id}>
+                <Link to={`/stacks/${ai.id}`} className={secondaryButtonClass}>
+                  <StackTile stack={ai} size="sm" /> {ai.name} settings
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {items.some(isCouncil) && (
+            <fieldset className="mt-4 space-y-2">
+              <legend className="text-sm font-semibold">
+                Split across AIs
+              </legend>
+              {items.filter(isCouncil).map((council) => (
+                <button
+                  key={council.id}
+                  type="button"
+                  className={secondaryButtonClass}
+                  onClick={() => setupAi(() => actions.openSplit(council.id))}
+                >
+                  <Scissors className="size-4" /> {council.name}
+                </button>
+              ))}
+            </fieldset>
+          )}
+        </Dialog>
+      )}
+      {attempt && (
+        <ShareStackDialog
+          attempt={attempt}
+          taken={[...byKey.keys(), ...(sharing.publicKeys ?? [])]}
+          onClose={() => {
+            setAttempt(null)
+            restoreFocus()
+          }}
+          onRetry={() => {
+            setAttempt(null)
+            void startShare(attempt.categoryId, attempt.adding)
+          }}
+          onFinish={async (destinations) => {
+            const group = groups?.find(({ id }) => id === attempt.categoryId)
+            if (!group) throw new Error('This stack was deleted.')
+            const added =
+              attempt.adding &&
+              (destinations.get(attempt.adding) ?? attempt.adding)
+            if (added && !(await saveMove(added, group.id)))
+              throw new Error('Could not move the item into the stack.')
+            const keys = [
+              ...new Set([
+                ...group.keys.map((key) => destinations.get(key) ?? key),
+                ...(added ? [added] : []),
+              ]),
+            ]
+            await sharing.setPublic(
+              group.id,
+              { ...group, keys },
+              new Set(destinations.values()),
+            )
+            if (!added) await categories.reload()
+            await refreshItems(true)
+          }}
+          onPartial={async () => {
+            if (sharing.isPublic(attempt.categoryId))
+              await sharing.setPublic(attempt.categoryId)
+            await categories.reload()
+            await refreshItems(true)
+          }}
         />
       )}
     </main>
   )
 }
-
-/** Every category with its count: pick one to rename or delete, or add one. */
-function CategoryList({
-  doc,
-  groups,
-  onPick,
-  onClose,
-}: {
-  doc: WorkCategoriesDoc
-  groups: readonly CategoryGroup[]
-  onPick: (id: string | 'new') => void
-  onClose: () => void
-}) {
-  const count = (id: string) =>
-    groups.find((group) => group.id === id)?.keys.length ?? 0
-  return (
-    <Dialog
-      title="Categories"
-      caption="Group your items by the work they belong to. Drag an item onto a category in Constellation or Map to move it."
-      onClose={onClose}
-      size="sm"
-      footer={
-        <button
-          type="button"
-          onClick={() => onPick('new')}
-          disabled={doc.categories.length >= MAX_CATEGORIES}
-          className={primaryButtonClass}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New category
-        </button>
-      }
-    >
-      {doc.categories.length === 0 ? (
-        <p className="text-sm text-fg-muted">No categories yet.</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {doc.categories.map((category) => (
-            <li
-              key={category.id}
-              className="flex items-center justify-between gap-3 py-2"
-            >
-              <span className="min-w-0 break-words text-fg">
-                {category.name}{' '}
-                <span className="text-fg-muted">{count(category.id)}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => onPick(category.id)}
-                aria-label={`Edit category ${category.name}`}
-                className="grid size-11 shrink-0 place-items-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg"
-              >
-                <Pencil className="size-4" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Dialog>
-  )
-}
-
 /** Add a category, or rename and delete one. */
 function CategoryDialog({
   id,
   doc,
   count,
+  beforeDelete,
   change,
   announce,
   onClose,
@@ -372,6 +740,7 @@ function CategoryDialog({
   id: string | 'new'
   doc: WorkCategoriesDoc
   count: number
+  beforeDelete: (id: string) => Promise<void>
   change: ReturnType<typeof useWorkCategories>['change']
   announce: (text: string) => void
   onClose: () => void
@@ -379,13 +748,14 @@ function CategoryDialog({
   const current = doc.categories.find((entry) => entry.id === id)
   const [name, setName] = useState(current?.name ?? '')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const field = useId()
 
   async function save() {
     const problem = categoryNameProblem(doc, name, current?.id)
     if (problem) return setError(categoryProblemText(problem))
-    if (!current && doc.categories.length >= MAX_CATEGORIES)
+    if (!current && workStacks(doc).length >= MAX_CATEGORIES)
       return setError(categoryProblemText('limit'))
     const ok = await change((latest) =>
       current
@@ -393,27 +763,36 @@ function CategoryDialog({
         : addCategory(latest, name, new Date()),
     )
     if (ok) {
-      announce(
-        current ? 'Category renamed.' : `Created category ${name.trim()}.`,
-      )
+      announce(current ? 'Stack renamed.' : `Created stack ${name.trim()}.`)
       onClose()
     }
   }
 
   async function remove() {
     if (!current) return
-    const ok = await change((latest) =>
-      deleteCategory(latest, current.id, new Date()),
-    )
+    setSaving(true)
+    let ok = false
+    try {
+      await beforeDelete(current.id)
+      ok = await change((latest) =>
+        deleteCategory(latest, current.id, new Date()),
+      )
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : 'Could not delete this stack.',
+      )
+    } finally {
+      setSaving(false)
+    }
     if (ok) {
-      announce('Category deleted. Its items are now in No category.')
+      announce('Stack deleted. Its items are now in No stack.')
       onClose()
     }
   }
 
   return (
     <Dialog
-      title={current ? 'Edit category' : 'New category'}
+      title={current ? 'Edit stack' : 'New stack'}
       onClose={onClose}
       size="sm"
       footer={
@@ -421,7 +800,7 @@ function CategoryDialog({
           <>
             <p className="mr-auto text-sm text-fg">
               Delete {current?.name}? Its {count}{' '}
-              {count === 1 ? 'item goes' : 'items go'} back to No category.
+              {count === 1 ? 'item goes' : 'items go'} back to No stack.
             </p>
             <button
               type="button"
@@ -434,8 +813,9 @@ function CategoryDialog({
               type="button"
               className={primaryButtonClass}
               onClick={() => void remove()}
+              disabled={saving}
             >
-              Delete category
+              Delete stack
             </button>
           </>
         ) : (
@@ -462,7 +842,7 @@ function CategoryDialog({
               form={`${field}-form`}
               className={primaryButtonClass}
             >
-              {current ? 'Save name' : 'Add category'}
+              {current ? 'Save name' : 'Add stack'}
             </button>
           </>
         )

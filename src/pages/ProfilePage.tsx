@@ -23,6 +23,7 @@ import {
   usePublicLists,
 } from '@/components/profile/PublicItems'
 import { readProfileMemory } from '@/components/profile/profileMemory'
+import { isCategoryShare } from '@/lib/profileStacks'
 import { PublicStacks } from '@/components/profile/PublicStacks'
 import type { PublicStack } from '@/lib/profileStacks'
 import { SavedItems } from '@/components/profile/SavedItems'
@@ -213,12 +214,16 @@ export default function ProfilePage() {
     { id: 'agents', label: 'Agents', count: itemCounts[0] },
     { id: 'skills', label: 'Skills', count: itemCounts[1] },
     { id: 'councils', label: 'Councils', count: itemCounts[2] },
-    ...(extras?.stacks.length
+    ...(extras?.stacks.some(({ id }) => isCategoryShare(id))
       ? [
           {
             id: 'stacks' as const,
             label: 'Stacks',
-            count: { label: 'stacks', value: extras.stacks.length },
+            count: {
+              label: 'stacks',
+              value: extras.stacks.filter(({ id }) => isCategoryShare(id))
+                .length,
+            },
           },
         ]
       : []),
@@ -375,7 +380,8 @@ export default function ProfilePage() {
                 )}
               </>
             )}
-            {tab === 'stacks' && extras?.stacks.length ? (
+            {tab === 'stacks' &&
+            extras?.stacks.some(({ id }) => isCategoryShare(id)) ? (
               <PublicStacks
                 stacks={extras.stacks}
                 owner={`@${cleanHandle}`}

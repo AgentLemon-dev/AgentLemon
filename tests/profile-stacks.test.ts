@@ -1,53 +1,24 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  buildPublicStack,
+  categoryShare,
+  isCategoryShare,
   parsePublicStacks,
-  sameStack,
 } from '../src/lib/profileStacks'
-import { addPin, emptyPins } from '../src/lib/stackPins'
-import { createStarterDoc } from '../src/lib/stacks'
 
-const T = '2026-12-12T00:00:00.000Z'
-const doc = () => {
-  const base = createStarterDoc([], T)
-  return {
-    ...base,
-    placements: {
-      'skill:mine-public': {
-        stacks: ['claude'],
-        placed_by: 'user',
-        updated_at: T,
-      },
-      'skill:mine-private': {
-        stacks: ['claude'],
-        placed_by: 'user',
-        updated_at: T,
-      },
-      'agent:other': { stacks: ['chatgpt'], placed_by: 'user', updated_at: T },
-    },
-  } as ReturnType<typeof createStarterDoc>
-}
-const publicKeys = new Set(['skill:mine-public', 'agent:other'])
-
-test('a public stack holds only public items and pins, never private ones', () => {
-  const pins = addPin(
-    emptyPins(new Date(T)),
-    { kind: 'skill', id: 'theirs', version: '1.0.0', name: 'T', author: 'A' },
-    'claude',
-    new Date(T),
+test('a category share keeps the existing app and color fields and identifies first reviews', () => {
+  const share = categoryShare(
+    { id: 'c1', name: 'Projects' },
+    ['skill:live', 'agent:waiting'],
+    new Set(['agent:waiting', 'skill:other']),
   )
-  const stack = buildPublicStack(doc(), 'claude', pins, publicKeys)!
-  assert.deepEqual(stack.items, ['skill:mine-public', 'skill:theirs'])
-  assert.equal(stack.name, 'Claude')
-  assert.equal(buildPublicStack(doc(), 'missing', pins, publicKeys), null)
-})
-
-test('the snapshot changes when the stack changes', () => {
-  const a = buildPublicStack(doc(), 'claude', null, publicKeys)!
-  const b = buildPublicStack(doc(), 'claude', null, new Set())!
-  assert.equal(sameStack(a, a), true)
-  assert.equal(sameStack(a, b), false)
+  assert.equal(isCategoryShare(share.id), true)
+  assert.equal(isCategoryShare('claude'), false)
+  assert.equal(share.app, 'other')
+  assert.equal(share.color, 'teal')
+  assert.deepEqual(share.items, ['agent:waiting', 'skill:live'])
+  assert.deepEqual(share.pending, ['agent:waiting'])
+  assert.deepEqual(parsePublicStacks({ stacks: [share] }), [share])
 })
 
 test('a stored document is read leniently: bad stacks and keys drop out', () => {
