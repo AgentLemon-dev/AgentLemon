@@ -8,6 +8,12 @@ import {
   type ProfilePictures,
 } from './usePictures'
 
+export const PICTURE_UPLOAD_MESSAGE_ID = 'picture-upload-wait'
+
+function explainWait() {
+  document.getElementById(PICTURE_UPLOAD_MESSAGE_ID)?.focus()
+}
+
 export function PictureSwitch() {
   const config = usePictureRecord('config/pictures')
   const [failed, setFailed] = useState(false)
@@ -67,7 +73,7 @@ export function PictureEditor({
   }, [source, x, y, zoom, kind])
   if (!enabled) return null
   async function change(remove = false) {
-    if (!remove && job.waiting) return
+    if (!remove && job.waiting) return explainWait()
     setBusy(true)
     setError('')
     try {
@@ -102,12 +108,15 @@ export function PictureEditor({
             className="absolute inset-0 w-full cursor-pointer opacity-0"
             type="file"
             disabled={busy}
-            aria-describedby={job.waiting ? 'picture-upload-wait' : undefined}
+            aria-describedby={
+              job.waiting ? PICTURE_UPLOAD_MESSAGE_ID : undefined
+            }
             accept="image/jpeg,image/png,image/webp"
             onChange={async (e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
-              if (!file || job.waiting) return
+              if (!file) return
+              if (job.waiting) return explainWait()
               setBusy(true)
               setError('')
               setSource(undefined)
@@ -216,7 +225,9 @@ export function PictureEditor({
               type="button"
               className={primaryButton}
               disabled={busy}
-              aria-describedby={job.waiting ? 'picture-upload-wait' : undefined}
+              aria-describedby={
+                job.waiting ? PICTURE_UPLOAD_MESSAGE_ID : undefined
+              }
               onClick={() => void change()}
             >
               Send {kind}

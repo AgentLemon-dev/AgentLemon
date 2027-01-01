@@ -25,7 +25,7 @@ import {
   PICTURE_PRIVATE_PREVIEW,
   PICTURE_UPLOAD_WAIT,
 } from '@/lib/pictureFormat'
-import { PictureEditor } from './PictureControls'
+import { PICTURE_UPLOAD_MESSAGE_ID, PictureEditor } from './PictureControls'
 import { AvatarGlyph, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
 import type { ProfilePictures } from './usePictures'
 
@@ -138,7 +138,12 @@ export function EditProfileDialog({
         </div>
 
         {pictures.job.waiting && (
-          <div id="picture-upload-wait" role="status" className="mt-3 text-sm">
+          <div
+            id={PICTURE_UPLOAD_MESSAGE_ID}
+            tabIndex={-1}
+            role="status"
+            className="mt-3 text-sm"
+          >
             {pictures.job.url && <p>{PICTURE_PRIVATE_PREVIEW}</p>}
             <p>{PICTURE_UPLOAD_WAIT}</p>
           </div>

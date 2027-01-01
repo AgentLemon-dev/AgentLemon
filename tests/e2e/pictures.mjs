@@ -238,6 +238,7 @@ for (const engine of process.argv.includes('--chromium')
           await hasColor(owner, banner, color.red)
           await hasColor(member, banner, color.blue)
           await choose(dialog, 'photo', green)
+          await dialog.locator('#picture-upload-wait:focus').waitFor()
           assert.equal(
             await dialog.getByRole('button', { name: 'Send photo' }).count(),
             0,
@@ -346,8 +347,14 @@ for (const engine of process.argv.includes('--chromium')
             await admin
               .getByRole('button', { name: 'Take down photo', exact: true })
               .click()
-            await admin.locator(photo).waitFor({ state: 'detached' })
-            await member.locator(photo).waitFor({ state: 'detached' })
+            await admin.waitForFunction(
+              (selector) => !document.querySelector(selector),
+              photo,
+            )
+            await member.waitForFunction(
+              (selector) => !document.querySelector(selector),
+              photo,
+            )
             await fixture.seed('photo', Array.from(green))
 
             await open(member, inboxPath)
