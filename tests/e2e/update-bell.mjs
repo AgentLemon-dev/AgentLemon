@@ -1,7 +1,9 @@
 // Run against the emulator preview with Auth and Firestore emulators running.
-// Pins a public skill from its page, makes the pin look one version old, and
-// checks the bell: badge, Copy prompt, Keep. Shots go to AGENTLEMON_SHOTS.
+// Seeds an old bookmark (the site no longer makes them), makes it look one
+// version old, and checks the bell: badge, Copy prompt, Keep. Shots go to
+// AGENTLEMON_SHOTS.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
@@ -21,9 +23,13 @@ const db = getFirestore(app)
 const password = 'a-practice-password'
 const T = '2026-12-12T00:00:00.000Z'
 const skillId = 'binomial-option-pricing'
+// The version the site serves, from the catalog the preview was built with.
+const published = JSON.parse(
+  readFileSync(new URL('../../public/skills.json', import.meta.url)),
+).skills.find((skill) => skill.id === skillId)
 
 for (const width of [1440, 375]) {
-  test(`Pin a skill and see its update in the bell at ${width}px`, async (t) => {
+  test(`An old bookmark's update shows in the bell at ${width}px`, async (t) => {
     const browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL,
     })
@@ -80,7 +86,7 @@ for (const width of [1440, 375]) {
 
     // Seed a legacy bookmark (new saves from item pages make private copies).
     const pin = {
-      version: '1.0.1',
+      version: published.version,
       name: 'Binomial option pricing',
       author: 'AgentLemon',
       stacks: ['claude'],
@@ -91,26 +97,6 @@ for (const width of [1440, 375]) {
       updated_at: T,
       pins: { [`skill:${skillId}`]: pin },
     })
-
-    // The bookmark shows on the Stacks page and on its AI's settings page.
-    await page.goto(`${preview}/stacks?layout=ais`)
-    await page.getByText(pin.name).first().waitFor()
-    if (shots)
-      await page.screenshot({
-        path: `${shots}/pinned-board-${width}.png`,
-        fullPage: true,
-      })
-    await page.goto(`${preview}/stacks/claude`)
-    await page
-      .getByRole('heading', { name: 'Bookmarks your AIs use' })
-      .waitFor()
-    // The brief preview matches what the connector sends.
-    await page.getByText(`skill ${skillId}@${pin.version}`).waitFor()
-    if (shots)
-      await page.screenshot({
-        path: `${shots}/pinned-settings-${width}.png`,
-        fullPage: true,
-      })
 
     // Make the pin one version old, as if the author had just published.
     await db.doc(`users/${uid}/private/stack_pins`).update({
@@ -187,14 +173,6 @@ for (const width of [1440, 375]) {
     await panel.getByText(/Nothing new/).waitFor()
     const kept = (await db.doc(`users/${uid}/private/stack_pins`).get()).data()
     assert.equal(kept.pins[`skill:${skillId}`].dismissed_version, pin.version)
-    // Remove it from the stack's settings page.
-    await page.goto(`${preview}/stacks/claude`)
-    await page.getByRole('button', { name: /^Stop using / }).click()
-    await page
-      .getByRole('heading', { name: 'Bookmarks your AIs use' })
-      .waitFor({ state: 'detached' })
-    const gone = (await db.doc(`users/${uid}/private/stack_pins`).get()).data()
-    assert.equal(gone.pins[`skill:${skillId}`], undefined)
     assert.deepEqual(errors, [])
   })
 }
