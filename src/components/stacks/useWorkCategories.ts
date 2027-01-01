@@ -74,11 +74,16 @@ export function useWorkCategories(uid: string | null) {
     }
   }
 
+  const applyDoc = useCallback((doc: WorkCategoriesDoc) => {
+    setState({ status: 'ready', doc })
+  }, [])
+
   return {
     state,
     problem,
     clearProblem: () => setProblem(''),
     change,
+    applyDoc,
     reload: load,
   }
 }

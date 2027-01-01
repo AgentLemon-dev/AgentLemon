@@ -18,6 +18,8 @@ export const MAX_ASSIGNMENTS = 600
 export const UNSORTED = 'unsorted'
 const HIDDEN_CATEGORY = { id: 'cStackHidden', name: 'Hidden' }
 const HIDDEN_KEY = /^(agent|skill|council):Hidden\./
+const WAIT_KEY = /^(agent|skill|council):Wait([01])([UH]?)\./
+const WAIT_ANCHORED_KEY = /^(agent|skill|council):Wait([01])[UH]\./
 const FIRESTORE_FIELD_MAX = 1500
 
 export type WorkItemKind = 'agent' | 'skill' | 'council'
@@ -159,9 +161,12 @@ function newCategoryId(doc: WorkCategoriesDoc): string {
   return id
 }
 
-/** Hidden markers use an ID prefix that real item addresses cannot contain. */
-function hiddenKey(key: WorkItemKey) {
-  const marker = key.replace(':', ':Hidden.')
+const SLUG_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz-'
+const PACKED_ALPHABET =
+  '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-'
+
+function packMarker(prefix: string, key: WorkItemKey): string {
+  const marker = key.replace(':', `:${prefix}.`)
   if (marker.length <= FIRESTORE_FIELD_MAX) return marker
 
   // Older items saved by a connector can have much longer addresses than the
@@ -170,23 +175,52 @@ function hiddenKey(key: WorkItemKey) {
   const start = key.indexOf(':') + 1
   const id = key.slice(start)
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return marker
-  const slug = '0123456789abcdefghijklmnopqrstuvwxyz-'
-  const packed =
-    '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-'
   const full = id.length - (id.length % 8)
   let encoded = ''
   for (let offset = 0; offset < full; offset += 8) {
     let value = 0
     for (const char of id.slice(offset, offset + 8))
-      value = value * slug.length + slug.indexOf(char)
+      value = value * SLUG_ALPHABET.length + SLUG_ALPHABET.indexOf(char)
     let block = ''
     for (let digit = 0; digit < 7; digit++) {
-      block = packed[value % packed.length] + block
-      value = Math.floor(value / packed.length)
+      block = PACKED_ALPHABET[value % PACKED_ALPHABET.length] + block
+      value = Math.floor(value / PACKED_ALPHABET.length)
     }
     encoded += block
   }
-  return `${key.slice(0, start)}Hidden.${id.length}.${encoded}${id.slice(full)}`
+  return `${key.slice(0, start)}${prefix}.${id.length}.${encoded}${id.slice(full)}`
+}
+
+function unpackMarkerId(body: string): string {
+  const dot = body.indexOf('.')
+  if (dot <= 0) return body
+  const length = Number(body.slice(0, dot))
+  if (!Number.isInteger(length) || length <= 0) return body
+  const rest = body.slice(dot + 1)
+  const blocks = Math.floor(length / 8)
+  const tail = length % 8
+  if (rest.length !== blocks * 7 + tail) return body
+  let id = ''
+  for (let b = 0; b < blocks; b++) {
+    let value = 0
+    for (const char of rest.slice(b * 7, (b + 1) * 7)) {
+      const idx = PACKED_ALPHABET.indexOf(char)
+      if (idx < 0) return body
+      value = value * PACKED_ALPHABET.length + idx
+    }
+    let chunk = ''
+    for (let d = 0; d < 8; d++) {
+      chunk = SLUG_ALPHABET[value % SLUG_ALPHABET.length] + chunk
+      value = Math.floor(value / SLUG_ALPHABET.length)
+    }
+    id += chunk
+  }
+  return id + rest.slice(blocks * 7)
+}
+
+/** Hidden markers use an ID prefix that real item addresses cannot contain. */
+function hiddenKey(key: WorkItemKey) {
+  return packMarker('Hidden', key)
 }
 
 export const workStacks = (doc: WorkCategoriesDoc) =>
@@ -226,7 +260,7 @@ function rehomeHidden(
   const anchor = categories[0] ?? HIDDEN_CATEGORY
   let hasMarkers = false
   for (const [key, target] of Object.entries(by_item)) {
-    if (HIDDEN_KEY.test(key)) {
+    if (HIDDEN_KEY.test(key) || WAIT_ANCHORED_KEY.test(key)) {
       hasMarkers = true
       by_item[key] = anchor.id
     } else if (target === HIDDEN_CATEGORY.id) {
@@ -341,8 +375,23 @@ export function deleteCategory(
   if (!workStacks(doc).some((category) => category.id === id))
     throw new CategoryError('missing')
   const by_item: Record<string, string> = {}
-  for (const [key, value] of Object.entries(doc.by_item))
-    if (value !== id || HIDDEN_KEY.test(key)) by_item[key] = value
+  for (const [key, value] of Object.entries(doc.by_item)) {
+    if (HIDDEN_KEY.test(key) || WAIT_ANCHORED_KEY.test(key)) {
+      by_item[key] = value
+      continue
+    }
+    const waiting = parseWaitingMarker(key, value)
+    if (waiting && value === id) {
+      const nextKey = waitingMarkerKey(waiting.key, {
+        seenPublic: waiting.seenPublic,
+        unsorted: true,
+        hidden: false,
+      })
+      by_item[nextKey] = value
+      continue
+    }
+    if (value !== id) by_item[key] = value
+  }
   return rehomeHidden(
     { ...doc, by_item },
     workStacks(doc).filter((category) => category.id !== id),
@@ -432,4 +481,207 @@ export function renameWorkItem(
     changed = true
   }
   return changed ? touch({ ...doc, by_item }, now) : doc
+}
+
+export interface WaitingWorkItem {
+  key: WorkItemKey
+  kind: WorkItemKind
+  id: string
+  /** Category id, or `UNSORTED`. */
+  category: string
+  seenPublic: boolean
+  hidden: boolean
+  markerKey: string
+}
+
+function waitingMarkerKey(
+  key: WorkItemKey,
+  options: { seenPublic: boolean; unsorted: boolean; hidden: boolean },
+): string {
+  const prefix = `Wait${options.seenPublic ? '1' : '0'}${options.hidden ? 'H' : options.unsorted ? 'U' : ''}`
+  return packMarker(prefix, key)
+}
+
+function parseWaitingMarker(
+  markerKey: string,
+  target: string,
+): WaitingWorkItem | null {
+  const match = WAIT_KEY.exec(markerKey)
+  if (!match) return null
+  const kind = match[1] as WorkItemKind
+  const seenPublic = match[2] === '1'
+  const flag = match[3]
+  const body = markerKey.slice(match[0].length)
+  const id = unpackMarkerId(body)
+  if (!id) return null
+  const key = workItemKey(kind, id)
+  return {
+    key,
+    kind,
+    id,
+    category: flag ? UNSORTED : target,
+    seenPublic,
+    hidden: flag === 'H',
+    markerKey,
+  }
+}
+
+export function isWaitingMarkerKey(key: string): boolean {
+  return WAIT_KEY.test(key)
+}
+
+function deleteWaitingMarkers(
+  by_item: Record<string, string>,
+  key: WorkItemKey,
+): boolean {
+  let removed = false
+  for (const seenPublic of [false, true]) {
+    for (const [unsorted, hidden] of [
+      [false, false],
+      [true, false],
+      [false, true],
+    ] as const) {
+      const marker = waitingMarkerKey(key, { seenPublic, unsorted, hidden })
+      if (Object.hasOwn(by_item, marker)) {
+        delete by_item[marker]
+        removed = true
+      }
+    }
+  }
+  return removed
+}
+
+/** All waiting items stored in `by_item`, in insertion order. */
+export function waitingItems(doc: WorkCategoriesDoc): WaitingWorkItem[] {
+  const out: WaitingWorkItem[] = []
+  for (const [markerKey, target] of Object.entries(doc.by_item)) {
+    const parsed = parseWaitingMarker(markerKey, target)
+    if (parsed) out.push(parsed)
+  }
+  return out
+}
+
+/** Record a waiting item in `target` (category id or `UNSORTED`). */
+export function addWaitingItem(
+  doc: WorkCategoriesDoc,
+  key: WorkItemKey,
+  target: string,
+  seenPublic: boolean,
+  now: Date,
+): WorkCategoriesDoc {
+  const categories = workStacks(doc)
+  if (target !== UNSORTED && !categories.some(({ id }) => id === target))
+    throw new CategoryError('missing')
+  const by_item = { ...doc.by_item }
+  deleteWaitingMarkers(by_item, key)
+  const marker = waitingMarkerKey(key, {
+    seenPublic,
+    unsorted: target === UNSORTED,
+    hidden: false,
+  })
+  if (marker.length > FIRESTORE_FIELD_MAX || !ITEM_KEY.test(marker))
+    throw new CategoryError('hide_address')
+  if (Object.keys(by_item).length >= MAX_ASSIGNMENTS)
+    throw new CategoryError('limit')
+  const anchor = categories[0] ?? HIDDEN_CATEGORY
+  by_item[marker] = target === UNSORTED ? anchor.id : target
+  return rehomeHidden({ ...doc, by_item }, categories, now)
+}
+
+/** Upgrade a waiting item from never-seen-public (`Wait0`) to seen-public (`Wait1`). */
+export function markWaitingSeenPublic(
+  doc: WorkCategoriesDoc,
+  key: WorkItemKey,
+  now: Date,
+): WorkCategoriesDoc {
+  const current = waitingItems(doc).find((entry) => entry.key === key)
+  if (!current || current.seenPublic) return doc
+  const by_item = { ...doc.by_item }
+  const anchor = workStacks(doc)[0] ?? HIDDEN_CATEGORY
+  const targetValue = by_item[current.markerKey] ?? anchor.id
+  delete by_item[current.markerKey]
+  const nextMarker = waitingMarkerKey(key, {
+    seenPublic: true,
+    unsorted: !current.hidden && current.category === UNSORTED,
+    hidden: current.hidden,
+  })
+  by_item[nextMarker] = targetValue
+  return rehomeHidden({ ...doc, by_item }, workStacks(doc), now)
+}
+
+/** Move a waiting item to another stack or `UNSORTED`, clearing hidden if set. */
+export function moveWaitingItem(
+  doc: WorkCategoriesDoc,
+  key: WorkItemKey,
+  target: string,
+  now: Date,
+): WorkCategoriesDoc {
+  const current = waitingItems(doc).find((entry) => entry.key === key)
+  if (!current) return doc
+  return addWaitingItem(doc, key, target, current.seenPublic, now)
+}
+
+/** Hide waiting items from Stacks (shown under Hidden). */
+export function hideWaitingItems(
+  doc: WorkCategoriesDoc,
+  keys: readonly WorkItemKey[],
+  now: Date,
+): WorkCategoriesDoc {
+  if (!keys.length) return doc
+  const by_item = { ...doc.by_item }
+  const categories = workStacks(doc)
+  const anchor = categories[0] ?? HIDDEN_CATEGORY
+  let changed = false
+  for (const key of keys) {
+    const current = waitingItems({ ...doc, by_item }).find(
+      (entry) => entry.key === key,
+    )
+    if (!current || current.hidden) continue
+    delete by_item[current.markerKey]
+    const marker = waitingMarkerKey(key, {
+      seenPublic: current.seenPublic,
+      unsorted: false,
+      hidden: true,
+    })
+    by_item[marker] = anchor.id
+    changed = true
+  }
+  return changed ? rehomeHidden({ ...doc, by_item }, categories, now) : doc
+}
+
+/** Restore hidden waiting items to No stack (or a specific stack). */
+export function restoreWaitingItems(
+  doc: WorkCategoriesDoc,
+  items: readonly WorkItemPlacement[],
+  now: Date,
+): WorkCategoriesDoc {
+  let next = doc
+  for (const [key, target] of items) {
+    const current = waitingItems(next).find((entry) => entry.key === key)
+    if (!current || !current.hidden) continue
+    next = addWaitingItem(next, key, target, current.seenPublic, now)
+  }
+  return next
+}
+
+/** Remove a waiting item completely (e.g. user removed it, or it failed/was pulled). */
+export function removeWaitingItem(
+  doc: WorkCategoriesDoc,
+  key: WorkItemKey,
+  now: Date,
+): WorkCategoriesDoc {
+  const by_item = { ...doc.by_item }
+  if (!deleteWaitingMarkers(by_item, key)) return doc
+  return rehomeHidden({ ...doc, by_item }, workStacks(doc), now)
+}
+
+/** Atomically claim and remove a waiting item so only one tab copies it. */
+export function claimWaitingItem(
+  doc: WorkCategoriesDoc,
+  key: WorkItemKey,
+  now: Date,
+): { doc: WorkCategoriesDoc; claimed: WaitingWorkItem | null } {
+  const found = waitingItems(doc).find((entry) => entry.key === key) ?? null
+  if (!found) return { doc, claimed: null }
+  return { doc: removeWaitingItem(doc, key, now), claimed: found }
 }

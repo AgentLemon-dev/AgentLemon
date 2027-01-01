@@ -1,8 +1,14 @@
+import type { AgentManifest } from '@/types/agent'
+import type { CouncilManifest } from '@/types/council'
+import type { SkillManifest } from '@/types/skill'
 import type { ItemKey } from '@/types/stack'
+import type { CouncilItem } from '@/services/councilPublic'
 
 export interface CopyRequest {
   kind: 'agent' | 'skill' | 'council'
   id: string
+  manifest?: AgentManifest | SkillManifest
+  council?: { council: CouncilManifest; items: CouncilItem[] }
 }
 
 /**
@@ -23,9 +29,10 @@ export async function makePrivateCopies(
     for (const row of requests) {
       const { kind, id } = row
       let save: () => Promise<string>
-      if (kind === 'council') save = () => saveCouncil(id)
+      if (kind === 'council')
+        save = () => saveCouncil(id, undefined, row.council)
       else {
-        const manifest = await loadPublicManifest(kind, id)
+        const manifest = row.manifest ?? (await loadPublicManifest(kind, id))
         save = () => saveItem(kind, manifest)
       }
       const { result } = await withProfile(user, save)

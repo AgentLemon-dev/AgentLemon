@@ -26,6 +26,8 @@ export interface GraphItem {
   category: string
   /** Ids of the AIs that load it; empty means on the bench. */
   ais: string[]
+  /** True while the item is waiting for verification before being copied. */
+  pending?: boolean
 }
 
 export interface GraphData {

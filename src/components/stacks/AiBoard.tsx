@@ -5,6 +5,7 @@ import { KIND_COLOR, stackColor } from './parts'
 import { StackShareSwitch } from './StackShareSwitch'
 import type { StackSharing } from './usePublicStacks'
 import type { LoadedItem } from './useStacks'
+import type { WaitingDisplayItem } from './useWaitingItems'
 import { cn, secondaryButtonClass } from '@/components/ui'
 import {
   UNSORTED,
@@ -18,6 +19,7 @@ const ITEM_DRAG = 'application/x-agentlemon-item'
 export function StackBoard({
   groups,
   items,
+  waitingItems,
   ais,
   coverage,
   matches,
@@ -31,6 +33,7 @@ export function StackBoard({
 }: {
   groups: readonly CategoryGroup[]
   items: ReadonlyMap<WorkItemKey, LoadedItem>
+  waitingItems?: ReadonlyMap<WorkItemKey, WaitingDisplayItem>
   ais: readonly Stack[]
   coverage: (key: WorkItemKey) => readonly string[]
   matches: (key: WorkItemKey) => boolean
@@ -61,7 +64,7 @@ export function StackBoard({
   function drop(event: DragEvent, target: string) {
     setOver(null)
     const key = event.dataTransfer.getData(ITEM_DRAG) as WorkItemKey
-    if (!items.has(key)) return
+    if (!items.has(key) && !waitingItems?.has(key)) return
     event.preventDefault()
     onMove(key, target)
   }
@@ -151,13 +154,20 @@ export function StackBoard({
             </header>
             <ul className="space-y-2">
               {group.keys.map((key) => {
-                const item = items.get(key)!
-                const marks = ais.filter(({ id }) => coverage(key).includes(id))
+                const item = items.get(key)
+                const waiting = waitingItems?.get(key)
+                if (!item && !waiting) return null
+                const displayName = item?.name ?? waiting!.name
+                const displayKind = item?.kind ?? waiting!.kind
+                const marks = item
+                  ? ais.filter(({ id }) => coverage(key).includes(id))
+                  : []
                 return (
                   <li
                     key={key}
                     className={cn(
-                      'flex items-center gap-1 rounded-2xl border border-border bg-page px-2',
+                      'flex items-center gap-1 rounded-2xl border bg-page px-2',
+                      waiting ? 'border-dashed border-line' : 'border-border',
                       !matches(key) && 'opacity-40 focus-within:opacity-100',
                     )}
                   >
@@ -166,7 +176,7 @@ export function StackBoard({
                         <input
                           type="checkbox"
                           checked={selected.has(key)}
-                          aria-label={`Select ${item.name}`}
+                          aria-label={`Select ${displayName}`}
                           className="size-5 accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
                           onChange={(event) => {
                             const checked = event.target.checked
@@ -194,44 +204,47 @@ export function StackBoard({
                         <span
                           aria-hidden="true"
                           className="size-2.5 shrink-0"
-                          style={{ background: KIND_COLOR[item.kind] }}
+                          style={{ background: KIND_COLOR[displayKind] }}
                         />
                         <span className="min-w-0 [overflow-wrap:anywhere]">
-                          {item.name}
+                          {displayName}
                         </span>
                       </span>
                       <span className="text-xs capitalize text-fg-muted">
-                        {item.kind}
-                        {changed.has(key) && ' · Update'}
-                        {item.visibility === 'public' &&
-                          item.reviewStatus === 'pending' &&
+                        {displayKind}
+                        {item && changed.has(key) && ' · Update'}
+                        {(waiting ||
+                          (item?.visibility === 'public' &&
+                            item.reviewStatus === 'pending')) &&
                           ' · Pending verification'}
                       </span>
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        {marks.length ? (
-                          marks.map((ai) => (
-                            <span
-                              key={ai.id}
-                              className="inline-flex items-center gap-1 rounded-full border border-line px-1.5 text-xs text-fg"
-                            >
+                      {!waiting && (
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {marks.length ? (
+                            marks.map((ai) => (
                               <span
-                                aria-hidden="true"
-                                className="size-2 rounded-full"
-                                style={{ background: stackColor(ai.color) }}
-                              />
-                              {ai.name}
+                                key={ai.id}
+                                className="inline-flex items-center gap-1 rounded-full border border-line px-1.5 text-xs text-fg"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="size-2 rounded-full"
+                                  style={{ background: stackColor(ai.color) }}
+                                />
+                                {ai.name}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-fg-muted">
+                              No AI yet
                             </span>
-                          ))
-                        ) : (
-                          <span className="text-xs text-fg-muted">
-                            No AI yet
-                          </span>
-                        )}
-                      </span>
+                          )}
+                        </span>
+                      )}
                     </button>
                     <button
                       type="button"
-                      aria-label={`Move ${item.name}`}
+                      aria-label={`Move ${displayName}`}
                       data-move-key={key}
                       onClick={() => onPickMove(key)}
                       className="min-h-11 shrink-0 rounded-xl px-2 text-sm font-semibold text-fg hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent-fg"

@@ -1,0 +1,465 @@
+// Emulator-only browser tests for copying shared stacks with pending items.
+// Set AGENTLEMON_SHOTS=<dir> to capture 1440/375 light/dark screenshots in all three views.
+import assert from 'node:assert/strict'
+import { mkdir, readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import test from 'node:test'
+import { initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
+import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+
+const { chromium } = createRequire(import.meta.url)(
+  process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
+)
+const preview = process.env.AGENTLEMON_PREVIEW || 'http://127.0.0.1:4173'
+const shots = process.env.AGENTLEMON_SHOTS
+assert.equal(new URL(preview).hostname, '127.0.0.1')
+assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099')
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080')
+
+const app = initializeApp({ projectId: 'demo-agentlemon' })
+const accounts = getAuth(app)
+const db = getFirestore(app)
+const password = 'a-practice-password'
+const at = '2026-12-12T00:00:00.000Z'
+
+const verifiedCatalogId = 'binomial-option-pricing'
+const sampleSkill = JSON.parse(
+  await readFile(
+    new URL(
+      `../../public/skills/${verifiedCatalogId}/1.0.1.json`,
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+)
+
+async function person(handle, name) {
+  const email = `${handle}@example.com`
+  const { uid } = await accounts.createUser({
+    email,
+    password,
+    emailVerified: true,
+  })
+  await db.doc(`users/${uid}`).set({
+    handle,
+    display_name: name,
+    avatar_url: null,
+    created_at: FieldValue.serverTimestamp(),
+  })
+  await db.doc(`handles/${handle}`).set({ uid })
+  return { uid, handle, email, name }
+}
+
+async function seedSkill(
+  owner,
+  id,
+  name,
+  {
+    visibility = 'public',
+    review_status = 'approved',
+    version = '1.0.0',
+    description = sampleSkill.description,
+  } = {},
+) {
+  await db.doc(`skills/${id}`).set({
+    ...sampleSkill,
+    id,
+    name: id,
+    title: name,
+    version,
+    description,
+    files: sampleSkill.files.map((f) => ({
+      ...f,
+      content: f.content.replace(
+        'name: binomial-option-pricing',
+        `name: ${id}`,
+      ),
+    })),
+    visibility,
+    review_status,
+    owner_uid: owner.uid,
+    author: {
+      uid: owner.uid,
+      handle: owner.handle,
+      name: owner.name,
+      verified: false,
+    },
+    stats: { thumbs_up: 0, thumbs_down: 0, views: 0, updated_at: at },
+  })
+}
+
+async function acceptTerms(uid) {
+  await db.doc(`users/${uid}/private/terms_agreement`).set({
+    terms_schema_version: 1,
+    version: '2026-12-30',
+    agreed_at: FieldValue.serverTimestamp(),
+  })
+}
+
+async function signInOnProfile(page, email, handle) {
+  await page.addInitScript(() => {
+    localStorage.setItem('agentlemon.firstVisit.seen', '1')
+    localStorage.setItem('agentlemon.cookieConsent', 'rejected')
+  })
+  await page.goto(`${preview}/u/${handle}`)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.locator('input[type=email]').fill(email)
+  await page.locator('input[type=password]').fill(password)
+  await page.getByRole('dialog').getByRole('checkbox').check()
+  await page.locator('button[type=submit]').click()
+  await page.locator('input[type=email]').waitFor({ state: 'detached' })
+}
+
+async function aiAppVisibleKeys(uid) {
+  const [stacksSnap, skillsSnap] = await Promise.all([
+    db.doc(`users/${uid}/private/stacks`).get(),
+    db.collection('skills').where('owner_uid', '==', uid).get(),
+  ])
+  const placements = stacksSnap.exists
+    ? (stacksSnap.data().placements ?? {})
+    : {}
+  const ownedSkills = skillsSnap.docs.map((d) => ({
+    id: d.id,
+    title: d.data().title,
+    version: d.data().version,
+    description: d.data().description,
+  }))
+  return {
+    placedKeys: Object.keys(placements),
+    ownedSkills,
+  }
+}
+
+const launch = () =>
+  chromium.launch({
+    executablePath: process.env.AGENTLEMON_CHROMIUM,
+    channel: process.env.CHROME_CHANNEL,
+  })
+
+test('copying shared stacks handles verified, edited, pending->pass/fail/pulled, failed reads, and two tabs', async () => {
+  const owner = await person('stack-owner', 'Stack Owner')
+  await seedSkill(owner, verifiedCatalogId, 'Binomial Option Pricing', {
+    version: '9.9.9',
+    description: 'UNVERIFIED LIVE EDIT TEXT',
+  })
+  await seedSkill(owner, 'pending-pass-skill', 'Pending Pass Skill')
+  // Verified, but its published file is missing: the live text must not be used.
+  await seedSkill(owner, 'unpublished-text-skill', 'Unpublished Text Skill')
+  await seedSkill(owner, 'pending-fail-skill', 'Movie Vibe Picker')
+  await seedSkill(owner, 'pending-pulled-skill', 'Pulled Skill')
+  await seedSkill(owner, 'never-public-skill', 'Never Public Skill', {
+    visibility: 'public',
+    review_status: 'pending',
+  })
+
+  await db.doc(`profile_stacks/${owner.uid}`).set({
+    updated_at: FieldValue.serverTimestamp(),
+    stacks: [
+      {
+        id: 'work:cVerifiedOnly',
+        name: 'All verified',
+        app: 'other',
+        color: 'teal',
+        items: [`skill:${verifiedCatalogId}`],
+      },
+      {
+        id: 'work:cMixed',
+        name: 'Exam prep',
+        app: 'other',
+        color: 'teal',
+        items: [
+          `skill:${verifiedCatalogId}`,
+          'skill:pending-pass-skill',
+          'skill:pending-fail-skill',
+          'skill:pending-pulled-skill',
+          'skill:never-public-skill',
+          'skill:unpublished-text-skill',
+        ],
+        pending: ['skill:never-public-skill'],
+      },
+    ],
+  })
+
+  // Control /verification.json dynamically per scenario.
+  let verificationState = {
+    v: [`skill_${verifiedCatalogId}`],
+    u: [],
+  }
+  let failVerificationFetch = false
+
+  const browser = await launch()
+  try {
+    // 1. All verified (plus edited-after-verified check: must copy verified 1.0.1, not unverified 9.9.9)
+    const visitor1 = await person('visitor-one', 'Visitor One')
+    await acceptTerms(visitor1.uid)
+    const context1 = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+    })
+    await context1.route('**/verification.json', async (route) => {
+      if (failVerificationFetch) {
+        await route.fulfill({ status: 500, body: 'error' })
+        return
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(verificationState),
+      })
+    })
+
+    // The next catalog build publishes the item that passes.
+    await context1.route('**/skills.json', async (route) => {
+      const index = await (await route.fetch()).json()
+      const source = index.skills.find((s) => s.id === verifiedCatalogId)
+      index.skills.push({
+        ...source,
+        id: 'pending-pass-skill',
+        name: 'pending-pass-skill',
+        version: '1.0.1',
+        files: source.files,
+        author: { ...source.author, uid: owner.uid, handle: owner.handle },
+      })
+      await route.fulfill({ json: index })
+    })
+    await context1.route('**/skills/pending-pass-skill/**', async (route) => {
+      await route.fulfill({
+        json: {
+          ...sampleSkill,
+          id: 'pending-pass-skill',
+          name: 'pending-pass-skill',
+          author: {
+            ...sampleSkill.author,
+            uid: owner.uid,
+            handle: owner.handle,
+          },
+          files: sampleSkill.files.map((f) => ({
+            ...f,
+            content: f.content.replace(
+              'name: binomial-option-pricing',
+              'name: pending-pass-skill',
+            ),
+          })),
+        },
+      })
+    })
+
+    const page1 = await context1.newPage()
+    page1.on('console', (msg) => {
+      if (msg.type() === 'error') console.error('[page1]', msg.text())
+    })
+    page1.on('pageerror', (err) => console.error('[page1 pageerror]', err))
+    await signInOnProfile(page1, visitor1.email, owner.handle)
+    await page1.getByRole('tab', { name: /Stacks/ }).click()
+    await page1.getByRole('heading', { name: 'All verified' }).waitFor()
+
+    const allVerifiedSection = page1.locator('section', {
+      has: page1.getByRole('heading', { name: 'All verified' }),
+    })
+    await allVerifiedSection
+      .getByRole('button', { name: 'Copy to my stacks' })
+      .click()
+    await allVerifiedSection
+      .getByText('Copied as All verified. 1 item is ready.')
+      .waitFor()
+
+    // Verify AI app sees the verified static version (1.0.1), NOT the unverified live edit (9.9.9).
+    const ai1 = await aiAppVisibleKeys(visitor1.uid)
+    assert.equal(ai1.ownedSkills.length, 1)
+    assert.equal(ai1.ownedSkills[0].version, '1.0.1')
+    assert.notEqual(ai1.ownedSkills[0].description, 'UNVERIFIED LIVE EDIT TEXT')
+
+    // 2. Copy mixed stack (1 verified, 4 waiting: pending-pass, pending-fail, pending-pulled, never-public)
+    const mixedSection = page1.locator('section', {
+      has: page1.getByRole('heading', { name: 'Exam prep' }),
+    })
+    await mixedSection
+      .getByRole('button', { name: 'Copy to my stacks' })
+      .click()
+    await mixedSection
+      .getByText(
+        'Copied as Exam prep. 1 item is ready and 5 are waiting for their check.',
+      )
+      .waitFor()
+
+    // Check AI app: still has ONLY the verified copies, NEVER any pending/waiting item.
+    const aiBeforeSettle = await aiAppVisibleKeys(visitor1.uid)
+    assert.equal(aiBeforeSettle.ownedSkills.length, 2)
+    assert.ok(
+      aiBeforeSettle.ownedSkills.every((s) =>
+        s.id.startsWith(verifiedCatalogId),
+      ),
+    )
+
+    // 3. Failed status read (/verification.json returns 500): waiting items stay waiting!
+    failVerificationFetch = true
+    await page1.goto(`${preview}/stacks?layout=board`)
+    await page1.getByText('Pending Pass Skill').waitFor()
+    await page1.getByText('Skill waiting for its check').waitFor()
+
+    // Capture screenshots with a waiting item in all three views, 1440 & 375, light & dark.
+    if (shots) {
+      await mkdir(shots, { recursive: true })
+      for (const [vpName, vp] of [
+        ['1440', { width: 1440, height: 900 }],
+        ['375', { width: 375, height: 812 }],
+      ]) {
+        await page1.setViewportSize(vp)
+        for (const themeId of ['warm-paper', 'midnight-lemon']) {
+          await page1.evaluate((id) => {
+            localStorage.setItem('agentlemon.theme', id)
+          }, themeId)
+          await page1.goto(`${preview}/stacks?layout=board`)
+          await page1.getByRole('heading', { name: 'Stacks' }).waitFor()
+          await page1.getByText('Pending Pass Skill').waitFor()
+          await page1.waitForTimeout(200)
+          await page1.screenshot({
+            path: `${shots}/waiting-board-${vpName}-${themeId === 'warm-paper' ? 'light' : 'dark'}.png`,
+          })
+          for (const [view, label] of [
+            ['map', 'Map'],
+            ['constellation', 'Constellation'],
+          ]) {
+            await page1
+              .getByRole('button', { name: label, exact: true })
+              .click()
+            await page1.locator('canvas').waitFor()
+            await page1.waitForTimeout(400)
+            await page1.screenshot({
+              path: `${shots}/waiting-${view}-${vpName}-${themeId === 'warm-paper' ? 'light' : 'dark'}.png`,
+            })
+          }
+        }
+      }
+      await page1.setViewportSize({ width: 1440, height: 900 })
+      await page1.evaluate(() => {
+        localStorage.setItem('agentlemon.theme', 'warm-paper')
+      })
+    }
+
+    // 4. Now verification.json updates: pending-pass passes, pending-fail fails, pending-pulled is pulled.
+    failVerificationFetch = false
+    verificationState = {
+      v: [
+        `skill_${verifiedCatalogId}`,
+        'skill_pending-pass-skill',
+        'skill_unpublished-text-skill',
+      ],
+      u: ['skill_pending-fail-skill'],
+    }
+    await db.doc('pulled_items/current').set({
+      keys: ['skill:pending-pulled-skill'],
+      updated_at: new Date().toISOString(),
+    })
+    await db.doc('skills/pending-pulled-skill').update({
+      review_status: 'rejected',
+    })
+
+    // 5. Open TWO tabs at once to verify Rule 4 (no duplicate copy!).
+    const page2 = await context1.newPage()
+    await Promise.all([
+      page1.goto(`${preview}/stacks?layout=board`),
+      page2.goto(`${preview}/stacks?layout=board`),
+    ])
+
+    await page1.waitForTimeout(1500)
+    const allNotices = [
+      ...(await page1.locator('[role="status"]').allTextContents()),
+      ...(await page2.locator('[role="status"]').allTextContents()),
+    ]
+    assert.ok(
+      allNotices.some((t) =>
+        t.includes(
+          "Movie Vibe Picker didn't pass AgentLemon's check, so it was removed from Exam prep.",
+        ),
+      ),
+    )
+    assert.ok(
+      allNotices.some((t) =>
+        t.includes(
+          "1 skill was removed from Exam prep because it isn't public anymore.",
+        ),
+      ),
+    )
+
+    // Wait for settling across both tabs to finish, then check AI app got EXACTLY ONE copy of pending-pass-skill.
+    let aiAfterSettle = await aiAppVisibleKeys(visitor1.uid)
+    for (let i = 0; i < 20; i++) {
+      if (
+        aiAfterSettle.ownedSkills.some((s) =>
+          s.id.startsWith('pending-pass-skill'),
+        )
+      )
+        break
+      await page1.waitForTimeout(250)
+      aiAfterSettle = await aiAppVisibleKeys(visitor1.uid)
+    }
+    const passedCopies = aiAfterSettle.ownedSkills.filter((s) =>
+      s.id.startsWith('pending-pass-skill'),
+    )
+    assert.equal(passedCopies.length, 1)
+    assert.equal(
+      aiAfterSettle.ownedSkills.some((s) =>
+        s.id.startsWith('pending-fail-skill'),
+      ),
+      false,
+    )
+    assert.equal(
+      aiAfterSettle.ownedSkills.some((s) =>
+        s.id.startsWith('pending-pulled-skill'),
+      ),
+      false,
+    )
+    assert.equal(
+      aiAfterSettle.ownedSkills.some((s) =>
+        s.id.startsWith('never-public-skill'),
+      ),
+      false,
+    )
+    assert.equal(
+      aiAfterSettle.ownedSkills.some((s) =>
+        s.id.startsWith('unpublished-text-skill'),
+      ),
+      false,
+    )
+    await page2.close()
+
+    // 6. Moving a card while items settle must not swallow the notice.
+    await seedSkill(owner, 'late-fail-skill', 'Late Fail Skill')
+    const workRef = db.doc(`users/${visitor1.uid}/private/work_categories`)
+    const work = (await workRef.get()).data()
+    const target = work.categories.find((c) => c.name === 'Exam prep').id
+    await workRef.set({
+      ...work,
+      by_item: {
+        ...work.by_item,
+        'skill:Wait1.late-fail-skill': target,
+      },
+    })
+    verificationState = {
+      ...verificationState,
+      u: [...verificationState.u, 'skill_late-fail-skill'],
+    }
+    await context1.unroute('**/verification.json')
+    await context1.route('**/verification.json', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 5000))
+      await route.fulfill({ json: verificationState })
+    })
+    await page1.goto(`${preview}/stacks?layout=board`)
+    const waitingMove = page1.getByRole('button', {
+      name: 'Move Skill waiting for its check',
+    })
+    await waitingMove.first().click()
+    await page1
+      .getByRole('dialog')
+      .getByRole('button', { name: 'No stack', exact: true })
+      .click()
+    await page1
+      .getByText(/Late Fail Skill didn't pass/)
+      .waitFor({ timeout: 15000 })
+
+    await context1.close()
+  } finally {
+    await browser.close()
+  }
+})

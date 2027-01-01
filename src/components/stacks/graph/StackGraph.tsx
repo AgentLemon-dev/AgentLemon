@@ -170,8 +170,10 @@ export function StackGraph({
                       onClick={() => onOpen(item.key)}
                     >
                       {item.name}, {KIND_WORD[item.kind]},{' '}
-                      {item.ais.map((id) => aiName.get(id)).join(' + ') ||
-                        'No AI yet'}
+                      {item.pending
+                        ? 'Pending verification'
+                        : item.ais.map((id) => aiName.get(id)).join(' + ') ||
+                          'No AI yet'}
                     </button>
                   </li>
                 ))}

@@ -16,8 +16,9 @@ let loadedAt = 0
 export const VERIFICATION_MAX_AGE_MS = 60_000
 
 /** One small static file, built with the catalog. No database reads. */
-export function loadVerification(now: number = Date.now()) {
-  if (loaded && now - loadedAt > VERIFICATION_MAX_AGE_MS) loaded = undefined
+export function loadVerification(now: number = Date.now(), fresh = false) {
+  if (fresh || (loaded && now - loadedAt > VERIFICATION_MAX_AGE_MS))
+    loaded = undefined
   if (!loaded) loadedAt = now
   loaded ??= fetch('/verification.json', { cache: 'no-cache' })
     .then((response) => (response.ok ? response.json() : null))
