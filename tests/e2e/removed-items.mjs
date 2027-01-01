@@ -135,7 +135,8 @@ for (const width of [1440, 375]) {
     async function queue() {
       await admin.goto(`${preview}/review`)
       await admin
-        .getByRole('button', { name: 'Skills', exact: true })
+        // The name gains the request number once it has loaded.
+        .getByRole('button', { name: /^Skills( \d+ review requests?)?$/ })
         .last()
         .click()
     }
@@ -187,6 +188,21 @@ for (const width of [1440, 375]) {
       .getByRole('tab', { name: 'Removed 2 review requests' })
       .waitFor()
     await shot(admin, '8-request-numbers')
+
+    // The menu reads the number itself, without a visit to the Review queue.
+    await admin.goto(`${preview}/skills`)
+    await admin
+      .getByRole('button', {
+        name: width > 768 ? 'Admin' : 'More',
+        exact: true,
+      })
+      .click()
+    await admin
+      .getByRole('dialog')
+      .getByRole('link', { name: /^Review queue\s*2$/ })
+      .waitFor()
+    await admin.waitForTimeout(600)
+    await shot(admin, '10-menu-number')
     const row = (id) =>
       admin.locator('li', {
         has: admin.getByRole('heading', { name: id, exact: true }),
