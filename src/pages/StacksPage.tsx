@@ -1,11 +1,10 @@
 import '@/theme/stacks.css'
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { PageHold } from '@/components/PageShell'
 import RequireAccount from '@/components/RequireAccount'
 import { NewStackDialog } from '@/components/stacks/NewStackDialog'
 import { LiveRegion } from '@/components/stacks/parts'
-import { usePublicStacks } from '@/components/stacks/usePublicStacks'
 import { usePinsDoc } from '@/components/stacks/PinnedItems'
 import { RulesDialog } from '@/components/stacks/RulesDialog'
 import { SplitEditor } from '@/components/stacks/SplitEditor'
@@ -24,12 +23,17 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui'
-import { makeCopiesInStacks } from '@/components/stacks/makeCopies'
-import { loadCatalog } from '@/lib/publicCatalog'
-import { resolveStarter, type StarterRow } from '@/lib/starterStack'
-import { Link } from '@/router/Router'
 import type { PinKey } from '@/lib/stackPins'
-import type { StacksDoc } from '@/types/stack'
+import type { StackApp, StacksDoc } from '@/types/stack'
+import { APP_LABELS, STACK_APPS } from '@/lib/stacks'
+import {
+  CategoryError,
+  addCategory,
+  MAX_CATEGORY_NAME,
+  normalizeCategoryName,
+} from '@/lib/workCategories'
+import { workCategoryStore } from '@/services/stackStore'
+import { categoryProblemText } from '@/components/stacks/useWorkCategories'
 
 function Problem({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   return (
@@ -49,269 +53,126 @@ function Problem({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   )
 }
 
-type StarterAi = 'claude' | 'chatgpt' | 'both'
-
-/**
- * For a brand-new account with nothing saved: pick the AI you use and three
- * popular public items, and add them in one press. Each becomes your own
- * private copy (Save), placed in the AI you picked.
- */
-function StarterPicker({
-  state,
-  rows,
-}: {
-  state: StacksState
-  rows: readonly StarterRow[]
-}) {
-  const [picked, setPicked] = useState<Set<string>>(
-    () => new Set(rows.map((row) => `${row.kind}:${row.id}`)),
-  )
-  const [ai, setAi] = useState<StarterAi>('claude')
-  const { user } = useAuth()
+function Setup({ state }: { state: StacksState }) {
+  const [apps, setApps] = useState<StackApp[]>(['claude'])
+  const [name, setName] = useState('Personal projects')
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState('')
+  const [problem, setProblem] = useState('')
 
-  async function add() {
+  async function setup() {
     setBusy(true)
-    setFailed('')
-    const chosen = rows.filter((row) => picked.has(`${row.kind}:${row.id}`))
-    const doc = await state.setup()
-    if (doc && chosen.length > 0 && user) {
-      const ids = doc.stacks
-        .filter((stack) => ai === 'both' || stack.app === ai)
-        .map((stack) => stack.id)
-      try {
-        await makeCopiesInStacks(user, chosen, ids)
-        await state.reload()
-      } catch (caught) {
-        const reason = caught instanceof Error ? caught.message : ''
-        setFailed(
-          `Your stacks are ready, but the starter items could not be added. ${reason}`.trim(),
+    setProblem('')
+    try {
+      const store = await workCategoryStore()
+      await store.change((doc) => {
+        const existing = doc.categories.some(
+          (stack) =>
+            stack.name.toLowerCase() ===
+            normalizeCategoryName(name).toLowerCase(),
         )
-        await state.reload()
-      }
+        return existing ? doc : addCategory(doc, name, new Date())
+      })
+      await state.setup(apps)
+    } catch (error) {
+      setProblem(
+        error instanceof CategoryError
+          ? categoryProblemText(error.reason)
+          : 'Could not create your first stack.',
+      )
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
 
-  const choices: { id: StarterAi; label: string }[] = [
-    { id: 'claude', label: 'Claude' },
-    { id: 'chatgpt', label: 'ChatGPT' },
-    { id: 'both', label: 'Both' },
-  ]
-  return (
-    <div className="mt-6 space-y-5">
-      <fieldset>
-        <legend className="eyebrow">Which AI do you use?</legend>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {choices.map((choice) => (
-            <label
-              key={choice.id}
-              className={cn(
-                'inline-flex min-h-11 cursor-pointer items-center border px-4 font-semibold',
-                ai === choice.id
-                  ? 'border-fg bg-fg text-page'
-                  : 'border-border text-fg hover:border-fg',
-              )}
-            >
-              <input
-                type="radio"
-                name="starter-ai"
-                checked={ai === choice.id}
-                onChange={() => setAi(choice.id)}
-                className="sr-only"
-              />
-              {choice.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend className="eyebrow">Your starter stack</legend>
-        <ul className="mt-2 space-y-2">
-          {rows.map((row) => {
-            const key = `${row.kind}:${row.id}`
-            return (
-              <li key={key}>
-                <label className="flex cursor-pointer items-start gap-3 border border-border p-3 hover:border-fg">
-                  <input
-                    type="checkbox"
-                    checked={picked.has(key)}
-                    onChange={() =>
-                      setPicked((current) => {
-                        const next = new Set(current)
-                        if (next.has(key)) next.delete(key)
-                        else next.add(key)
-                        return next
-                      })
-                    }
-                    className="mt-1 size-5 shrink-0"
-                  />
-                  <span className="min-w-0">
-                    <span className="font-semibold text-fg">{row.name}</span>{' '}
-                    <span className="border border-border px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-fg-muted uppercase">
-                      {row.kind}
-                    </span>
-                    <span className="block text-sm text-fg-muted">
-                      {row.blurb}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            )
-          })}
-        </ul>
-      </fieldset>
-      {failed && (
-        <p role="alert" className="text-sm text-danger-text">
-          {failed}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={busy || picked.size === 0}
-          onClick={() => void add()}
-          className={primaryButtonClass}
-        >
-          {busy
-            ? 'Adding…'
-            : `Add these to ${ai === 'claude' ? 'Claude' : ai === 'chatgpt' ? 'ChatGPT' : 'both'}`}
-          <ArrowIcon />
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            await state.setup()
-            setBusy(false)
-          }}
-          className={secondaryButtonClass}
-        >
-          Start empty
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function Setup({ state }: { state: StacksState }) {
-  const [busy, setBusy] = useState(false)
-  const { items } = state
-  const fromClaude = items.filter((item) => item.origin_app === 'claude').length
-  const fromChatGPT = items.filter(
-    (item) => item.origin_app === 'chatgpt',
-  ).length
-  const rest = items.length - fromClaude - fromChatGPT
-  const [starter, setStarter] = useState<StarterRow[]>([])
-  useEffect(() => {
-    if (items.length > 0) return
-    let active = true
-    loadCatalog()
-      .then((catalog) => {
-        if (active) setStarter(resolveStarter(catalog))
-      })
-      .catch(() => {
-        // Without the catalog the page offers the plain setup.
-      })
-    return () => {
-      active = false
-    }
-  }, [items.length])
-  const showStarter = items.length === 0 && starter.length > 0
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12 sm:px-6 sm:py-16">
-      <div className="glass rounded-3xl p-6 sm:p-10">
-        <p className="eyebrow">Your AIs</p>
-        <h1
-          tabIndex={-1}
-          className="mt-2 text-4xl font-semibold tracking-[-0.02em] text-fg outline-none"
-        >
-          {showStarter
-            ? `Start with ${starter.length} popular ${starter.length === 1 ? 'item' : 'items'}.`
-            : 'Set up stacks from what you have.'}
-        </h1>
-        <p className="mt-3 text-fg">
-          {showStarter
-            ? 'A stack is the set of skills and agents one AI uses, like Claude or ChatGPT. Pick your AI and we add the items below. Keep them or remove them any time.'
-            : 'A stack is one AI you use, like Claude or ChatGPT, and the skills, agents and councils it covers. Each AI then knows what is its job and what to hand to another AI.'}
-        </p>
-        {showStarter ? (
-          <StarterPicker state={state} rows={starter} />
-        ) : items.length === 0 ? (
-          <p className="mt-5 text-sm text-fg">
-            You have no skills, agents or councils yet. Set up now and every
-            item you save from Claude or ChatGPT lands in its stack by itself.
-            Anything else waits in Not in an AI yet until you move it.
+      <form
+        className="glass space-y-5 rounded-3xl p-6 sm:p-10"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void setup()
+        }}
+      >
+        <div>
+          <h1
+            tabIndex={-1}
+            className="text-4xl font-semibold tracking-[-0.02em] text-fg outline-none"
+          >
+            Create your first stack
+          </h1>
+          <p className="mt-3 text-fg">
+            A stack brings together the skills, agents and councils you use for
+            one part of your life.
           </p>
-        ) : (
-          <ul className="mt-5 space-y-1.5 text-sm text-fg">
-            {fromClaude > 0 && (
-              <li>
-                A Claude stack gets the {fromClaude}{' '}
-                {fromClaude === 1 ? 'item' : 'items'} you saved from Claude.
-              </li>
-            )}
-            {fromChatGPT > 0 && (
-              <li>
-                A ChatGPT stack gets the {fromChatGPT}{' '}
-                {fromChatGPT === 1 ? 'item' : 'items'} you saved from ChatGPT.
-              </li>
-            )}
-            {(fromClaude === 0 || fromChatGPT === 0) && (
-              <li>
-                {fromClaude === 0 && fromChatGPT === 0
-                  ? 'Claude and ChatGPT stacks start empty'
-                  : fromClaude === 0
-                    ? 'A Claude stack starts empty'
-                    : 'A ChatGPT stack starts empty'}
-                , and fill as you save from them.
-              </li>
-            )}
-            {rest > 0 && (
-              <li>
-                The other {rest} {rest === 1 ? 'item waits' : 'items wait'} in
-                Not in an AI yet, for you to place.
-              </li>
-            )}
-          </ul>
-        )}
-        {state.problem && (
-          <div className="mt-5">
-            <Problem text={state.problem} onDismiss={state.clearProblem} />
-          </div>
-        )}
-        {!showStarter && (
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true)
-                await state.setup()
-                setBusy(false)
-              }}
-              className={primaryButtonClass}
-            >
-              {busy ? 'Setting up…' : 'Set up stacks'}
-              <ArrowIcon />
-            </button>
-            {items.length === 0 && (
-              <Link
-                to="/settings#settings-connector"
-                className={secondaryButtonClass}
+        </div>
+        <fieldset>
+          <legend className="text-sm font-semibold text-fg">
+            Which AIs do you use?
+          </legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {STACK_APPS.map((app) => (
+              <label
+                key={app}
+                className={cn(
+                  'inline-flex min-h-11 cursor-pointer items-center rounded-full px-4 text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-fg',
+                  apps.includes(app)
+                    ? 'bg-fg text-page'
+                    : 'bg-surface-2 text-fg',
+                )}
               >
-                Connect your AI
-              </Link>
-            )}
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={apps.includes(app)}
+                  onChange={(event) =>
+                    setApps((current) =>
+                      event.target.checked
+                        ? [...current, app]
+                        : current.filter((choice) => choice !== app),
+                    )
+                  }
+                />
+                {APP_LABELS[app]}
+              </label>
+            ))}
           </div>
+        </fieldset>
+        <label className="block text-sm font-semibold text-fg">
+          First stack name
+          <input
+            value={name}
+            required
+            maxLength={MAX_CATEGORY_NAME}
+            onChange={(event) => setName(event.target.value)}
+            className="mt-2 block min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-fg focus-visible:outline-2 focus-visible:outline-accent-fg"
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {['Personal projects', 'Classes', 'Job search'].map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              aria-pressed={name === suggestion}
+              className={secondaryButtonClass}
+              onClick={() => setName(suggestion)}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+        {(problem || state.problem) && (
+          <p role="alert" className="text-sm text-danger-text">
+            {problem || state.problem}
+          </p>
         )}
-        <p className="mt-4 text-xs text-fg-muted">
-          Your stacks are private. AgentLemon also keeps a private log of which
-          of your items each AI loads. You can clear it in Settings.
-        </p>
-      </div>
+        <button
+          type="submit"
+          disabled={busy || !name.trim()}
+          className={primaryButtonClass}
+        >
+          {busy ? 'Setting up…' : 'Create stack'} <ArrowIcon />
+        </button>
+      </form>
     </main>
   )
 }
@@ -320,13 +181,55 @@ function StacksScreen() {
   const { user } = useAuth()
   const state = useStacks()
   const pins = usePinsDoc()
-  const sharing = usePublicStacks(state.doc, pins.doc, { keepCurrent: true })
   const now = useNow()
   const wide = useMediaQuery('(min-width: 768px)')
   const [split, setSplit] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [editingRules, setEditingRules] = useState(false)
 
+  // Bookmarks the AIs use show as cards beside the user's own items. They are
+  // read from the private bookmark list (no new stored field), and their
+  // category lives in the existing category document.
+  const bookmarks = useMemo<LoadedItem[]>(
+    () =>
+      Object.entries(pins.doc?.pins ?? {}).map(([key, pin]) => {
+        const [kind, ...rest] = key.split(':')
+        return {
+          kind: kind as 'agent' | 'skill',
+          id: rest.join(':'),
+          version: pin.version,
+          name: pin.name,
+          text: '',
+          tags: [],
+          bookmark: { author: pin.author, version: pin.version },
+        }
+      }),
+    [pins.doc],
+  )
+  const viewDoc = useMemo<StacksDoc | null>(
+    () =>
+      state.doc && {
+        ...state.doc,
+        placements: {
+          ...state.doc.placements,
+          ...Object.fromEntries(
+            Object.entries(pins.doc?.pins ?? {}).map(([key, pin]) => [
+              key,
+              {
+                stacks: pin.stacks,
+                placed_by: 'user' as const,
+                updated_at: pin.pinned_at,
+              },
+            ]),
+          ),
+        },
+      },
+    [state.doc, pins.doc],
+  )
+  const shown = useMemo(
+    () => [...state.items, ...bookmarks],
+    [state.items, bookmarks],
+  )
   if (state.status === 'loading') return <PageHold />
   if (state.status === 'error')
     return (
@@ -351,42 +254,8 @@ function StacksScreen() {
         </div>
       </main>
     )
-  if (!state.doc) return <Setup state={state} />
+  if (!state.doc || !viewDoc) return <Setup state={state} />
 
-  // Bookmarks the AIs use show as cards beside the user's own items. They are
-  // read from the private bookmark list (no new stored field), and their
-  // category lives in the existing category document.
-  const bookmarks: LoadedItem[] = Object.entries(pins.doc?.pins ?? {}).map(
-    ([key, pin]) => {
-      const [kind, ...rest] = key.split(':')
-      return {
-        kind: kind as 'agent' | 'skill',
-        id: rest.join(':'),
-        version: pin.version,
-        name: pin.name,
-        text: '',
-        tags: [],
-        bookmark: { author: pin.author, version: pin.version },
-      }
-    },
-  )
-  const viewDoc: StacksDoc = {
-    ...state.doc,
-    placements: {
-      ...state.doc.placements,
-      ...Object.fromEntries(
-        Object.entries(pins.doc?.pins ?? {}).map(([key, pin]) => [
-          key,
-          {
-            stacks: pin.stacks,
-            placed_by: 'user' as const,
-            updated_at: pin.pinned_at,
-          },
-        ]),
-      ),
-    },
-  }
-  const shown = [...state.items, ...bookmarks]
   const doc = state.doc
   const splitCouncil = split
     ? state.items.filter(isCouncil).find((council) => council.id === split)
@@ -401,7 +270,8 @@ function StacksScreen() {
         </div>
       )}
       <WorkCategories
-        uid={user?.uid ?? null}
+        uid={user!.uid}
+        refreshItems={state.refreshItems}
         doc={viewDoc}
         items={shown}
         actions={{
@@ -418,10 +288,8 @@ function StacksScreen() {
             else void state.move(key, placed[0], stackId, true)
           },
           openSplit: setSplit,
-          newStack: () => setCreating(true),
+          addAi: () => setCreating(true),
           rules: () => setEditingRules(true),
-          sharing,
-          pins,
         }}
       />
       {splitCouncil && (
@@ -461,7 +329,7 @@ export default function StacksPage() {
   return (
     <RequireAccount
       title="Stacks"
-      purpose="Sign in to choose which AI covers each of your skills, agents and councils."
+      purpose="Sign in to group skills, agents and councils into stacks for different parts of your life."
       reason="Sign in to set up your stacks."
     >
       <StacksScreen />

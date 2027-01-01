@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { AgentDetailModal } from '@/components/detail/AgentDetailModal'
-import type { SavedKey } from '@/lib/profileSaves'
+import { parseKey, type SavedKey } from '@/lib/profileSaves'
 import { Link } from '@/router/Router'
 import { useVisibleLiked, type Row } from './likedRows'
 
@@ -16,6 +16,7 @@ export function SavedItems({
   onRemove,
   emptyText,
   shared,
+  pending = [],
 }: {
   keys: readonly SavedKey[]
   /** Given on your own profile. Visitors cannot remove anything. */
@@ -23,12 +24,16 @@ export function SavedItems({
   emptyText: string
   /** Friends-only items the viewer may open, for keys not in the catalog. */
   shared?: readonly Row[]
+  pending?: readonly SavedKey[]
 }) {
   const { rows: visible, agents } = useVisibleLiked(keys, shared)
   const [open, setOpen] = useState<string | null>(null)
   const opened = agents.find((agent) => agent.id === open) ?? null
   if (!visible) return <p role="status">Loading liked items…</p>
-  if (visible.length === 0)
+  const waiting = pending.filter(
+    (key) => !visible.some((row) => row.key === key),
+  )
+  if (visible.length === 0 && waiting.length === 0)
     return (
       <p className="rounded-3xl bg-surface p-10 text-center wrap-anywhere text-fg-muted">
         {emptyText}
@@ -37,6 +42,12 @@ export function SavedItems({
   return (
     <>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {waiting.map((key) => (
+          <li key={key} className="rounded-3xl bg-surface p-5">
+            <h3 className="break-words font-semibold">{parseKey(key)?.id}</h3>
+            <p className="mt-2 text-sm text-fg-muted">Pending verification</p>
+          </li>
+        ))}
         {visible.map((row) => (
           <li
             key={row.key}

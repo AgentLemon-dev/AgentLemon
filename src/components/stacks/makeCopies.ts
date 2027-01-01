@@ -15,6 +15,7 @@ export async function makeCopiesInStacks(
   user: { email: string; displayName: string; avatarUrl: string | null },
   requests: readonly CopyRequest[],
   stackIds: readonly string[],
+  onMade?: (keys: readonly ItemKey[]) => Promise<void>,
 ): Promise<ItemKey[]> {
   const { withProfile } = await import('@/components/detail/ItemSaveActions')
   const { loadPublicManifest, saveCouncil, saveItem } =
@@ -33,6 +34,7 @@ export async function makeCopiesInStacks(
       made.push(`${row.kind}:${result}` as ItemKey)
     }
   } finally {
+    if (made.length > 0) await onMade?.(made)
     if (made.length > 0 && stackIds.length > 0) {
       const { stackStore } = await import('@/services/stackStore')
       await (

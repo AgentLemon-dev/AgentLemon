@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@/router/Router'
 import { PublishRightsNote } from '@/components/legal/LegalNotes'
 import {
@@ -16,6 +16,8 @@ type Review<T> = {
   commit: (shared: T) => void
   upload?: (files: FileList) => void
   editUrl?: string
+  progress?: ReactNode
+  onCancel?: () => void
 }
 
 export function usePublishingReview<T extends Shareable>() {
@@ -23,12 +25,13 @@ export function usePublishingReview<T extends Shareable>() {
   function reviewBeforeSharing(
     item: T,
     commit: Review<T>['commit'],
-    options?: Pick<Review<T>, 'upload' | 'editUrl'>,
+    options?: Omit<Review<T>, 'item' | 'commit'>,
   ) {
     if (item.visibility !== 'private') {
       const preview = redactLocations(item)
       const notes = publishNotes(item)
       if (
+        options?.progress ||
         preview.removals.length ||
         preview.entries.length ||
         preview.warnings.length ||
@@ -45,8 +48,12 @@ export function usePublishingReview<T extends Shareable>() {
     reviewBeforeSharing,
     publishingReview: review && (
       <PublishingReview
+        key={review.item.id}
         {...review}
-        onCancel={() => setReview(null)}
+        onCancel={() => {
+          setReview(null)
+          review.onCancel?.()
+        }}
         onConfirm={(shared) => {
           setReview(null)
           review.commit(shared)
@@ -60,9 +67,10 @@ function PublishingReview<T extends Shareable>({
   item,
   upload,
   editUrl,
+  progress,
   onCancel,
   onConfirm,
-}: Pick<Review<T>, 'item' | 'upload' | 'editUrl'> & {
+}: Pick<Review<T>, 'item' | 'upload' | 'editUrl' | 'progress'> & {
   onCancel: () => void
   onConfirm: (shared: T) => void
 }) {
@@ -88,6 +96,7 @@ function PublishingReview<T extends Shareable>({
       className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl overflow-auto rounded-3xl border border-line bg-surface p-5 text-fg backdrop:bg-page/80 sm:p-7"
     >
       <div className="space-y-4">
+        {progress}
         <h2 id={title} className="text-xl font-semibold">
           What will be removed
         </h2>

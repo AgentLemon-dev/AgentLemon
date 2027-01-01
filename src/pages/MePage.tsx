@@ -1,4 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '@/auth/AuthProvider'
+import { PublicStacks } from '@/components/profile/PublicStacks'
+import { useAccountPrivate } from '@/components/profile/useAccountPrivate'
+import { isCategoryShare, type PublicStack } from '@/lib/profileStacks'
 import { EmailVerificationReminder } from '@/components/auth/EmailVerificationReminder'
 import { MyCouncils } from '@/components/councils/MyCouncils'
 import RequireAccount from '@/components/RequireAccount'
@@ -29,6 +33,39 @@ const initialCount: ItemCount = { count: 0, hasMore: false, loading: true }
 function countText(count: ItemCount) {
   if (count.loading && count.count === 0) return '…'
   return `${count.count}${count.hasMore ? '+' : ''}`
+}
+
+function MyPublicStacks() {
+  const { user } = useAuth()
+  const uid = user?.uid
+  const privateAccount = useAccountPrivate()
+  const [stacks, setStacks] = useState<PublicStack[]>([])
+  useEffect(() => {
+    if (!uid) return
+    let live = true
+    void import('@/services/profileStacks')
+      .then(({ getProfileStacks }) => getProfileStacks(uid))
+      .then((stacks) => {
+        if (live) setStacks(stacks.filter(({ id }) => isCategoryShare(id)))
+      })
+    return () => {
+      live = false
+    }
+  }, [uid])
+  if (!stacks.length) return null
+  return (
+    <section aria-labelledby="me-stacks" className="space-y-4">
+      <h2 id="me-stacks" className="text-2xl font-semibold">
+        Shared stacks
+      </h2>
+      <PublicStacks
+        stacks={stacks}
+        owner="Your profile"
+        canCopy={false}
+        friendUid={privateAccount ? uid : null}
+      />
+    </section>
+  )
 }
 
 export default function MePage() {
@@ -175,6 +212,7 @@ export default function MePage() {
           </nav>
 
           <div className="pf-cards mt-8 space-y-8">
+            {selected === 'all' && <MyPublicStacks />}
             <section
               aria-labelledby="me-agents"
               hidden={selected !== 'all' && selected !== 'agents'}

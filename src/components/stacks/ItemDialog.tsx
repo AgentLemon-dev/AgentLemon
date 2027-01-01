@@ -55,14 +55,14 @@ export function ItemDialog({
           actions={actions}
         />
         <label className="block">
-          <span className="text-sm font-medium text-fg">Category</span>
+          <span className="text-sm font-medium text-fg">Stack</span>
           <select
             value={categoryId}
             onChange={(event) => onCategory(event.target.value)}
             data-autofocus
             className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-fg"
           >
-            <option value={UNSORTED}>No category</option>
+            <option value={UNSORTED}>No stack</option>
             {categories.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}

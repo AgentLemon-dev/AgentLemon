@@ -17,17 +17,21 @@ import {
 } from '../src/lib/workCategories'
 
 const now = new Date('2026-12-13T12:00:00Z')
-const base = () => addCategory(emptyWorkCategories(now), '  Marketing ', now)
+const base = () => ({
+  ...emptyWorkCategories(now),
+  categories: [{ id: 'c1', name: 'Marketing' }],
+})
 
 test('names are trimmed and checked', () => {
   assert.equal(normalizeCategoryName('  a \n  b  '), 'a b')
-  const doc = base()
+  const doc = addCategory(emptyWorkCategories(now), '  Marketing ', now)
+  const { id } = doc.categories[0]
   assert.equal(doc.categories[0].name, 'Marketing')
   assert.equal(categoryNameProblem(doc, '   '), 'blank')
   assert.equal(categoryNameProblem(doc, 'x'.repeat(37)), 'too_long')
   assert.equal(categoryNameProblem(doc, 'UNSORTED'), 'reserved')
   assert.equal(categoryNameProblem(doc, ' marketing'), 'duplicate')
-  assert.equal(categoryNameProblem(doc, 'Marketing', 'c1'), null)
+  assert.equal(categoryNameProblem(doc, 'Marketing', id), null)
   assert.equal(categoryNameProblem(doc, 'Product'), null)
 })
 
@@ -41,8 +45,13 @@ test('category limit and ids that are never reused', () => {
   )
   const ids = doc.categories.map((c) => c.id)
   assert.equal(new Set(ids).size, MAX_CATEGORIES)
-  const after = deleteCategory(doc, 'c3', now)
-  assert.ok(!after.categories.some((c) => c.id === 'c3'))
+  const removed = doc.categories[2].id
+  const after = deleteCategory(doc, removed, now)
+  assert.ok(
+    !addCategory(after, 'Replacement', now).categories.some(
+      (c) => c.id === removed,
+    ),
+  )
   assert.ok(readWorkCategories(after))
 })
 
@@ -57,9 +66,10 @@ test('rename keeps the id and the assignments', () => {
 test('delete sends items back to Unsorted in one write', () => {
   let doc = addCategory(base(), 'Product', now)
   doc = moveToCategory(doc, 'agent:a1', 'c1', now)
-  doc = moveToCategory(doc, 'skill:s1', 'c2', now)
+  const product = doc.categories[1].id
+  doc = moveToCategory(doc, 'skill:s1', product, now)
   doc = deleteCategory(doc, 'c1', now)
-  assert.deepEqual(doc.by_item, { 'skill:s1': 'c2' })
+  assert.deepEqual(doc.by_item, { 'skill:s1': product })
   assert.ok(readWorkCategories(doc))
 })
 
@@ -77,9 +87,8 @@ test('move, move to Unsorted, and the assignment cap', () => {
   assert.ok(readWorkCategories(full))
   assert.throws(() => moveToCategory(full, 'skill:new', 'c1', now))
   // Re-assigning an item that already has a place is allowed at the cap.
-  assert.ok(
-    moveToCategory(addCategory(full, 'Other', now), 'agent:a1', 'c2', now),
-  )
+  const two = addCategory(full, 'Other', now)
+  assert.ok(moveToCategory(two, 'agent:a1', two.categories[1].id, now))
 })
 
 test('the reader rejects malformed documents', () => {
@@ -146,7 +155,7 @@ test('groups count every owned item once and ignore stale mappings', () => {
     groups.map((g) => [g.id, g.keys]),
     [
       ['c1', ['agent:a1']],
-      ['c2', []],
+      [doc.categories[1].id, []],
       [UNSORTED, ['skill:s1']],
     ],
   )

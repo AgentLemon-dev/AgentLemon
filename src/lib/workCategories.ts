@@ -69,7 +69,7 @@ export function categoryNameProblem(
   if (!name) return 'blank'
   if (name.length > MAX_CATEGORY_NAME) return 'too_long'
   const lower = name.toLowerCase()
-  if (lower === 'unsorted' || lower === 'no category') return 'reserved'
+  if (['unsorted', 'no category', 'no stack'].includes(lower)) return 'reserved'
   if (
     doc.categories.some(
       (category) =>
@@ -142,12 +142,13 @@ function touch(doc: WorkCategoriesDoc, now: Date): WorkCategoriesDoc {
   return { ...doc, updated_at: now.toISOString() }
 }
 
-/** Next unused id. Ids are never reused, even after a delete, within one document. */
+/** A stable id that cannot reuse the address of a deleted shared stack. */
 function newCategoryId(doc: WorkCategoriesDoc): string {
-  let n = doc.categories.length + 1
-  const used = new Set(doc.categories.map((category) => category.id))
-  while (used.has(`c${n}`)) n += 1
-  return `c${n}`
+  let id: string
+  do {
+    id = 'c' + crypto.randomUUID().replaceAll('-', '').slice(0, 23)
+  } while (doc.categories.some((category) => category.id === id))
+  return id
 }
 
 export class CategoryError extends Error {
@@ -264,7 +265,7 @@ export function groupItems(
   )
   const unsorted: CategoryGroup = {
     id: UNSORTED,
-    name: 'No category',
+    name: 'No stack',
     keys: [],
   }
   const seen = new Set<string>()

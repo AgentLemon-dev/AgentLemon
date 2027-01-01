@@ -27,8 +27,6 @@ import {
   STACK_NAME_MAX,
   updateStack,
 } from '@/lib/stacks'
-import { StackShareSwitch } from '@/components/stacks/StackShareSwitch'
-import { usePublicStacks } from '@/components/stacks/usePublicStacks'
 import { PinnedItems, usePinsDoc } from '@/components/stacks/PinnedItems'
 import { pinnedBriefText } from '@/lib/stackPins'
 import { Link, useRoute } from '@/router/Router'
@@ -80,7 +78,6 @@ function Section({
 function SettingsScreen({ id }: { id: string }) {
   const state = useStacks()
   const pins = usePinsDoc()
-  const sharing = usePublicStacks(state.doc, pins.doc)
   const now = useNow()
   const { go } = useRoute()
   const stack = state.doc?.stacks.find((entry) => entry.id === id)
@@ -123,11 +120,11 @@ function SettingsScreen({ id }: { id: string }) {
             tabIndex={-1}
             className="mt-3 text-4xl font-semibold tracking-[-0.02em] text-fg outline-none"
           >
-            Stack not found
+            AI not found
           </h1>
           <p className="mt-3 text-sm text-fg">
             {state.error ??
-              `There is no stack called "${id}". It may have been deleted.`}
+              `There is no AI called "${id}". It may have been deleted.`}
           </p>
         </div>
       </main>
@@ -143,7 +140,9 @@ function SettingsScreen({ id }: { id: string }) {
   }
   const councils = state.items.filter(isCouncil)
   const brief =
-    buildStackBrief(doc, stack.id, state.items, councils) +
+    buildStackBrief(doc, stack.id, state.items, councils)
+      .replace('Your AgentLemon stack', 'Your AgentLemon AI')
+      .replace('which stack covers it', 'which AI covers it') +
     pinnedBriefText(pins.doc, stack.id)
   const choices = ruleChoices(doc, stack, app)
   const tags = [...new Set(state.items.flatMap(({ tags }) => tags))].sort()
@@ -170,7 +169,7 @@ function SettingsScreen({ id }: { id: string }) {
         return next
       },
       [],
-      `Saved the ${name.trim()} stack`,
+      `Saved settings for ${name.trim()}`,
     )
     setSaving(false)
   }
@@ -396,15 +395,15 @@ function SettingsScreen({ id }: { id: string }) {
             {confirming ? (
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="text-fg">
-                  Delete {stack.name}? Its items become Not in an AI yet, or
-                  stay on their other stacks.
+                  Remove {stack.name}? Its AI marks and routing rules will be
+                  removed.
                 </span>
                 <button
                   type="button"
                   onClick={remove}
                   className="rounded-full bg-surface-2 px-4 py-2 font-semibold text-danger-text"
                 >
-                  Delete stack
+                  Remove AI
                 </button>
                 <button
                   type="button"
@@ -420,36 +419,13 @@ function SettingsScreen({ id }: { id: string }) {
                 onClick={() => setConfirming(true)}
                 className="text-sm font-medium text-fg-muted underline underline-offset-4 hover:text-fg"
               >
-                Delete stack (its items become Not in an AI yet)
+                Remove AI
               </button>
             )}
           </div>
         </div>
 
         <div className="space-y-6">
-          <section
-            aria-labelledby="stack-public-heading"
-            className="rounded-3xl bg-surface p-5"
-          >
-            <h2
-              id="stack-public-heading"
-              className="text-base font-semibold text-fg"
-            >
-              Show on your profile
-            </h2>
-            <p className="mt-1 mb-3 text-sm text-fg-muted">
-              {sharing.isPublic(stack.id)
-                ? 'Anyone signed in can see this stack on your profile and copy it.'
-                : 'Only you can see this stack.'}{' '}
-              A stack can be public only when every item on it is public and its
-              name passes the automatic review.
-            </p>
-            <StackShareSwitch
-              stack={stack}
-              items={state.items}
-              sharing={sharing}
-            />
-          </section>
           <PinnedItems stacks={doc.stacks} stackId={stack.id} pins={pins} />
           <section aria-labelledby="stack-brief-heading">
             <div className="flex items-center justify-between gap-3">
@@ -480,8 +456,8 @@ function SettingsScreen({ id }: { id: string }) {
             </h2>
             <p className="mt-2 text-sm text-fg">
               {isDetectable(stack.app)
-                ? `With the AgentLemon connector, ${stack.name} calls get_my_stack at the start of a task and reads this list. Ask it "what's on my stack?" to check.`
-                : `If ${APP_LABELS[stack.app]} has the AgentLemon connector, it can call get_my_stack and name this stack. If not, paste the list into its project or custom instructions.`}
+                ? `With the AgentLemon connector, ${stack.name} calls get_my_stack at the start of a task and reads this list. Ask it "which items do you cover?" to check.`
+                : `If ${APP_LABELS[stack.app]} has the AgentLemon connector, it can call get_my_stack and give it this AI’s name. If not, paste the list into its project or custom instructions.`}
             </p>
             <div className="mt-3">
               <CopyButton
@@ -500,9 +476,9 @@ export default function StackSettingsPage() {
   const { route } = useRoute()
   return (
     <RequireAccount
-      title="Stack settings"
+      title="AI settings"
       purpose="Sign in to change which items this AI covers."
-      reason="Sign in to see your stack."
+      reason="Sign in to see your AI settings."
     >
       <SettingsScreen id={route.params.id ?? ''} />
     </RequireAccount>

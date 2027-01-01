@@ -1,214 +1,307 @@
-import { useAccountPrivacy } from '@/components/profile/useAccountPrivate'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { agentRepository } from '@/lib/agentRepository'
+import { useAccountPrivacy } from '@/components/profile/useAccountPrivate'
+import { useCompanyOff } from '@/lib/companyLimits'
+import { loadCatalog } from '@/lib/publicCatalog'
 import {
-  buildPublicStack,
+  categoryShare,
+  isCategoryShare,
+  PUBLIC_STACK_ITEMS_MAX,
   PUBLIC_STACKS_MAX,
-  sameStack,
+  sharedStackId,
   type PublicStack,
 } from '@/lib/profileStacks'
-import type { StackPinsDoc } from '@/lib/stackPins'
-import { skillRepository } from '@/lib/skillRepository'
+import type { CategoryGroup, WorkItemKey } from '@/lib/workCategories'
 import { publicCouncils } from '@/services/councilPublic'
-import type { StacksDoc } from '@/types/stack'
+import { isCouncil, type LoadedItem } from './useStacks'
 
-/** Keys (`skill:<id>`) of every public agent, skill and council. */
-async function loadPublicKeys(): Promise<Set<string> | null> {
-  const [agents, skills, councils] = await Promise.all([
-    agentRepository.listAgents(),
-    skillRepository.listSkills(),
-    publicCouncils.list().catch(() => []),
-  ])
-  if (skills.state === 'error') return null
-  const keys = new Set<string>()
-  for (const a of agents) keys.add(`agent:${a.id}`)
-  for (const s of skills.skills) keys.add(`skill:${s.id}`)
-  for (const c of councils) keys.add(`council:${c.id}`)
-  return keys
-}
-
-/**
- * Which of the user's stacks are public on their profile. A public stack is a
- * published snapshot of its public items; this keeps it current when the stack
- * changes (`keepCurrent`, used on the Stacks page) and turns one on or off.
- */
 export function usePublicStacks(
-  doc: StacksDoc | null,
-  pins: StackPinsDoc | null,
-  { keepCurrent = false }: { keepCurrent?: boolean } = {},
+  groups: readonly CategoryGroup[] | null,
+  items: ReadonlyMap<WorkItemKey, LoadedItem>,
+  assignments: Readonly<Record<string, string>> | undefined,
+  hold: boolean,
+  refreshItems: (quiet: boolean) => Promise<void>,
 ) {
   const { user } = useAuth()
-  const uid = user?.uid ?? null
+  const uid = user?.uid
   const privacy = useAccountPrivacy()
-  const isPrivate = privacy === true
-  const [friendKeys, setFriendKeys] = useState<Set<string> | null>(null)
+  const companyOff = useCompanyOff('public')
+  const [catalog, setCatalog] = useState<ReadonlySet<string> | null>(null)
   const [published, setPublished] = useState<PublicStack[] | null>(null)
-  const [publicKeys, setPublicKeys] = useState<Set<string> | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [friends, setFriends] = useState<ReadonlySet<string> | null>(null)
   const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const writing = useRef(false)
+  const autoFailed = useRef(false)
 
   useEffect(() => {
     if (!uid) return
     let active = true
-    void (async () => {
-      try {
-        const api = await import('@/services/profileStacks')
-        const [mine, loaded] = await Promise.all([
-          api.getProfileStacks(uid),
-          loadPublicKeys(),
-        ])
-        if (!active) return
-        setPublished(mine)
-        setPublicKeys(loaded)
-      } catch {
-        // Sharing is an extra; the page works without it.
-      }
-    })()
+    let stop: (() => void) | undefined
+    const failed = () => {
+      if (active) setError('Could not load shared stacks.')
+    }
+    void import('@/services/profileStacks')
+      .then(async ({ watchOwnProfileStacks }) => {
+        const remove = await watchOwnProfileStacks((stacks) => {
+          if (active) setPublished(stacks)
+        }, failed)
+        if (active) stop = remove
+        else remove()
+      })
+      .catch(failed)
     return () => {
       active = false
+      stop?.()
     }
   }, [uid])
 
-  // A private account has no new public items, so its friends-only items may be
-  // on a shared stack too.
   useEffect(() => {
-    if (!uid || !isPrivate) return
     let active = true
-    void import('@/services/friendKeys')
-      .then((api) => api.loadFriendKeys(uid))
-      .then((loaded) => active && setFriendKeys(loaded))
-      .catch(() => {})
+    void Promise.all([loadCatalog(), publicCouncils.list()])
+      .then(([catalog, councils]) => {
+        if (active)
+          setCatalog(
+            new Set([
+              ...catalog.keys(),
+              ...councils.map(({ id }) => `council:${id}`),
+            ]),
+          )
+      })
+      .catch(() => {
+        if (active) setError('Could not check the public catalog.')
+      })
     return () => {
       active = false
     }
-  }, [uid, isPrivate])
-  /** Keys a shared stack may hold. Null until everything needed is loaded. */
-  const keys = useMemo(() => {
-    // Not knowing yet must not look like "public": it would unshare stacks.
-    if (privacy === null) return null
-    if (!publicKeys || !isPrivate) return publicKeys
-    return friendKeys && new Set([...publicKeys, ...friendKeys])
-  }, [publicKeys, friendKeys, privacy, isPrivate])
-
-  const write = useCallback(
-    async (next: PublicStack[]) => {
-      const api = await import('@/services/profileStacks')
-      await api.saveProfileStacks(next)
-      // A name people have not seen yet is checked now, not at the next timer.
-      if (
-        next.some(
-          (entry) =>
-            !published?.some(
-              (old) => old.id === entry.id && old.name === entry.name,
-            ),
-        )
-      )
-        void import('@/services/wakeJobs').then((jobs) =>
-          jobs.wakeJobs({ kind: 'stack' }),
-        )
-      setPublished(next)
-    },
-    [published],
-  )
-
-  /** What the public copy of every published stack should say now. */
-  const wanted = useMemo(() => {
-    if (!doc || !published || !keys) return null
-    // A public stack that now holds an item that is not public goes private.
-    return published
-      .filter(
-        (entry) =>
-          !Object.entries(doc.placements).some(
-            ([key, p]) => p.stacks.includes(entry.id) && !keys.has(key),
-          ),
-      )
-      .map((entry) => buildPublicStack(doc, entry.id, pins, keys))
-      .filter((entry): entry is PublicStack => entry !== null)
-  }, [doc, published, keys, pins])
+  }, [])
 
   useEffect(() => {
-    if (!keepCurrent || !wanted || !published || writing.current) return
-    const same =
-      wanted.length === published.length &&
-      wanted.every((entry, index) => sameStack(entry, published[index]))
-    if (same) return
-    const dropped = published.filter(
-      (entry) => !wanted.some((kept) => kept.id === entry.id),
-    )
-    if (dropped.length > 0)
-      setNotice(
-        `${dropped.map((entry) => entry.name).join(', ')} went back to private because it now holds an item that is not public.`,
-      )
-    writing.current = true
-    void write(wanted)
-      .catch(() => {})
-      .finally(() => {
-        writing.current = false
+    if (!uid || privacy !== true) return
+    let active = true
+    void import('@/services/friendKeys')
+      .then((api) => api.loadFriendKeys(uid))
+      .then((keys) => {
+        if (active) setFriends(keys)
       })
-  }, [keepCurrent, wanted, published, write])
+      .catch(() => {
+        if (active) setError('Could not check friends-only items.')
+      })
+    return () => {
+      active = false
+    }
+  }, [uid, privacy])
+
+  const hasShares = !!published?.some(({ id }) => isCategoryShare(id))
+  useEffect(() => {
+    if (!hasShares || hold) return
+    const refresh = () => {
+      if (!document.hidden) void refreshItems(true)
+    }
+    const timer = window.setInterval(refresh, 120_000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [hasShares, hold, refreshItems])
+
+  const allowed = useCallback(
+    (key: WorkItemKey) => {
+      const visible = (key: WorkItemKey) => {
+        const item = items.get(key)
+        if (!item || item.bookmark) return !!catalog?.has(key)
+        if (item.visibility === 'friends')
+          return privacy === true && !!friends?.has(key)
+        return item.visibility === 'public' && item.reviewStatus !== 'rejected'
+      }
+      const item = items.get(key)
+      return (
+        !!item &&
+        visible(key) &&
+        (!isCouncil(item) ||
+          item.members.every(({ ref }) => visible(`${ref.kind}:${ref.id}`)))
+      )
+    },
+    [items, catalog, privacy, friends],
+  )
+
+  const pending = useMemo(
+    () =>
+      new Set(
+        [...items]
+          .filter(
+            ([, item]) =>
+              item.visibility === 'public' && item.reviewStatus === 'pending',
+          )
+          .map(([key]) => key),
+      ),
+    [items],
+  )
+
+  const ready =
+    !!published &&
+    !!catalog &&
+    privacy !== null &&
+    (privacy !== true || !!friends)
+
+  const change = useCallback(
+    async (edit: (latest: PublicStack[]) => PublicStack[]) => {
+      if (writing.current)
+        throw new Error('A stack update is already in progress.')
+      writing.current = true
+      setBusy(true)
+      try {
+        const { changeProfileStacks } = await import('@/services/profileStacks')
+        const saved = await changeProfileStacks(edit)
+        setPublished(saved)
+      } finally {
+        writing.current = false
+        setBusy(false)
+      }
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (!published || writing.current || busy || hold || autoFailed.current)
+      return
+    if (companyOff && published.length) {
+      void change(() => [])
+        .then(() => {
+          setNotice(
+            'Your stacks went back to private because your company switched off public sharing.',
+          )
+        })
+        .catch(() => {
+          autoFailed.current = true
+          setError('Could not turn off your shared stacks.')
+        })
+      return
+    }
+    const legacy = published.filter(({ id }) => !isCategoryShare(id))
+    if (legacy.length) {
+      void change((latest) => latest.filter(({ id }) => isCategoryShare(id)))
+        .then(() => {
+          setNotice(
+            'Your old AI shares were turned off. You can share a stack from the Board.',
+          )
+        })
+        .catch(() => {
+          autoFailed.current = true
+          setError('Could not turn off your old AI shares.')
+        })
+      return
+    }
+    if (!ready || !groups || companyOff) return
+    const changes = new Map<
+      string,
+      { before: PublicStack; after?: PublicStack }
+    >()
+    const dropped: string[] = []
+    for (const before of published) {
+      const group = groups.find(({ id }) => sharedStackId(id) === before.id)
+      const unavailable =
+        group?.keys.find((key) => !allowed(key)) ??
+        before.items.find(
+          (key) =>
+            assignments?.[key] === group?.id && !items.has(key as WorkItemKey),
+        )
+      if (!group || unavailable || group.keys.length > PUBLIC_STACK_ITEMS_MAX) {
+        changes.set(before.id, { before })
+        if (group) {
+          const item = unavailable && items.get(unavailable as WorkItemKey)
+          const reason =
+            item && item.reviewStatus === 'rejected'
+              ? `${item.name} was turned down in review`
+              : unavailable
+                ? `${(item && item.name) || unavailable.split(':').slice(1).join(':')} is no longer public`
+                : 'it has more than 100 items'
+          dropped.push(`${before.name} went back to private because ${reason}.`)
+        }
+        continue
+      }
+      const after = categoryShare(group, group.keys, pending)
+      if (JSON.stringify(after) !== JSON.stringify(before))
+        changes.set(before.id, { before, after })
+    }
+    if (!changes.size) return
+    void change((latest) =>
+      latest.flatMap((entry) => {
+        const update = changes.get(entry.id)
+        if (!update || JSON.stringify(update.before) !== JSON.stringify(entry))
+          return [entry]
+        return update.after ? [update.after] : []
+      }),
+    )
+      .then(() => {
+        if (dropped.length) setNotice(dropped.join(' '))
+      })
+      .catch(() => {
+        autoFailed.current = true
+        setError('Could not update your shared stacks.')
+      })
+  }, [
+    published,
+    groups,
+    ready,
+    hold,
+    busy,
+    allowed,
+    pending,
+    assignments,
+    items,
+    change,
+    companyOff,
+  ])
 
   const isPublic = (id: string) =>
-    (published ?? []).some((entry) => entry.id === id)
+    !!published?.some((stack) => stack.id === sharedStackId(id))
 
-  async function setPublic(id: string, on: boolean) {
-    if (!doc || !published || !keys) return
-    setError('')
-    setBusy(true)
-    try {
-      if (on) {
-        if (published.length >= PUBLIC_STACKS_MAX)
-          throw new Error('You can share at most 12 stacks.')
-        const entry = buildPublicStack(doc, id, pins, keys)
-        if (entry) await write([...published.filter((s) => s.id !== id), entry])
-      } else await write(published.filter((entry) => entry.id !== id))
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : 'Could not change that.',
-      )
-    } finally {
-      setBusy(false)
-    }
+  function checkCanShare(id: string, count: number) {
+    if (!ready) throw new Error('Wait for sharing to finish loading.')
+    if (companyOff) throw new Error('Your company switched off public sharing.')
+    if (count > PUBLIC_STACK_ITEMS_MAX)
+      throw new Error('A shared stack can hold up to 100 items.')
+    if (!isPublic(id) && published!.length >= PUBLIC_STACKS_MAX)
+      throw new Error('You can share at most 12 stacks.')
   }
 
-  /** How many items a stack would show to visitors. */
-  const shownCount = (id: string) =>
-    doc && keys ? (buildPublicStack(doc, id, pins, keys)?.items.length ?? 0) : 0
-  /** Own items on a stack that are not public, so it cannot be shown yet. */
-  const privateKeys = (id: string): string[] =>
-    doc && keys
-      ? Object.entries(doc.placements)
-          .filter(([key, p]) => p.stacks.includes(id) && !keys.has(key))
-          .map(([key]) => key)
-          .sort()
-      : []
-  const hiddenCount = (id: string) => {
-    if (!doc) return 0
-    const total = Object.values(doc.placements).filter((p) =>
-      p.stacks.includes(id),
-    ).length
-    return Math.max(
-      0,
-      total -
-        (keys
-          ? Object.entries(doc.placements).filter(
-              ([key, p]) => p.stacks.includes(id) && keys.has(key),
-            ).length
-          : 0),
-    )
+  async function setPublic(
+    id: string,
+    group?: CategoryGroup,
+    reviewed: ReadonlySet<string> = new Set(),
+  ) {
+    setError('')
+    const target = sharedStackId(id)
+    if (group) checkCanShare(id, group.keys.length)
+    await change((latest) => {
+      const others = latest.filter((entry) => entry.id !== target)
+      if (!group) return others
+      if (others.length >= PUBLIC_STACKS_MAX)
+        throw new Error('You can share at most 12 stacks.')
+      return [
+        ...others,
+        categoryShare(group, group.keys, new Set([...pending, ...reviewed])),
+      ]
+    })
   }
 
   return {
-    ready: published !== null && keys !== null,
+    ready,
     isPublic,
     setPublic,
+    checkCanShare,
+    allowed,
     busy,
+    companyOff,
+    privacy,
+    publicKeys: catalog,
     error,
+    setError,
     notice,
-    shownCount,
-    hiddenCount,
-    privateKeys,
   }
 }
+
+export type StackSharing = ReturnType<typeof usePublicStacks>

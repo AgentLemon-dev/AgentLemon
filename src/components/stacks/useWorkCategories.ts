@@ -9,10 +9,10 @@ export type WorkCategoriesState =
 const reasons: Record<string, string> = {
   blank: 'Enter a name.',
   too_long: 'Use 36 characters or fewer.',
-  reserved: 'That name is used for items with no category.',
-  duplicate: 'You already have a category with that name.',
-  limit: 'You have reached the limit. Delete a category first.',
-  missing: 'That category no longer exists.',
+  reserved: 'That name is used for items with no stack.',
+  duplicate: 'You already have a stack with that name.',
+  limit: 'You have reached the limit. Delete a stack first.',
+  missing: 'That stack no longer exists.',
 }
 
 /** Loads `work_categories` once and applies edits through a transaction. */
@@ -32,7 +32,7 @@ export function useWorkCategories(uid: string | null) {
       if (request.current === mine)
         setState({
           status: 'error',
-          error: 'Your categories could not be loaded.',
+          error: 'Your stacks could not be loaded.',
         })
     }
   }, [])
@@ -51,7 +51,7 @@ export function useWorkCategories(uid: string | null) {
   ): Promise<boolean> {
     setProblem('')
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setProblem('You are offline. Reconnect to change categories.')
+      setProblem('You are offline. Reconnect to change stacks.')
       return false
     }
     try {

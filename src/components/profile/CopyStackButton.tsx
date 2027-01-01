@@ -5,7 +5,14 @@ import { loadCatalog } from '@/lib/publicCatalog'
 import { planStackCopy } from '@/lib/copyStack'
 import type { PublicStack } from '@/lib/profileStacks'
 import { makeCopiesInStacks } from '@/components/stacks/makeCopies'
-import { addStack, APP_DEFAULTS } from '@/lib/stacks'
+import { emptyStacksDoc } from '@/lib/stacks'
+import {
+  addCategory,
+  categoryNameProblem,
+  MAX_CATEGORY_NAME,
+  moveToCategory,
+  type WorkItemKey,
+} from '@/lib/workCategories'
 import { Link } from '@/router/Router'
 import { secondaryButton, textLink } from '../studio/parts'
 
@@ -22,7 +29,6 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [needsSetup, setNeedsSetup] = useState(false)
 
   async function copy() {
     if (!user) {
@@ -31,29 +37,19 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
     }
     setBusy(true)
     setError('')
-    setNeedsSetup(false)
     try {
       const plan = planStackCopy(stack, await loadCatalog())
-      const { stackStore } = await import('@/services/stackStore')
-      let createdId = ''
-      await (
-        await stackStore()
-      ).change((doc) => {
-        const result = addStack(
-          doc,
-          {
-            name: plan.name,
-            app: stack.app,
-            color: stack.color,
-            capabilities: [...APP_DEFAULTS[stack.app].capabilities],
-          },
-          { mode: 'empty' },
-          [],
-          new Date(),
-        )
-        createdId = result.stack.id
-        return result.doc
-      })
+      const { stackStore, workCategoryStore } =
+        await import('@/services/stackStore')
+      const ais = await stackStore()
+      if (!(await ais.load()).doc) {
+        try {
+          await ais.create(emptyStacksDoc(new Date()))
+        } catch (error) {
+          if (!(await ais.load()).doc) throw error
+        }
+      }
+      const categoryStore = await workCategoryStore()
       const { publicCouncils } = await import('@/services/councilPublic')
       const councils: { kind: 'council'; id: string }[] = []
       for (const id of plan.councils)
@@ -62,22 +58,48 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
           () => {},
         )
       const wanted = [...plan.items, ...councils].slice(0, COPY_MAX)
-      const made = await makeCopiesInStacks(user, wanted, [createdId])
+      let name = plan.name
+      let target = ''
+      await categoryStore.change((doc) => {
+        name = plan.name
+        for (
+          let n = 2;
+          categoryNameProblem(doc, name) === 'duplicate' ||
+          categoryNameProblem(doc, name) === 'reserved';
+          n++
+        ) {
+          const suffix = ` (${n})`
+          name =
+            plan.name.slice(0, MAX_CATEGORY_NAME - suffix.length).trimEnd() +
+            suffix
+        }
+        const next = addCategory(doc, name, new Date())
+        target = next.categories.at(-1)!.id
+        return next
+      })
+      const made = await makeCopiesInStacks(user, wanted, [], async (keys) => {
+        await categoryStore.change((doc) =>
+          keys.reduce(
+            (current, key) =>
+              moveToCategory(current, key as WorkItemKey, target, new Date()),
+            doc,
+          ),
+        )
+      })
       const skipped =
         plan.items.length +
         plan.councils.length +
         plan.unavailable -
         made.length
       setDone(
-        `Copied as "${plan.name}" with ${made.length} of your own ${made.length === 1 ? 'copy' : 'copies'}.` +
+        `Copied as "${name}" with ${made.length} of your own ${made.length === 1 ? 'copy' : 'copies'}.` +
           (skipped > 0
             ? ` ${skipped} could not be copied (no longer public).`
             : ''),
       )
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : ''
-      if (/Set up stacks/.test(message)) setNeedsSetup(true)
-      else setError(message || 'Could not copy this stack.')
+      setError(message || 'Could not copy this stack.')
     } finally {
       setBusy(false)
     }
@@ -104,15 +126,6 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
           <Link to="/stacks" className={textLink}>
             Open your stacks
           </Link>
-        </p>
-      )}
-      {needsSetup && (
-        <p role="alert" className="text-sm text-fg-muted">
-          You have no stacks yet.{' '}
-          <Link to="/stacks" className={textLink}>
-            Set up stacks
-          </Link>{' '}
-          first, then copy this one.
         </p>
       )}
       {error && (

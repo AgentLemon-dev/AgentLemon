@@ -6,7 +6,7 @@ The owner (Aidan) approved this feature on 2026-12-05. Add it to README section 
 
 ## What Stacks is
 
-A stack is one AI app the user has (Claude, ChatGPT, Gemini, Cursor, Codex, anything) plus the list of the user's own skills, agents and councils that this AI covers. The page lives at `/stacks`.
+The current product is specified in [Stacks](../docs/STACKS.md). This historical build brief describes the AI coverage layer. In the site, a stack is a work category such as Finance classes or Job search. The connector and the storage contract below use the original term for an AI’s coverage list.
 
 1. Auto-fill. When the user saves something from a chat through the connector, it lands in the stack for the AI it came from. Saved from Claude goes to the Claude stack, with no clicks.
 2. Move by hand. The user drags an item to another stack ("swish it"), or uses a "Move to" menu. A hand move always beats a rule. An item can sit in more than one stack ("Keep in Claude too").

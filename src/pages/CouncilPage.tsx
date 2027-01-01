@@ -298,7 +298,7 @@ export default function CouncilPage() {
           setShare(null)
           go('/councils/' + created + '?mine=1', { replace: true })
           return moved.deleted
-            ? `Shared at its new web address, ${created}. Its stacks and category moved with it.`
+            ? `Shared at its new web address, ${created}. Its stack and AI coverage moved with it.`
             : `Shared at ${created}. ${moved.note ?? ''}`
         }),
     )
