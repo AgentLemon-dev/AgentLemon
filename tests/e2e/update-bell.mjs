@@ -1,7 +1,9 @@
 // Run against the emulator preview with Auth and Firestore emulators running.
-// Pins a public skill from its page, makes the pin look one version old, and
-// checks the bell: badge, Copy prompt, Keep. Shots go to AGENTLEMON_SHOTS.
+// Seeds an old bookmark (the site no longer makes them), makes it look one
+// version old, and checks the bell: badge, Copy prompt, Keep. Shots go to
+// AGENTLEMON_SHOTS.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
@@ -21,9 +23,13 @@ const db = getFirestore(app)
 const password = 'a-practice-password'
 const T = '2026-12-12T00:00:00.000Z'
 const skillId = 'binomial-option-pricing'
+// The version the site serves, from the catalog the preview was built with.
+const published = JSON.parse(
+  readFileSync(new URL('../../public/skills.json', import.meta.url)),
+).skills.find((skill) => skill.id === skillId)
 
 for (const width of [1440, 375]) {
-  test(`Pin a skill and see its update in the bell at ${width}px`, async (t) => {
+  test(`An old bookmark's update shows in the bell at ${width}px`, async (t) => {
     const browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL,
     })
@@ -66,6 +72,7 @@ for (const width of [1440, 375]) {
     page.on('pageerror', (error) => errors.push(error.message))
 
     await page.goto(`${preview}/skills/new`)
+    await page.getByRole('checkbox', { name: /13 or older/ }).check()
     await page.locator('input[type=email]').fill(`${handle}@example.com`)
     await page.locator('input[type=password]').fill(password)
     await page.locator('button[type=submit]').click()
@@ -77,33 +84,19 @@ for (const width of [1440, 375]) {
     await bell.waitFor()
     assert.equal(await bell.getAttribute('aria-label'), 'Updates, nothing new')
 
-    // Pin from the skill page.
-    await page.getByRole('button', { name: 'Add to stack' }).first().click()
-    await page.getByRole('button', { name: /Claude/ }).click()
-    await page.getByText(/Pinned at v/).waitFor()
-    const pins = (await db.doc(`users/${uid}/private/stack_pins`).get()).data()
-    const pin = pins.pins[`skill:${skillId}`]
-    assert.deepEqual(pin.stacks, ['claude'])
-    assert.ok(pin.version && pin.author && pin.name)
-
-    // The pin shows on the Stacks page (Your AIs view) and on its stack's settings page.
-    await page.goto(`${preview}/stacks?layout=ais`)
-    await page.getByRole('heading', { name: 'Pinned from others' }).waitFor()
-    await page.getByRole('link', { name: pin.name }).waitFor()
-    if (shots)
-      await page.screenshot({
-        path: `${shots}/pinned-board-${width}.png`,
-        fullPage: true,
-      })
-    await page.goto(`${preview}/stacks/claude`)
-    await page.getByRole('heading', { name: 'Pinned from others' }).waitFor()
-    // The brief preview matches what the connector sends.
-    await page.getByText(`skill ${skillId}@${pin.version}`).waitFor()
-    if (shots)
-      await page.screenshot({
-        path: `${shots}/pinned-settings-${width}.png`,
-        fullPage: true,
-      })
+    // Seed a legacy bookmark (new saves from item pages make private copies).
+    const pin = {
+      version: published.version,
+      name: 'Binomial option pricing',
+      author: 'AgentLemon',
+      stacks: ['claude'],
+      pinned_at: T,
+    }
+    await db.doc(`users/${uid}/private/stack_pins`).set({
+      stack_pins_schema_version: 1,
+      updated_at: T,
+      pins: { [`skill:${skillId}`]: pin },
+    })
 
     // Make the pin one version old, as if the author had just published.
     await db.doc(`users/${uid}/private/stack_pins`).update({
@@ -180,14 +173,6 @@ for (const width of [1440, 375]) {
     await panel.getByText(/Nothing new/).waitFor()
     const kept = (await db.doc(`users/${uid}/private/stack_pins`).get()).data()
     assert.equal(kept.pins[`skill:${skillId}`].dismissed_version, pin.version)
-    // Remove it from the stack's settings page.
-    await page.goto(`${preview}/stacks/claude`)
-    await page.getByRole('button', { name: /^Remove / }).click()
-    await page
-      .getByRole('heading', { name: 'Pinned from others' })
-      .waitFor({ state: 'detached' })
-    const gone = (await db.doc(`users/${uid}/private/stack_pins`).get()).data()
-    assert.equal(gone.pins[`skill:${skillId}`], undefined)
     assert.deepEqual(errors, [])
   })
 }

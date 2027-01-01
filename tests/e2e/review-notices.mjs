@@ -62,6 +62,7 @@ for (const width of [1440, 375]) {
     page.on('pageerror', (error) => errors.push(error.message))
 
     await page.goto(`${preview}/skills/new`)
+    await page.getByRole('checkbox', { name: /13 or older/ }).check()
     await page.locator('input[type=email]').fill(`${handle}@example.com`)
     await page.locator('input[type=password]').fill(password)
     await page.locator('button[type=submit]').click()
@@ -72,7 +73,7 @@ for (const width of [1440, 375]) {
     await page.getByRole('button', { name: 'Updates, 1 new' }).click()
     const panel = page.getByRole('dialog', { name: 'Updates' })
     await panel.getByText(id).waitFor()
-    await panel.getByText(/was approved and is public/).waitFor()
+    await panel.getByText(/is public and shows Pending verification/).waitFor()
     if (shots)
       await page.screenshot({ path: `${shots}/notice-open-${width}.png` })
 

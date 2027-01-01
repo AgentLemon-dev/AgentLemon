@@ -91,7 +91,10 @@ for (const device of ['iPhone 13', 'Pixel 7']) {
     await page.getByText('chatgpt.com', { exact: true }).waitFor()
     // Untick save so we can check the choice survives the round trip.
     await page.getByLabel(/save private items/).uncheck()
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: 'Sign in', exact: true })
+      .click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('checkbox', { name: /13 or older/ }).check()
     await dialog.getByRole('button', { name: 'Continue with Google' }).click()
