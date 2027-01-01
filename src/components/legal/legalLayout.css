@@ -1,0 +1,10 @@
+@media (width >= 48rem) {
+  /* Cap reading lines while tables use the whole panel. */
+  .legal-document > :is(p, ul, ol) {
+    max-width: min(84ch, 46rem);
+  }
+
+  .legal-document th:first-child {
+    width: 36%;
+  }
+}

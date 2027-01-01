@@ -225,13 +225,19 @@ export function ChatComposer({
   }
 
   return (
-    <form onSubmit={send} className="space-y-2 border-t border-line pt-3">
-      <label htmlFor="room-message" className="block font-medium">
+    <form
+      onSubmit={send}
+      className="room-composer shrink-0 space-y-2 border-t border-line pt-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-3 md:gap-y-1 md:space-y-0 md:border-t-0 md:pt-0"
+    >
+      <label
+        htmlFor="room-message"
+        className="block font-medium md:col-start-1 md:row-start-1"
+      >
         Message
       </label>
       <textarea
         id="room-message"
-        className={`${inputClass(count > MAX_MESSAGE_LENGTH)} min-h-20 resize-y py-2.5`}
+        className={`${inputClass(count > MAX_MESSAGE_LENGTH)} min-h-20 resize-y py-2.5 md:col-start-1 md:row-start-2 md:min-h-16`}
         value={text}
         onChange={(event) => setText(event.target.value)}
         maxLength={MAX_MESSAGE_LENGTH * 2}
@@ -240,8 +246,8 @@ export function ChatComposer({
         disabled={sending}
         rows={2}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-x-3 text-xs text-fg-muted">
+      <div className="room-composer-controls flex flex-wrap items-center justify-between gap-2 md:contents">
+        <div className="flex min-w-0 flex-wrap gap-x-3 text-xs text-fg-muted md:col-start-2 md:row-start-1 md:justify-end md:self-end">
           <span
             id="room-count"
             className={
@@ -258,7 +264,7 @@ export function ChatComposer({
                 : 'Slow mode off'}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="room-composer-actions flex shrink-0 items-center gap-2 md:col-start-2 md:row-start-2 md:justify-end md:self-end">
           <button
             type="button"
             className={secondaryButton}
@@ -297,12 +303,12 @@ export function ChatComposer({
         />
       )}
       {count > MAX_MESSAGE_LENGTH && (
-        <p className="text-danger-text">
+        <p className="text-danger-text md:col-span-full">
           Shorten your message to {MAX_MESSAGE_LENGTH} characters.
         </p>
       )}
       {error && (
-        <p className="text-danger-text" role="alert">
+        <p className="text-danger-text md:col-span-full" role="alert">
           {error}
         </p>
       )}

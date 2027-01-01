@@ -97,6 +97,9 @@ test('nothing is wider than a phone screen', async (t) => {
         await page.goto(`${preview}/skills/new`)
         await page.locator('input[type=email]').fill(email)
         await page.locator('input[type=password]').fill(password)
+        await page
+          .getByRole('checkbox', { name: /I agree to the Terms/ })
+          .check()
         await page.locator('button[type=submit]').click()
         await page.locator('[data-bottom-tabs] a[href="/me"]').waitFor()
       }
