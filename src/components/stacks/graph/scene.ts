@@ -1833,6 +1833,7 @@ export class GraphScene {
         )
         ctx.globalCompositeOperation = 'source-over'
       }
+      if (item.item?.pending && !sel) ctx.setLineDash([4, 3])
       box(
         item,
         rgba(
@@ -1843,9 +1844,10 @@ export class GraphScene {
           ? rgba(this.colors.text, 0.95)
           : rel
             ? rgba(hub.color, 1)
-            : rgba(this.colors.text, 0.16),
+            : rgba(this.colors.text, item.item?.pending ? 0.32 : 0.16),
         sel ? 1.6 : 1,
       )
+      if (item.item?.pending && !sel) ctx.setLineDash([])
       const x0 = item.x - item.w / 2
       this.shape(item.item!.kind, x0 + 15, item.y, 4.6)
       ctx.fillStyle = rgba(item.color, 1)

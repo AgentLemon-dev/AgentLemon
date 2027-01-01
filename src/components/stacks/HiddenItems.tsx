@@ -3,6 +3,7 @@ import { cn, primaryButtonClass, secondaryButtonClass } from '@/components/ui'
 import type { WorkItemKey, WorkItemPlacement } from '@/lib/workCategories'
 import { Dialog } from './parts'
 import type { LoadedItem } from './useStacks'
+import type { WaitingDisplayItem } from './useWaitingItems'
 
 export function hiddenItemCount(count: number) {
   return `${count} ${count === 1 ? 'item' : 'items'}`
@@ -11,6 +12,7 @@ export function hiddenItemCount(count: number) {
 export function HideItemsDialog({
   items,
   byKey,
+  waitingByKey,
   sharedNames,
   waitingForShares,
   busy,
@@ -20,6 +22,7 @@ export function HideItemsDialog({
 }: {
   items: readonly WorkItemPlacement[]
   byKey: ReadonlyMap<WorkItemKey, LoadedItem>
+  waitingByKey?: ReadonlyMap<WorkItemKey, WaitingDisplayItem>
   sharedNames: readonly string[]
   waitingForShares: boolean
   busy: boolean
@@ -27,7 +30,10 @@ export function HideItemsDialog({
   onClose: () => void
   onHide: () => void
 }) {
-  const single = items.length === 1 ? byKey.get(items[0][0]) : null
+  const single =
+    items.length === 1
+      ? (byKey.get(items[0][0]) ?? waitingByKey?.get(items[0][0]))
+      : null
   return (
     <Dialog
       title={`Hide ${hiddenItemCount(items.length)} from Stacks?`}
@@ -88,6 +94,7 @@ export function HideItemsDialog({
 export function HiddenItemsDialog({
   keys,
   byKey,
+  waitingByKey,
   busy,
   problem,
   onClose,
@@ -96,6 +103,7 @@ export function HiddenItemsDialog({
 }: {
   keys: readonly WorkItemKey[]
   byKey: ReadonlyMap<WorkItemKey, LoadedItem>
+  waitingByKey?: ReadonlyMap<WorkItemKey, WaitingDisplayItem>
   busy: boolean
   problem: string
   onClose: () => void
@@ -124,7 +132,7 @@ export function HiddenItemsDialog({
     >
       <ul className="divide-y divide-line">
         {keys.map((key) => {
-          const item = byKey.get(key)
+          const item = byKey.get(key) ?? waitingByKey?.get(key)
           if (!item) return null
           return (
             <li
@@ -133,7 +141,10 @@ export function HiddenItemsDialog({
             >
               <div className="min-w-0">
                 <p className="break-words font-medium text-fg">{item.name}</p>
-                <p className="text-xs capitalize text-fg-muted">{item.kind}</p>
+                <p className="text-xs capitalize text-fg-muted">
+                  {item.kind}
+                  {waitingByKey?.has(key) && ' · Pending verification'}
+                </p>
               </div>
               <button
                 type="button"

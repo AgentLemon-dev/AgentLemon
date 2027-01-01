@@ -158,8 +158,9 @@ async function currentVersion(ref: ItemRef): Promise<string> {
 export async function saveCouncil(
   sourceId: string,
   rename?: string,
+  resolved?: Awaited<ReturnType<typeof publicCouncil>>,
 ): Promise<string> {
-  const { council, items } = await publicCouncil(sourceId)
+  const { council, items } = resolved ?? (await publicCouncil(sourceId))
   const councilCopy = copyId(council.id)
   const head = copyKey('council', councilCopy)
   const added: Partial<Record<CopyKey, SavedCopy>> = {

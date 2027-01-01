@@ -24,6 +24,7 @@ import { StackGraph } from './graph/StackGraph'
 import type { GraphData } from './graph/types'
 import { ShareStackDialog, type ShareAttempt } from './ShareStackDialog'
 import { usePublicStacks } from './usePublicStacks'
+import { useWaitingItems } from './useWaitingItems'
 import { cn, primaryButtonClass, secondaryButtonClass } from '@/components/ui'
 import { Link } from '@/router/Router'
 import { placementOf } from '@/lib/stacks'
@@ -33,12 +34,16 @@ import {
   categoryNameProblem,
   deleteCategory,
   groupItems,
+  hideWaitingItems,
   hideWorkItems,
   isWorkItemHidden,
   MAX_CATEGORIES,
   MAX_CATEGORY_NAME,
   moveToCategory,
+  moveWaitingItem,
+  removeWaitingItem,
   renameCategory,
+  restoreWaitingItems,
   restoreWorkItems,
   UNSORTED,
   workItemKey,
@@ -114,12 +119,24 @@ export function WorkCategories({
     () => new Map(items.map((item) => [workItemKey(item.kind, item.id), item])),
     [items],
   )
+  const waitingState = useWaitingItems(ready, categories.applyDoc, refreshItems)
+  const waitingByKey = useMemo(
+    () => new Map(waitingState.waiting.map((w) => [w.key, w])),
+    [waitingState.waiting],
+  )
+  const visibleWaiting = useMemo(
+    () => waitingState.waiting.filter((w) => !w.hidden),
+    [waitingState.waiting],
+  )
   const hiddenKeys = useMemo(
     () =>
       ready
-        ? [...byKey.keys()].filter((key) => isWorkItemHidden(ready, key))
+        ? [
+            ...[...byKey.keys()].filter((key) => isWorkItemHidden(ready, key)),
+            ...waitingState.waiting.filter((w) => w.hidden).map((w) => w.key),
+          ]
         : [],
-    [ready, byKey],
+    [ready, byKey, waitingState.waiting],
   )
   const groups = useMemo(() => {
     if (!ready) return null
@@ -128,6 +145,18 @@ export function WorkCategories({
       ? grouped
       : [...grouped, { id: UNSORTED, name: 'No stack', keys: [] }]
   }, [ready, items])
+  const displayGroups = useMemo(() => {
+    if (!groups) return null
+    if (!visibleWaiting.length) return groups
+    return groups.map((group) => {
+      const extra = visibleWaiting
+        .filter((w) => w.category === group.id)
+        .map((w) => w.key)
+      return extra.length
+        ? { ...group, keys: [...group.keys, ...extra] }
+        : group
+    })
+  }, [groups, visibleWaiting])
   const sharing = usePublicStacks(
     groups,
     byKey,
@@ -136,16 +165,27 @@ export function WorkCategories({
   )
   const graphData: GraphData = useMemo(
     () => ({
-      categories: (groups ?? []).map(({ id, name }) => ({ id, name })),
-      items: (groups ?? []).flatMap((group) =>
+      categories: (displayGroups ?? []).map(({ id, name }) => ({ id, name })),
+      items: (displayGroups ?? []).flatMap((group) =>
         group.keys.map((key) => {
-          const item = byKey.get(key)!
+          const item = byKey.get(key)
+          if (item) {
+            return {
+              key,
+              name: item.name,
+              kind: item.kind,
+              category: group.id,
+              ais: coveredBy(doc, key),
+            }
+          }
+          const waiting = waitingByKey.get(key)!
           return {
             key,
-            name: item.name,
-            kind: item.kind,
+            name: waiting.name,
+            kind: waiting.kind,
             category: group.id,
-            ais: coveredBy(doc, key),
+            ais: [],
+            pending: true,
           }
         }),
       ),
@@ -157,11 +197,13 @@ export function WorkCategories({
           .trim(),
       })),
     }),
-    [groups, byKey, doc],
+    [displayGroups, byKey, waitingByKey, doc],
   )
   const currentFilter =
     filter === '' || doc.stacks.some(({ id }) => id === filter) ? filter : '*'
   const matches = (key: WorkItemKey) => {
+    if (waitingByKey.has(key))
+      return currentFilter === '*' || currentFilter === ''
     const ais = coveredBy(doc, key)
     return (
       currentFilter === '*' ||
@@ -171,7 +213,8 @@ export function WorkCategories({
   const visibleKeys = groups?.flatMap(({ keys }) => keys) ?? []
   const total = visibleKeys.length
   const matched = visibleKeys.filter(matches).length
-  const categoryOf = (key: WorkItemKey) => ready?.by_item[key] ?? UNSORTED
+  const categoryOf = (key: WorkItemKey) =>
+    waitingByKey.get(key)?.category ?? ready?.by_item[key] ?? UNSORTED
 
   function restoreFocus() {
     requestAnimationFrame(() => {
@@ -200,9 +243,20 @@ export function WorkCategories({
   async function confirmHide() {
     if (!hideRequest || visibilityBusy) return
     setVisibilityBusy(true)
-    const saved = await categories.change((current) =>
-      hideWorkItems(current, hideRequest, new Date()),
+    const ownedPlacements = hideRequest.filter(
+      ([key]) => !waitingByKey.has(key),
     )
+    const waitingKeys = hideRequest
+      .filter(([key]) => waitingByKey.has(key))
+      .map(([key]) => key)
+    const saved = await categories.change((current) => {
+      let next = current
+      if (ownedPlacements.length)
+        next = hideWorkItems(next, ownedPlacements, new Date())
+      if (waitingKeys.length)
+        next = hideWaitingItems(next, waitingKeys, new Date())
+      return next
+    })
     if (saved) {
       focusUndo.current = true
       setUndo(hideRequest)
@@ -217,9 +271,18 @@ export function WorkCategories({
   ) {
     if (visibilityBusy) return
     setVisibilityBusy(true)
-    const saved = await categories.change((current) =>
-      restoreWorkItems(current, placements, new Date()),
+    const ownedPlacements = placements.filter(([key]) => !waitingByKey.has(key))
+    const waitingPlacements = placements.filter(([key]) =>
+      waitingByKey.has(key),
     )
+    const saved = await categories.change((current) => {
+      let next = current
+      if (ownedPlacements.length)
+        next = restoreWorkItems(next, ownedPlacements, new Date())
+      if (waitingPlacements.length)
+        next = restoreWaitingItems(next, waitingPlacements, new Date())
+      return next
+    })
     if (saved) {
       const shown = new Set(placements.map(([key]) => key))
       const remaining = hiddenKeys.filter((key) => !shown.has(key))
@@ -263,11 +326,13 @@ export function WorkCategories({
 
   async function saveMove(key: WorkItemKey, target: string) {
     const ok = await categories.change((current) =>
-      moveToCategory(current, key, target, new Date()),
+      waitingByKey.has(key)
+        ? moveWaitingItem(current, key, target, new Date())
+        : moveToCategory(current, key, target, new Date()),
     )
     if (ok)
       setAnnouncement(
-        `Moved ${byKey.get(key)?.name ?? key} to ${groups?.find(({ id }) => target === id)?.name}.`,
+        `Moved ${byKey.get(key)?.name ?? waitingByKey.get(key)?.name ?? key} to ${displayGroups?.find(({ id }) => target === id)?.name}.`,
       )
     return ok
   }
@@ -281,6 +346,14 @@ export function WorkCategories({
       if (!adding && sharing.isPublic(id)) {
         await sharing.setPublic(id)
         return
+      }
+      if (
+        visibleWaiting.some((w) => w.category === id) ||
+        (adding && waitingByKey.has(adding))
+      ) {
+        throw new Error(
+          "You can't share this stack while an item in it is still waiting for its check.",
+        )
       }
       const keys = [...new Set([...group.keys, ...(adding ? [adding] : [])])]
       sharing.checkCanShare(id, keys.length)
@@ -327,7 +400,9 @@ export function WorkCategories({
     if (!focusMove) return
     const [key, target] = focusMove
     if (
-      !groups?.some((group) => group.id === target && group.keys.includes(key))
+      !displayGroups?.some(
+        (group) => group.id === target && group.keys.includes(key),
+      )
     )
       return
     // The old dialog restores focus when it closes. Wait for the destination
@@ -343,7 +418,7 @@ export function WorkCategories({
       setFocusMove(null)
     })
     return () => cancelAnimationFrame(frame)
-  }, [focusMove, groups])
+  }, [focusMove, displayGroups])
 
   function showItem(key: WorkItemKey, move = false) {
     returnFocus.current = document.activeElement as HTMLElement
@@ -352,7 +427,9 @@ export function WorkCategories({
   }
 
   const activeItem = open && byKey.get(open)
-  const moveItemName = moving && byKey.get(moving)?.name
+  const activeWaiting = !activeItem && open ? waitingByKey.get(open) : undefined
+  const moveItemName =
+    moving && (byKey.get(moving)?.name ?? waitingByKey.get(moving)?.name)
   const selectedAi = doc.stacks.find(({ id }) => id === currentFilter)
   const setupAi = (action: () => void) => {
     setAiSettings(false)
@@ -459,6 +536,7 @@ export function WorkCategories({
           : currentFilter === ''
             ? `${matched} of ${total} items have no AI yet`
             : hiddenItemCount(total)}
+        {visibleWaiting.length > 0 && `, ${visibleWaiting.length} waiting`}
         {hiddenKeys.length > 0 && `, ${hiddenKeys.length} hidden`}
       </p>
       {((categories.problem && !hideRequest && !showHidden) ||
@@ -467,6 +545,22 @@ export function WorkCategories({
           {(!hideRequest && !showHidden && categories.problem) || sharing.error}
         </p>
       )}
+      {waitingState.notices.map((msg, index) => (
+        <div
+          key={msg}
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-fg"
+        >
+          <span>{msg}</span>
+          <button
+            type="button"
+            onClick={() => waitingState.dismissNotice(index)}
+            className="shrink-0 font-semibold text-fg underline underline-offset-4"
+          >
+            Dismiss
+          </button>
+        </div>
+      ))}
       {undo && (
         <div className="flex flex-wrap items-center gap-2 border border-line bg-surface px-3 py-2 text-sm">
           <p role="status">
@@ -503,11 +597,12 @@ export function WorkCategories({
           </button>
         </div>
       )}
-      {groups &&
+      {displayGroups &&
         (layout === 'board' ? (
           <StackBoard
-            groups={groups}
+            groups={displayGroups}
             items={byKey}
+            waitingItems={waitingByKey}
             ais={doc.stacks}
             coverage={(key) => coveredBy(doc, key)}
             matches={matches}
@@ -546,21 +641,88 @@ export function WorkCategories({
           onClose={() => setOpen(null)}
         />
       )}
-      {moving && moveItemName && groups && (
+      {activeWaiting && ready && open && (
+        <Dialog
+          title={activeWaiting.name}
+          caption={
+            <span className="capitalize">
+              {activeWaiting.kind} · Pending verification
+            </span>
+          }
+          onClose={() => setOpen(null)}
+          size="sm"
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const key = open
+                  setOpen(null)
+                  void categories.change((current) =>
+                    removeWaitingItem(current, key, new Date()),
+                  )
+                }}
+                className={secondaryButtonClass}
+              >
+                Remove
+              </button>
+              <button
+                type="button"
+                onClick={() => requestHide([open])}
+                className={secondaryButtonClass}
+              >
+                Hide from Stacks
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(null)}
+                className={secondaryButtonClass}
+              >
+                Done
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-fg-muted">
+              Waiting for AgentLemon&apos;s check. Your AIs can&apos;t load or
+              run this item until it passes.
+            </p>
+            <label className="block">
+              <span className="text-sm font-medium text-fg">Stack</span>
+              <select
+                value={categoryOf(open)}
+                onChange={(event) => void moveItem(open, event.target.value)}
+                data-autofocus
+                className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-fg"
+              >
+                <option value={UNSORTED}>No stack</option>
+                {workStacks(ready).map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </Dialog>
+      )}
+      {moving && moveItemName && displayGroups && (
         <Dialog
           title={`Move ${moveItemName}`}
           size="sm"
           onClose={() => setMoving(null)}
         >
           <div className="grid gap-2">
-            {groups.map(({ id, name }) => (
+            {displayGroups.map(({ id, name }) => (
               <button
                 type="button"
                 key={id}
                 className={secondaryButtonClass}
                 disabled={categoryOf(moving) === id}
                 data-autofocus={
-                  groups.find(({ id }) => categoryOf(moving) !== id)?.id === id
+                  displayGroups.find(({ id }) => categoryOf(moving) !== id)
+                    ?.id === id
                     ? ''
                     : undefined
                 }
@@ -583,6 +745,7 @@ export function WorkCategories({
         <HideItemsDialog
           items={hideRequest}
           byKey={byKey}
+          waitingByKey={waitingByKey}
           sharedNames={sharedNames}
           busy={visibilityBusy}
           waitingForShares={waitingForShares}
@@ -595,6 +758,7 @@ export function WorkCategories({
         <HiddenItemsDialog
           keys={hiddenKeys}
           byKey={byKey}
+          waitingByKey={waitingByKey}
           busy={visibilityBusy}
           problem={categories.problem}
           showAllButton={showAllButton}

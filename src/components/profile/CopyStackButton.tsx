@@ -1,16 +1,21 @@
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { loadCatalog } from '@/lib/publicCatalog'
-import { planStackCopy } from '@/lib/copyStack'
+import { formatCopyStackMessage } from '@/lib/copyStack'
+import { parseKey } from '@/lib/profileSaves'
 import type { PublicStack } from '@/lib/profileStacks'
-import { makePrivateCopies } from '@/components/stacks/makeCopies'
+import {
+  makePrivateCopies,
+  type CopyRequest,
+} from '@/components/stacks/makeCopies'
 import { emptyStacksDoc } from '@/lib/stacks'
 import {
   addCategory,
+  addWaitingItem,
   categoryNameProblem,
   MAX_CATEGORY_NAME,
   moveToCategory,
+  workItemKey,
   type WorkItemKey,
 } from '@/lib/workCategories'
 import { Link } from '@/router/Router'
@@ -21,8 +26,8 @@ const COPY_MAX = 100
 
 /**
  * "Copy to my stacks" for someone else's public stack. Makes a new stack of
- * the visitor's own and pins the stack's public items to it, credited to their
- * authors. Needs stacks to be set up already.
+ * the visitor's own, copies verified items right away, and puts items still
+ * waiting for their check on hold inside the stack.
  */
 export function CopyStackButton({ stack }: { stack: PublicStack }) {
   const { user, openSignIn } = useAuth()
@@ -38,30 +43,78 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
     setBusy(true)
     setError('')
     try {
-      const plan = planStackCopy(stack, await loadCatalog())
-      const { stackStore, workCategoryStore } =
-        await import('@/services/stackStore')
-      const ais = await stackStore()
+      const [
+        { stackStore, workCategoryStore },
+        { checkLiveItemStatus, loadLiveCheckContext },
+      ] = await Promise.all([
+        import('@/services/stackStore'),
+        import('@/services/stackCopyStatus'),
+      ])
+      const [ais, categoryStore, context] = await Promise.all([
+        stackStore(),
+        workCategoryStore(),
+        loadLiveCheckContext(),
+      ])
       if (!(await ais.load()).doc) {
         try {
           await ais.create(emptyStacksDoc(new Date()))
-        } catch (error) {
-          if (!(await ais.load()).doc) throw error
+        } catch (err) {
+          if (!(await ais.load()).doc) throw err
         }
       }
-      const categoryStore = await workCategoryStore()
-      const { publicCouncils } = await import('@/services/councilPublic')
-      const councils: { kind: 'council'; id: string }[] = []
-      for (const id of plan.councils)
-        await publicCouncils.get(id).then(
-          () => councils.push({ kind: 'council', id }),
-          () => {},
-        )
-      const wanted = [...plan.items, ...councils].slice(0, COPY_MAX)
-      let name = plan.name
+
+      const rawKeys = stack.items.slice(0, COPY_MAX)
+      const pendingSet = new Set(stack.pending ?? [])
+      const checked = await Promise.all(
+        rawKeys.map(async (key) => {
+          const parsed = parseKey(key)
+          if (!parsed) return null
+          return {
+            key,
+            checked: await checkLiveItemStatus(parsed.kind, parsed.id, {
+              inStackPending: pendingSet.has(key),
+              seenPublicBefore: false,
+              context,
+            }),
+          }
+        }),
+      )
+
+      const readyRequests: CopyRequest[] = []
+      const waitingEntries: { key: WorkItemKey; seenPublic: boolean }[] = []
+      const unverifiedNames: string[] = []
+      const unavailableNames: string[] = []
+      let unnamedUnavailableCount = 0
+
+      for (const entry of checked) {
+        if (!entry) {
+          unnamedUnavailableCount++
+          continue
+        }
+        const { kind, id, result, manifest, council } = entry.checked
+        const wKey = workItemKey(kind, id)
+        if (result.status === 'verified') {
+          readyRequests.push({ kind, id, manifest, council })
+        } else if (result.status === 'pending') {
+          waitingEntries.push({ key: wKey, seenPublic: result.seenPublic })
+        } else if (result.status === 'unknown') {
+          waitingEntries.push({
+            key: wKey,
+            seenPublic: false,
+          })
+        } else if (result.status === 'unverified') {
+          unverifiedNames.push(result.name)
+        } else {
+          if (result.name) unavailableNames.push(result.name)
+          else unnamedUnavailableCount++
+        }
+      }
+
+      const baseName = stack.name.slice(0, MAX_CATEGORY_NAME)
+      let name = baseName
       let target = ''
       await categoryStore.change((doc) => {
-        name = plan.name
+        name = baseName
         for (
           let n = 2;
           categoryNameProblem(doc, name) === 'duplicate' ||
@@ -70,32 +123,49 @@ export function CopyStackButton({ stack }: { stack: PublicStack }) {
         ) {
           const suffix = ` (${n})`
           name =
-            plan.name.slice(0, MAX_CATEGORY_NAME - suffix.length).trimEnd() +
+            baseName.slice(0, MAX_CATEGORY_NAME - suffix.length).trimEnd() +
             suffix
         }
-        const next = addCategory(doc, name, new Date())
+        let next = addCategory(doc, name, new Date())
         target = next.categories.at(-1)!.id
+        for (const wait of waitingEntries)
+          next = addWaitingItem(
+            next,
+            wait.key,
+            target,
+            wait.seenPublic,
+            new Date(),
+          )
         return next
       })
-      const made = await makePrivateCopies(user, wanted, async (keys) => {
-        await categoryStore.change((doc) =>
-          keys.reduce(
-            (current, key) =>
-              moveToCategory(current, key as WorkItemKey, target, new Date()),
-            doc,
-          ),
-        )
-      })
-      const skipped =
-        plan.items.length +
-        plan.councils.length +
-        plan.unavailable -
-        made.length
+
+      const made =
+        readyRequests.length > 0
+          ? await makePrivateCopies(user, readyRequests, async (keys) => {
+              await categoryStore.change((doc) =>
+                keys.reduce(
+                  (current, key) =>
+                    moveToCategory(
+                      current,
+                      key as WorkItemKey,
+                      target,
+                      new Date(),
+                    ),
+                  doc,
+                ),
+              )
+            })
+          : []
+
       setDone(
-        `Copied as "${name}" with ${made.length} of your own ${made.length === 1 ? 'copy' : 'copies'}.` +
-          (skipped > 0
-            ? ` ${skipped} could not be copied (no longer public).`
-            : ''),
+        formatCopyStackMessage({
+          name,
+          readyCount: made.length,
+          waitingCount: waitingEntries.length,
+          unverifiedNames,
+          unavailableNames,
+          unnamedUnavailableCount,
+        }),
       )
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : ''

@@ -2,22 +2,30 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   addCategory,
+  addWaitingItem,
   CategoryError,
   categoryNameProblem,
+  claimWaitingItem,
   deleteCategory,
   emptyWorkCategories,
   groupItems,
+  hideWaitingItems,
   hideWorkItems,
   isWorkItemHidden,
+  markWaitingSeenPublic,
   MAX_ASSIGNMENTS,
   MAX_CATEGORIES,
   moveToCategory,
+  moveWaitingItem,
   normalizeCategoryName,
   readWorkCategories,
+  removeWaitingItem,
   renameCategory,
   renameWorkItem,
+  restoreWaitingItems,
   restoreWorkItems,
   UNSORTED,
+  waitingItems,
   workStacks,
 } from '../src/lib/workCategories'
 
@@ -267,4 +275,88 @@ test('legacy connector addresses fit in a hidden marker without colliding', () =
   assert.equal(isWorkItemHidden(renamed, 'skill:short-address'), true)
   assert.equal(isWorkItemHidden(renamed, b), true)
   assert.equal(isWorkItemHidden(renamed, a), false)
+})
+
+test('waiting markers stay valid, are ignored by groupItems, and support move/hide/delete/claim', () => {
+  let doc = addWaitingItem(base(), 'skill:pending-a', 'c1', false, now)
+  doc = addWaitingItem(doc, 'agent:pending-b', UNSORTED, true, now)
+  assert.ok(readWorkCategories(doc))
+  // Older readers ignore waiting markers because they are not in owned items.
+  assert.deepEqual(groupItems(doc, []), [
+    { id: 'c1', name: 'Marketing', keys: [] },
+  ])
+  assert.deepEqual(
+    waitingItems(doc).map((w) => [w.key, w.category, w.seenPublic, w.hidden]),
+    [
+      ['skill:pending-a', 'c1', false, false],
+      ['agent:pending-b', UNSORTED, true, false],
+    ],
+  )
+
+  // Upgrading never-seen-public -> seen-public preserves category.
+  doc = markWaitingSeenPublic(doc, 'skill:pending-a', now)
+  const upgraded = waitingItems(doc).find((w) => w.key === 'skill:pending-a')!
+  assert.equal(upgraded.seenPublic, true)
+  assert.equal(upgraded.category, 'c1')
+
+  // Moving to No stack and hiding/restoring works.
+  doc = moveWaitingItem(doc, 'skill:pending-a', UNSORTED, now)
+  assert.equal(
+    waitingItems(doc).find((w) => w.key === 'skill:pending-a')?.category,
+    UNSORTED,
+  )
+  doc = hideWaitingItems(doc, ['skill:pending-a'], now)
+  assert.equal(
+    waitingItems(doc).find((w) => w.key === 'skill:pending-a')?.hidden,
+    true,
+  )
+  doc = restoreWaitingItems(doc, [['skill:pending-a', 'c1']], now)
+  assert.equal(
+    waitingItems(doc).find((w) => w.key === 'skill:pending-a')?.hidden,
+    false,
+  )
+  assert.equal(
+    waitingItems(doc).find((w) => w.key === 'skill:pending-a')?.category,
+    'c1',
+  )
+
+  // Deleting a category moves its waiting items to No stack (UNSORTED).
+  doc = deleteCategory(doc, 'c1', now)
+  assert.ok(readWorkCategories(doc))
+  assert.deepEqual(
+    waitingItems(doc)
+      .map((w) => [w.key, w.category])
+      .sort((a, b) => a[0].localeCompare(b[0])),
+    [
+      ['agent:pending-b', UNSORTED],
+      ['skill:pending-a', UNSORTED],
+    ],
+  )
+
+  // Claiming removes atomically so a second caller gets null.
+  const firstClaim = claimWaitingItem(doc, 'skill:pending-a', now)
+  assert.equal(firstClaim.claimed?.key, 'skill:pending-a')
+  const secondClaim = claimWaitingItem(firstClaim.doc, 'skill:pending-a', now)
+  assert.equal(secondClaim.claimed, null)
+
+  // Removing clears the remaining waiting marker and reserved category.
+  const cleared = removeWaitingItem(firstClaim.doc, 'agent:pending-b', now)
+  assert.deepEqual(waitingItems(cleared), [])
+  assert.deepEqual(cleared.categories, [])
+})
+
+test('long legacy addresses pack and unpack losslessly in waiting markers', () => {
+  const longKey = `skill:${'long-'.repeat(299)}end` as const
+  const doc = addWaitingItem(
+    emptyWorkCategories(now),
+    longKey,
+    UNSORTED,
+    false,
+    now,
+  )
+  assert.ok(readWorkCategories(doc))
+  assert.ok(Object.keys(doc.by_item).every((k) => k.length <= 1500))
+  const [entry] = waitingItems(doc)
+  assert.equal(entry.key, longKey)
+  assert.equal(entry.category, UNSORTED)
 })
