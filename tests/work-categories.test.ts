@@ -470,3 +470,33 @@ test('an old #312 marker works beside a new tagged marker', () => {
     [modern.markerKey],
   )
 })
+
+test('a waiting copy keeps one ref through every change', () => {
+  const now = new Date('2027-01-01T00:00:00.000Z')
+  const base = addCategory(emptyWorkCategories(now), 'Exam prep', now)
+  const stack = base.categories[0].id
+  const added = addWaitingItem(base, 'skill:slow', stack, false, now)
+  const { ref, tag } = waitingItems(added)[0]
+  const states = [
+    markWaitingSeenPublic(added, ref, now),
+    moveWaitingItem(added, ref, UNSORTED, now),
+    hideWaitingItems(added, [ref], now),
+  ]
+  for (const doc of states) assert.equal(waitingItems(doc)[0].ref, ref)
+  // Undo passes the ref it saw before the hide changed the stored key.
+  const undone = restoreWaitingItems(states[2], [[ref, stack]], now)
+  assert.equal(waitingItems(undone)[0].hidden, false)
+  assert.equal(waitingItems(undone)[0].category, stack)
+  // A failed copy goes back as itself, so it is not tried again at once.
+  const claimed = claimWaitingItem(added, ref, now).doc
+  const back = addWaitingItem(
+    claimed,
+    'skill:slow',
+    stack,
+    true,
+    now,
+    false,
+    tag ?? null,
+  )
+  assert.equal(waitingItems(back)[0].ref, ref)
+})

@@ -701,3 +701,80 @@ test('What happened: harmful exclusion, double copy keeps first, fresh read, uns
     await browser.close()
   }
 })
+
+test('a copy that keeps failing is tried once, and Undo brings back a hidden waiting item', async () => {
+  const { emptyStacksDoc } = await import('../../src/lib/stacks.ts')
+  const owner = await person('retry-owner', 'Retry Owner')
+  await seedSkill(owner, 'not-public-yet', 'Not Public Yet', {
+    review_status: 'pending',
+  })
+  await db.doc('pulled_items/current').set({ keys: [], updated_at: at })
+
+  const browser = await launch()
+  async function visit(handle, emailVerified, marker) {
+    const visitor = await person(handle, handle)
+    await acceptTerms(visitor.uid)
+    if (!emailVerified)
+      await accounts.updateUser(visitor.uid, { emailVerified })
+    await db
+      .doc(`users/${visitor.uid}/private/stacks`)
+      .set(emptyStacksDoc(new Date(at)))
+    const ref = db.doc(`users/${visitor.uid}/private/work_categories`)
+    await ref.set({
+      schema_version: 1,
+      categories: [{ id: 'cAAAA', name: 'Exam prep' }],
+      by_item: { [marker]: 'cAAAA' },
+      updated_at: at,
+    })
+    const context = await browser.newContext()
+    await context.route('**/verification.json', (route) =>
+      route.fulfill({ json: { v: [`skill_${verifiedCatalogId}`], u: [] } }),
+    )
+    const page = await context.newPage()
+    await signInOnProfile(page, visitor.email, owner.handle)
+    return { ref, context, page }
+  }
+
+  try {
+    // An unconfirmed email cannot save a copy, every time.
+    const failing = await visit(
+      'unconfirmed-visitor',
+      false,
+      `skill:Wait1_abc12345.${verifiedCatalogId}`,
+    )
+    let writes = 0
+    const stop = failing.ref.onSnapshot(() => writes++)
+    await failing.page.goto(`${preview}/stacks?layout=board`)
+    await failing.page.waitForTimeout(8000)
+    stop()
+    // The first read, the claim and the put back.
+    assert.ok(writes <= 3, `work_categories changed ${writes} times`)
+    assert.deepEqual(Object.keys((await failing.ref.get()).data().by_item), [
+      `skill:Wait1_abc12345.${verifiedCatalogId}`,
+    ])
+    await failing.context.close()
+
+    const undo = await visit(
+      'undo-visitor',
+      true,
+      'skill:Wait0_abc12345.not-public-yet',
+    )
+    await undo.page.goto(`${preview}/stacks?layout=board`)
+    await undo.page
+      .getByRole('button', { name: /not-public-yet/ })
+      .filter({ hasText: 'Pending' })
+      .click()
+    const dialog = undo.page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Hide from Stacks' }).click()
+    await dialog.getByRole('button', { name: /^Hide/ }).click()
+    await undo.page.getByRole('button', { name: 'Undo' }).click()
+    await undo.page
+      .getByRole('button', { name: 'Move not-public-yet' })
+      .waitFor()
+    assert.deepEqual((await undo.ref.get()).data().by_item, {
+      'skill:Wait0_abc12345.not-public-yet': 'cAAAA',
+    })
+  } finally {
+    await browser.close()
+  }
+})

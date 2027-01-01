@@ -517,6 +517,8 @@ export interface WaitingWorkItem {
   hidden: boolean
   markerKey: string
   tag?: string
+  /** The same for this copy through every move, hide and check. */
+  ref: string
 }
 
 function waitingMarkerKey(
@@ -571,6 +573,12 @@ function parseWaitingMarker(
     hidden: flag === 'H',
     markerKey,
     ...(tag ? { tag } : {}),
+    ref: waitingMarkerKey(key, {
+      seenPublic: false,
+      unsorted: false,
+      hidden: false,
+      tag,
+    }),
   }
 }
 
@@ -583,9 +591,11 @@ function findWaiting(
   keyOrMarker: string,
 ): WaitingWorkItem | undefined {
   const list = waitingItems(doc)
-  return isWaitingMarkerKey(keyOrMarker)
-    ? list.find((entry) => entry.markerKey === keyOrMarker)
-    : list.find((entry) => entry.key === keyOrMarker)
+  if (!isWaitingMarkerKey(keyOrMarker))
+    return list.find((entry) => entry.key === keyOrMarker)
+  // A marker changes when its state does, so match the copy it stands for.
+  const wanted = parseWaitingMarker(keyOrMarker, UNSORTED)
+  return list.find((entry) => entry.ref === wanted?.ref)
 }
 
 /** All waiting items stored in `by_item`, in insertion order. */
@@ -606,13 +616,18 @@ export function addWaitingItem(
   seenPublic: boolean,
   now: Date,
   hidden = false,
+  /** Puts a claimed item back as the same copy. `null` means an untagged one. */
+  restore?: string | null,
 ): WorkCategoriesDoc {
   const categories = workStacks(doc)
   if (target !== UNSORTED && !categories.some(({ id }) => id === target))
     throw new CategoryError('missing')
   const by_item = { ...doc.by_item }
   const unsorted = !hidden && target === UNSORTED
-  const tag = newWaitingTag(by_item, key, { seenPublic, unsorted, hidden })
+  const tag =
+    restore === undefined
+      ? newWaitingTag(by_item, key, { seenPublic, unsorted, hidden })
+      : (restore ?? undefined)
   const marker = waitingMarkerKey(key, {
     seenPublic,
     unsorted,

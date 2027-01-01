@@ -51,7 +51,7 @@ export function useWaitingItems(
   const signature = useMemo(
     () =>
       rawWaiting
-        .map((w) => `${w.markerKey}:${w.category}`)
+        .map((w) => `${w.ref}:${w.category}`)
         .sort()
         .join('|'),
     [rawWaiting],
@@ -225,6 +225,7 @@ export function useWaitingItems(
                       true,
                       new Date(),
                       wasHidden,
+                      entry.tag ?? null,
                     ),
                   )
                   .catch(() => latestDoc)
@@ -243,6 +244,7 @@ export function useWaitingItems(
                       true,
                       new Date(),
                       wasHidden,
+                      entry.tag ?? null,
                     ),
                   )
                   .catch(() => latestDoc)
