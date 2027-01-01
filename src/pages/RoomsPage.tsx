@@ -10,8 +10,8 @@ import {
   MessageActionDialog,
   type MessageAction,
 } from '@/components/chat/MessageActionDialog'
+import { PageLoadFailed } from '@/components/PageErrorBoundary'
 import { PageShell } from '@/components/PageShell'
-import RequireAccount from '@/components/RequireAccount'
 import { secondaryButton, textLink } from '@/components/studio/parts'
 import { chatItemKey } from '@/lib/chat'
 import { loadHomeSources } from '@/lib/homeData'
@@ -42,21 +42,11 @@ export default function RoomsPage() {
   const { route } = useRoute()
   const { user } = useAuth()
   const id = route.params.id
-  return (
-    <RequireAccount
-      title="Rooms"
-      purpose="Join conversations and share AgentLemon agents, skills, and councils with other members."
-      reason="Sign in to browse rooms."
-      promptOnArrival={false}
-      width="expanded"
-    >
-      {user &&
-        (id ? (
-          <RoomPage key={`${user.uid}:${id}`} id={id} uid={user.uid} />
-        ) : (
-          <RoomList key={user.uid} />
-        ))}
-    </RequireAccount>
+  if (!user) return null
+  return id ? (
+    <RoomPage key={`${user.uid}:${id}`} id={id} uid={user.uid} />
+  ) : (
+    <RoomList key={user.uid} />
   )
 }
 
@@ -76,14 +66,11 @@ function RoomList() {
       active = false
     }
   }, [])
+  if (failed) return <PageLoadFailed />
   return (
     <PageShell title="Rooms" width="expanded">
       <p className="text-fg-muted">Pick a room to join the conversation.</p>
-      {failed ? (
-        <p role="alert" className="mt-4 text-danger-text">
-          Could not load rooms. Reload to try again.
-        </p>
-      ) : !rooms ? (
+      {!rooms ? (
         <p role="status" className="mt-4">
           Loading rooms…
         </p>
@@ -128,6 +115,7 @@ function RoomPage({ id, uid }: { id: string; uid: string }) {
   const [room, setRoom] = useState<ChatRoom | null>()
   const [failed, setFailed] = useState(false)
   useEffect(() => watchChatRoom(id, setRoom, () => setFailed(true)), [id])
+  if (failed) return <PageLoadFailed />
   const allRooms = (
     <Link
       to="/rooms"
@@ -147,11 +135,7 @@ function RoomPage({ id, uid }: { id: string; uid: string }) {
       compact
     >
       <div className="md:hidden">{allRooms}</div>
-      {failed ? (
-        <p role="alert" className="mt-3 text-danger-text">
-          Could not open this room. Reload to try again.
-        </p>
-      ) : room === undefined ? (
+      {room === undefined ? (
         <p role="status" className="mt-3">
           Loading room…
         </p>

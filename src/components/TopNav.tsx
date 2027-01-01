@@ -32,7 +32,7 @@ export function TopNav() {
       data-site-header
       className="sticky top-0 z-30 border-b border-line bg-page"
     >
-      <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:px-6 md:h-16 md:gap-1.5 md:px-2 md:py-0 lg:gap-3 lg:px-6 xl:gap-4 xl:px-8">
+      <div className="mx-auto flex max-w-[1200px] min-[1600px]:max-w-[75rem] items-center gap-3 px-4 py-2.5 sm:px-6 md:h-16 md:gap-1.5 md:px-2 md:py-0 lg:gap-3 lg:px-6 xl:gap-4 xl:px-8">
         <Link
           to="/"
           className="flex shrink-0 items-center gap-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"

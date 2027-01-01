@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { cn } from '../ui'
 
-/** The home page column: 1200px wide, 40px side padding (20px on a phone). */
+/** The shared column for the hero and home sections. */
 export const homeWrap =
-  'mx-auto box-border max-w-[1200px] px-5 min-[761px]:px-10'
+  'mx-auto box-border max-w-[1200px] px-5 min-[761px]:px-10 min-[1600px]:max-w-[75rem]'
 
 export function HomeSectionHeading({
   id,
@@ -23,7 +23,7 @@ export function HomeSectionHeading({
       {eyebrowFirst && label}
       <h2
         id={id}
-        className="text-[32px] leading-[1.15] font-semibold tracking-[-0.02em]"
+        className="text-[32px] leading-[1.15] font-semibold tracking-[-0.02em] min-[1600px]:text-[2rem]"
       >
         {title}
       </h2>
