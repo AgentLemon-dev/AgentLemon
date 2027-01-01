@@ -74,9 +74,9 @@ export function NavSearch() {
         onSubmit={onSubmit}
         className={
           expanded && !inlineOnPhone
-            ? 'absolute inset-0 z-10 flex items-center gap-2 bg-page px-4 sm:px-6 md:static md:z-auto md:ml-auto md:min-w-24 md:flex-[0_1_18rem] md:bg-transparent md:p-0'
+            ? 'absolute inset-0 z-10 flex items-center gap-2 bg-page px-4 sm:px-6 md:static md:z-auto md:ml-auto md:min-w-18 md:flex-[0_1_18rem] md:bg-transparent md:p-0 lg:min-w-24'
             : cn(
-                'md:ml-auto md:block md:min-w-24 md:flex-[0_1_18rem]',
+                'md:ml-auto md:block md:min-w-18 md:flex-[0_1_18rem] lg:min-w-24',
                 inlineOnPhone ? 'min-w-0 flex-1 md:flex-[0_1_18rem]' : 'hidden',
               )
         }
@@ -85,7 +85,7 @@ export function NavSearch() {
           <span className="sr-only">Search AgentLemon</span>
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-fg-muted"
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-fg-muted md:max-lg:left-1.5 md:max-lg:size-3.5"
           />
           <input
             ref={inputRef}
@@ -103,7 +103,7 @@ export function NavSearch() {
             autoComplete="off"
             enterKeyHint="search"
             data-r="control"
-            className="h-10 w-full rounded-full border border-transparent bg-surface-2 pl-10 pr-4 text-sm text-fg placeholder:text-fg-muted focus:border-accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
+            className="h-10 w-full rounded-full border border-transparent bg-surface-2 pl-10 pr-4 text-sm text-fg placeholder:text-fg-muted focus:border-accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg md:max-lg:pl-6 md:max-lg:pr-1 md:max-lg:text-xs"
           />
         </label>
         {expanded && !inlineOnPhone && (

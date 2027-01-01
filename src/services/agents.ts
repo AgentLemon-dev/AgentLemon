@@ -3,7 +3,7 @@ import { wakeExport, wakeReview } from './wakeJobs'
 
 export type ReviewStatus = AgentRecord['review_status']
 
-async function store() {
+async function store(expectedUid?: string) {
   const [{ getFirebaseServices }, { createAgentStore }] = await Promise.all([
     import('../lib/firebase'),
     import('./agentStore'),
@@ -11,6 +11,8 @@ async function store() {
   const { db, auth } = getFirebaseServices()
   await auth.authStateReady()
   if (!auth.currentUser) throw new Error('Sign in to use your agents')
+  if (expectedUid && auth.currentUser.uid !== expectedUid)
+    throw new Error('The signed-in account changed')
   return createAgentStore(db, auth.currentUser.uid)
 }
 export async function createAgent(manifest: AgentManifest) {
@@ -70,6 +72,23 @@ export async function listSharedAgents(
 }
 export async function isCurrentUserAdmin() {
   return (await store()).isCurrentUserAdmin()
+}
+
+// Initial navigation checks share one request per account in this document.
+// Admin pages and the bell's later refreshes can still check the server again.
+const adminByUid = new Map<string, Promise<boolean>>()
+export function checkSessionAdmin(uid: string): Promise<boolean> {
+  let pending = adminByUid.get(uid)
+  if (!pending) {
+    pending = store(uid)
+      .then((items) => items.isCurrentUserAdmin())
+      .catch((error) => {
+        adminByUid.delete(uid)
+        throw error
+      })
+    adminByUid.set(uid, pending)
+  }
+  return pending
 }
 export async function listReviewQueue(
   status: ReviewStatus = 'pending',

@@ -1,4 +1,5 @@
 import { Link, useRoute } from '@/router/Router'
+import { useAuth } from '@/auth/AuthProvider'
 import { AccountMenu } from './auth/AccountMenu'
 import { SettingsGear } from './nav/SettingsGear'
 import { UpdatesBell } from './nav/UpdatesBell'
@@ -6,22 +7,24 @@ import { LemonMark } from './brand/LemonMark'
 import { Wordmark } from './brand/Wordmark'
 import { useCompanyOff } from '@/lib/companyLimits'
 import { NavSearch } from './nav/NavSearch'
-import { SITE_LINKS } from './nav/siteLinks'
+import { SITE_LINKS, STACKS_LINK } from './nav/siteLinks'
 import { cn } from './ui'
 
 const navButton =
-  'inline-flex h-10 items-center whitespace-nowrap rounded-full px-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg lg:px-3.5'
+  'inline-flex h-10 items-center whitespace-nowrap rounded-full px-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg lg:px-2.5 lg:text-sm xl:px-3.5'
 
 /**
  * The top bar. Left to right: the logo and the "AgentLemon" wordmark, the
  * site tabs, then (pushed to the right) the search field and account control.
  * The wordmark gives the tabs and search more room on tablets. The bar is 64px tall from md
- * up, with a hairline under it. Below md the tabs move into the sidebar (the
- * account control's menu opens it) and the search field collapses to an icon.
+ * up, with a hairline under it. Below md the bottom tabs and their More menu
+ * take over from the top tabs.
  */
 export function TopNav() {
   const browseOff = useCompanyOff('browse')
+  const { status } = useAuth()
   const { route } = useRoute()
+  const links = status === 'signed-in' ? [...SITE_LINKS, STACKS_LINK] : SITE_LINKS
 
   return (
     // Relative to this header, the phone search covers the bar.
@@ -29,7 +32,7 @@ export function TopNav() {
       data-site-header
       className="sticky top-0 z-30 border-b border-line bg-page"
     >
-      <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:px-6 md:h-16 md:py-0 lg:gap-6 lg:px-10">
+      <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:px-6 md:h-16 md:gap-1.5 md:px-2 md:py-0 lg:gap-3 lg:px-6 xl:gap-4 xl:px-8">
         <Link
           to="/"
           className="flex shrink-0 items-center gap-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg"
@@ -38,15 +41,15 @@ export function TopNav() {
           <span className="grid size-9 place-items-center">
             <LemonMark className="size-6" />
           </span>
-          <Wordmark className="hidden sm:block md:hidden lg:block" />
+          <Wordmark className="hidden sm:max-md:block min-[68.75rem]:block" />
         </Link>
 
         <nav
           aria-label="Main"
           data-r="control"
-          className="hidden shrink-0 items-center md:flex lg:gap-1"
+          className="hidden shrink-0 items-center md:flex xl:gap-1"
         >
-          {SITE_LINKS.map(({ to, label, routes }) => {
+          {links.map(({ to, label, routes }) => {
             const current = routes.includes(route.name)
             return (
               <Link

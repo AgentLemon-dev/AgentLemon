@@ -17,8 +17,12 @@ export function useRemovalNotices(uid: string, epoch: number): RemovalNotice[] {
     let active = true
     void (async () => {
       try {
-        const { isCurrentUserAdmin } = await import('@/services/agents')
-        if (!(await isCurrentUserAdmin())) return
+        const { checkSessionAdmin, isCurrentUserAdmin } =
+          await import('@/services/agents')
+        const isAdmin = await (epoch === 0
+          ? checkSessionAdmin(uid)
+          : isCurrentUserAdmin())
+        if (!active || !isAdmin) return
         const { listOpenRemovalRequests } =
           await import('@/services/contentReports')
         const found = await listOpenRemovalRequests()

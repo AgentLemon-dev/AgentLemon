@@ -4,6 +4,7 @@ import {
   GraduationCap,
   Layers,
   MessagesSquare,
+  Orbit,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react'
@@ -15,6 +16,14 @@ export interface SiteLink {
   icon: LucideIcon
   /** Routes that count as "on this page" for the current-page highlight. */
   routes: readonly RouteName[]
+}
+
+/** Account navigation shared by the desktop bar and phone account menu. */
+export const STACKS_LINK: SiteLink = {
+  to: '/stacks',
+  label: 'Stacks',
+  icon: Orbit,
+  routes: ['stacks', 'stack-settings'],
 }
 
 /**

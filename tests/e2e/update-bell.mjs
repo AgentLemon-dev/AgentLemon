@@ -117,8 +117,7 @@ for (const width of [1440, 375]) {
     if (width >= 768) {
       const box = await panel.boundingBox()
       const avatar = await page
-        .locator('header button[aria-haspopup="dialog"]')
-        .last()
+        .getByRole('link', { name: /^Profile:/ })
         .boundingBox()
       assert.ok(
         Math.abs(box.x + box.width - (avatar.x + avatar.width)) <= 2,
@@ -136,7 +135,7 @@ for (const width of [1440, 375]) {
     if (shots && width < 768) {
       await page.getByRole('button', { name: 'Close updates' }).click()
       await page.screenshot({ path: `${shots}/menu-icon-${width}.png` })
-      await page.getByRole('button', { name: /^Account:/ }).click()
+      await page.getByRole('button', { name: 'More', exact: true }).click()
       await page.getByRole('dialog', { name: 'Account' }).waitFor()
       await page.waitForTimeout(500)
       await page.screenshot({ path: `${shots}/menu-open-${width}.png` })
@@ -145,10 +144,11 @@ for (const width of [1440, 375]) {
     }
 
     if (width < 768) {
-      // A phone shows a menu icon, not the picture, and the panel can be left.
-      const menu = page.locator('header button[aria-haspopup="dialog"]').last()
-      assert.equal(await menu.locator('svg').isVisible(), true)
-      assert.equal(await menu.locator('img').count(), 0)
+      // The phone uses the bottom More tab and the updates panel can be left.
+      assert.equal(
+        await page.getByRole('link', { name: /^Profile:/ }).count(),
+        0,
+      )
       await panel.getByRole('button', { name: 'Close updates' }).click()
       await panel.waitFor({ state: 'detached' })
       await page.getByRole('button', { name: 'Updates, 1 new' }).click()
