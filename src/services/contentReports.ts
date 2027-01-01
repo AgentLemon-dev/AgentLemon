@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   orderBy,
@@ -11,7 +12,9 @@ import {
   where,
 } from 'firebase/firestore'
 import { getFirebaseServices } from '@/lib/firebase'
+import { contentReportTarget } from '@/lib/contentReportTarget'
 import {
+  isReportNumber,
   newReportNumber,
   reportRateKey,
   reportRateLimit,
@@ -169,6 +172,21 @@ export async function updateContentReportStatus(
     status,
     updatedAt: serverTimestamp(),
   })
+}
+
+/** A profile opened from the inbox may only mark a report about that profile. */
+export async function markProfileReportActedOn(id: string, handle: string) {
+  if (!isReportNumber(id)) throw Error()
+  const { db } = getFirebaseServices()
+  const ref = doc(db, 'content_reports', id)
+  const report = (await getDocFromServer(ref)).data()
+  const target =
+    typeof report?.location === 'string'
+      ? contentReportTarget(report.location)
+      : null
+  if (target?.kind !== 'profile' || target.id !== handle) throw Error()
+  if (report?.status !== 'actioned')
+    await updateContentReportStatus(ref.path, 'actioned')
 }
 
 function dateString(value: unknown): string {

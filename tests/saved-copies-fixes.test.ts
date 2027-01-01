@@ -221,8 +221,13 @@ test('7. approving a corrected item keeps old copies locked unless the admin say
   assert.equal(removed.length, 1)
   // Restore in Reports asks the same question.
   const reports = source('src/components/ratings/AdminReportsView.tsx')
-  assert.ok(reports.includes('await releasePull('))
+  const review = source('src/services/itemReportReview.ts')
+  assert.ok(
+    reports.includes('await reviewReportedItem(item.kind, item.id, status)'),
+  )
+  assert.ok(review.includes('else await releasePull(kind, id)'))
   assert.ok(!reports.includes('setPulled'))
+  assert.ok(!review.includes('setPulled'))
 })
 
 function address(owned: boolean) {

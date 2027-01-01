@@ -7,23 +7,26 @@ import {
 } from 'firebase/firestore'
 import { getFirebaseServices } from '@/lib/firebase'
 import { useEmulators } from '@/lib/firebaseAuthInstance'
+import { PICTURE_UPLOAD_WAIT } from '@/lib/pictureFormat'
 import type { Kind } from '@/lib/pictureFormat'
 import { wakeJobs } from './wakeJobs'
 
 export const live = (uid: string, kind: Kind) => `picture_images/${uid}_${kind}`
 export function watch(
   path: string,
-  callback: (data: Record<string, unknown>) => void,
+  callback: (data: Record<string, unknown> | undefined) => void,
 ) {
   return onSnapshot(
     doc(getFirebaseServices().db, path),
     { includeMetadataChanges: true },
     (snap) => {
       callback(
-        snap.metadata.fromCache ? {} : (snap.data() ?? { missing: true }),
+        snap.metadata.fromCache
+          ? undefined
+          : (snap.data() ?? { missing: true }),
       )
     },
-    () => callback({}),
+    () => callback(undefined),
   )
 }
 
@@ -44,12 +47,35 @@ export async function loadPicture(uid: string, kind: Kind, id: string) {
   const { api, file } = await object(`approved/${uid}/${kind}/${id}`)
   return api.getBlob(file)
 }
+
+export async function loadWaitingPicture(uid: string, id: string) {
+  const { auth } = getFirebaseServices()
+  if (auth.currentUser?.uid !== uid) throw Error()
+  const { api, file } = await object(`waiting/${uid}/${id}`)
+  return api.getBlob(file)
+}
+
+/** Never cancel a replacement ticket or a decision the reviewer already made. */
+export async function cancelPicture(uid: string, id: string) {
+  const { db } = getFirebaseServices()
+  const job = doc(db, 'picture_jobs', uid)
+  const cancelled = await runTransaction(db, async (t) => {
+    const data = (await t.get(job)).data()
+    if (data?.id !== id || data.state !== 'pending') return false
+    t.update(job, { state: 'cancel' })
+    return true
+  })
+  if (cancelled) wakeJobs({ kind: 'picture' })
+}
+
 export async function sendPicture(uid: string, kind: Kind, blob: Blob) {
   const { db } = getFirebaseServices()
   const job = doc(db, 'picture_jobs', uid)
   const id = crypto.randomUUID().replaceAll('-', '')
   await runTransaction(db, async (t) => {
     const old = (await t.get(job)).data()
+    if (old?.state === 'pending' || old?.state === 'cancel')
+      throw new Error(PICTURE_UPLOAD_WAIT)
     const today = Math.floor(Date.now() / 86400000)
     const count =
       old && Math.floor(old.at.toMillis() / 86400000) === today
@@ -64,28 +90,25 @@ export async function sendPicture(uid: string, kind: Kind, blob: Blob) {
       cacheControl: 'private, no-store',
     })
   } catch {
-    await runTransaction(db, async (t) => {
-      const data = (await t.get(job)).data()
-      if (data?.id === id && data.state === 'pending')
-        t.update(job, { state: 'cancel' })
-    })
+    await cancelPicture(uid, id)
     throw Error()
-  } finally {
-    wakeJobs({ kind: 'picture' })
   }
+  wakeJobs({ kind: 'picture' })
 }
 export async function removePicture(uid: string, kind: Kind) {
   const { db } = getFirebaseServices()
   const job = doc(db, 'picture_jobs', uid),
     image = doc(db, live(uid, kind))
-  await runTransaction(db, async (t) => {
+  const cancelled = await runTransaction(db, async (t) => {
     const data = (await t.get(job)).data()
     const current = await t.get(image)
-    if (data?.kind === kind && data.state === 'pending')
-      t.update(job, { state: 'cancel' })
+    const pending = data?.kind === kind && data.state === 'pending'
+    if (pending) t.update(job, { state: 'cancel' })
     if (current.exists()) t.update(image, { removed: true })
+    return pending
   })
-  wakeJobs({ kind: 'picture', id: kind })
+  // A first upload has no approved image for the dispatcher to look up.
+  wakeJobs(cancelled ? { kind: 'picture' } : { kind: 'picture', id: kind })
 }
 export async function takeDown(
   uid: string,

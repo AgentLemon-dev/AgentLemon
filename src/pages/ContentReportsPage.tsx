@@ -1,4 +1,12 @@
 import { useEffect, useState } from 'react'
+import { useAuth } from '@/auth/AuthProvider'
+import { ReportedProfilePictures } from '@/components/profile/ReportedProfilePictures'
+import { smallButton, textLink } from '@/components/studio/parts'
+import {
+  CONTENT_REPORT_QUERY,
+  contentReportTarget,
+} from '@/lib/contentReportTarget'
+import { Link } from '@/router/Router'
 import RequireAccount from '@/components/RequireAccount'
 import { PageHold, PageShell } from '@/components/PageShell'
 import { cn } from '@/components/ui'
@@ -35,12 +43,17 @@ export default function ContentReportsPage() {
       purpose="This private inbox is for administrators."
       reason="Sign in to open the content report inbox."
     >
-      <AdminGate />
+      <SignedInInbox />
     </RequireAccount>
   )
 }
 
-function AdminGate() {
+function SignedInInbox() {
+  const { user } = useAuth()
+  return user && <AdminGate key={user.uid} viewer={user.uid} />
+}
+
+function AdminGate({ viewer }: { viewer: string }) {
   const [access, setAccess] = useState<
     'checking' | 'admin' | 'denied' | 'error'
   >('checking')
@@ -69,19 +82,20 @@ function AdminGate() {
         </p>
       </PageShell>
     )
-  return <Inbox />
+  return <Inbox viewer={viewer} />
 }
 
 const isUrgent = (report: ContentReport) =>
   report.reason === 'intimate-image' &&
   (report.status === 'new' || report.status === 'reviewing')
 
-function Inbox() {
+function Inbox({ viewer }: { viewer: string }) {
   const [reports, setReports] = useState<ContentReport[] | null>(null)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<ContentReportStatus | 'all'>('all')
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState('')
+  const [completed, setCompleted] = useState<Set<string>>(new Set())
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -212,6 +226,20 @@ function Inbox() {
               <Row name="Reporter account">{report.uid ?? 'Signed out'}</Row>
               <Row name="Sent from page">{report.pagePath}</Row>
             </dl>
+            <ReportTarget
+              report={report}
+              viewer={viewer}
+              onAction={() =>
+                setCompleted((current) => new Set(current).add(report.path))
+              }
+            />
+            {completed.has(report.path) && (
+              <p role="status" className="mt-3 text-sm">
+                {report.status === 'actioned'
+                  ? 'Action completed.'
+                  : 'Action completed. You can mark this report Acted on.'}
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
               {STATUSES.filter(
                 (s) => s.value !== 'all' && s.value !== report.status,
@@ -219,7 +247,7 @@ function Inbox() {
                 <button
                   key={s.value}
                   type="button"
-                  disabled={busy === report.path}
+                  disabled={Boolean(busy)}
                   onClick={() =>
                     void change(report, s.value as ContentReportStatus)
                   }
@@ -233,6 +261,99 @@ function Inbox() {
         ))}
       </div>
     </PageShell>
+  )
+}
+
+function ReportTarget({
+  report,
+  viewer,
+  onAction,
+}: {
+  report: ContentReport
+  viewer: string
+  onAction: () => void
+}) {
+  const target = contentReportTarget(report.location)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!target) return null
+
+  const path =
+    target.kind === 'profile'
+      ? `${target.path}?${CONTENT_REPORT_QUERY}=${encodeURIComponent(report.id)}`
+      : target.path
+
+  async function takeDown() {
+    if (
+      !target ||
+      target.kind === 'profile' ||
+      busy ||
+      !window.confirm(
+        'Take this item down? The author will see it as rejected.',
+      )
+    )
+      return
+    setBusy(true)
+    setError('')
+    try {
+      const { reviewReportedItem } = await import('@/services/itemReportReview')
+      await reviewReportedItem(target.kind, target.id, 'rejected')
+      onAction()
+    } catch (reason) {
+      setError(
+        reason instanceof Error &&
+          reason.message === 'Another admin must review your item.'
+          ? reason.message
+          : 'Could not take down this item. Try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const kind = target.kind[0].toUpperCase() + target.kind.slice(1)
+  return (
+    <section className="mt-4 space-y-3 border-y border-line/55 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="font-medium">
+          {kind}{' '}
+          <span className="font-mono break-all">
+            {target.kind === 'profile' ? '@' : ''}
+            {target.id}
+          </span>
+        </h3>
+        <Link
+          to={path}
+          className={textLink}
+          aria-label={`Open ${target.kind} ${target.id}`}
+        >
+          Open
+        </Link>
+        {target.kind !== 'profile' && (
+          <button
+            type="button"
+            className={smallButton}
+            disabled={busy}
+            onClick={() => void takeDown()}
+          >
+            {busy ? 'Taking down…' : 'Take down'}
+          </button>
+        )}
+      </div>
+      {target.kind === 'profile' && (
+        <ReportedProfilePictures
+          key={target.id}
+          handle={target.id}
+          viewer={viewer}
+          onAction={onAction}
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-danger-text">
+          {error}
+        </p>
+      )}
+    </section>
   )
 }
 

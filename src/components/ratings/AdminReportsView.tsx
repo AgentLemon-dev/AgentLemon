@@ -1,10 +1,9 @@
-import { offerPull, releasePull } from '@/services/pulledItems'
+import { reviewReportedItem } from '@/services/itemReportReview'
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { smallButton } from '@/components/studio/parts'
 import { Link } from '@/router/Router'
 import {
-  clearHold,
   deleteItemReports,
   listHolds,
   listReports,
@@ -18,24 +17,6 @@ const itemPath = (kind: ReportKind, id: string) =>
     : kind === 'skill'
       ? `/skills/${id}`
       : `/councils/${id}`
-
-/** Approves or rejects the item through the same code the review queues use. */
-async function decide(
-  kind: ReportKind,
-  id: string,
-  status: 'approved' | 'rejected',
-) {
-  if (kind === 'agent') {
-    const { reviewAgent } = await import('@/services/agents')
-    await reviewAgent(id, status)
-  } else if (kind === 'skill') {
-    const { reviewSkill } = await import('@/services/skills')
-    await reviewSkill(id, status)
-  } else {
-    const { councilStore } = await import('@/services/councilStore')
-    await (await councilStore()).review(id, status, false)
-  }
-}
 
 export function AdminReportsView() {
   const [reports, setReports] = useState<ReportedItemSummary[] | null>(null)
@@ -117,13 +98,7 @@ export function AdminReportsView() {
     setHandlingKey(key)
     setActionError(null)
     try {
-      const { getFirebaseServices } = await import('@/lib/firebase')
-      const { db } = getFirebaseServices()
-      await decide(item.kind, item.id, status)
-      if (status === 'rejected') await offerPull(item.kind, item.id)
-      else await releasePull(item.kind, item.id)
-      await deleteItemReports(db, item.kind, item.id)
-      await clearHold(db, item.kind, item.id)
+      await reviewReportedItem(item.kind, item.id, status)
       setReports(
         (current) =>
           current?.filter(

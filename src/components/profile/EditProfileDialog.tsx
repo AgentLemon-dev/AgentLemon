@@ -21,8 +21,13 @@ import {
   bannerPreset,
 } from '@/lib/profilePresets'
 import { Link } from '@/router/Router'
-import { PictureEditor } from './PictureControls'
+import {
+  PICTURE_PRIVATE_PREVIEW,
+  PICTURE_UPLOAD_WAIT,
+} from '@/lib/pictureFormat'
+import { PICTURE_UPLOAD_MESSAGE_ID, PictureEditor } from './PictureControls'
 import { AvatarGlyph, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
+import type { ProfilePictures } from './usePictures'
 
 /**
  * Edit bio, links, banner and photo. Name, username and privacy stay in
@@ -30,6 +35,7 @@ import { AvatarGlyph, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
  */
 export function EditProfileDialog({
   uid,
+  pictures,
   initial,
   name,
   googleUrl,
@@ -37,6 +43,7 @@ export function EditProfileDialog({
   onSaved,
 }: {
   uid: string
+  pictures: ProfilePictures
   initial: ProfileDetails
   name: string
   googleUrl: string | null
@@ -123,12 +130,32 @@ export function EditProfileDialog({
         </div>
 
         <div className="mt-4 overflow-hidden rounded-2xl">
-          <ProfileBanner id={banner} className="h-28" />
+          <ProfileBanner
+            uploaded={pictures.banner.url}
+            id={banner}
+            className="h-28"
+          />
         </div>
 
+        {pictures.job.waiting && (
+          <div
+            id={PICTURE_UPLOAD_MESSAGE_ID}
+            tabIndex={-1}
+            role="status"
+            className="mt-3 text-sm"
+          >
+            {pictures.job.url && <p>{PICTURE_PRIVATE_PREVIEW}</p>}
+            <p>{PICTURE_UPLOAD_WAIT}</p>
+          </div>
+        )}
+        {pictures.job.problem && (
+          <p role="status" className="mt-3 text-sm text-danger-text">
+            {pictures.job.problem}
+          </p>
+        )}
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Banner</legend>
-          <PictureEditor uid={uid} kind="banner" />
+          <PictureEditor uid={uid} kind="banner" pictures={pictures} />
           <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
             {BANNER_PRESETS.map((preset) => (
               <button
@@ -161,7 +188,17 @@ export function EditProfileDialog({
 
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Photo</legend>
-          <PictureEditor uid={uid} kind="photo" />
+          <div className="mt-2 flex items-center gap-3 text-sm text-fg-muted">
+            <ProfileAvatar
+              uploaded={pictures.photo.url}
+              name={name}
+              googleUrl={googleUrl}
+              choice={avatar}
+              size={64}
+            />
+            <span>Photo preview</span>
+          </div>
+          <PictureEditor uid={uid} kind="photo" pictures={pictures} />
           <div className="mt-2 flex flex-wrap gap-2">
             {googleUrl && (
               <button
