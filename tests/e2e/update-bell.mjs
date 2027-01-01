@@ -66,6 +66,7 @@ for (const width of [1440, 375]) {
     page.on('pageerror', (error) => errors.push(error.message))
 
     await page.goto(`${preview}/skills/new`)
+    await page.getByRole('checkbox', { name: /13 or older/ }).check()
     await page.locator('input[type=email]').fill(`${handle}@example.com`)
     await page.locator('input[type=password]').fill(password)
     await page.locator('button[type=submit]').click()
@@ -77,26 +78,32 @@ for (const width of [1440, 375]) {
     await bell.waitFor()
     assert.equal(await bell.getAttribute('aria-label'), 'Updates, nothing new')
 
-    // Pin from the skill page.
-    await page.getByRole('button', { name: 'Add to stack' }).first().click()
-    await page.getByRole('button', { name: /Claude/ }).click()
-    await page.getByText(/Pinned at v/).waitFor()
-    const pins = (await db.doc(`users/${uid}/private/stack_pins`).get()).data()
-    const pin = pins.pins[`skill:${skillId}`]
-    assert.deepEqual(pin.stacks, ['claude'])
-    assert.ok(pin.version && pin.author && pin.name)
+    // Seed a legacy bookmark (new saves from item pages make private copies).
+    const pin = {
+      version: '1.0.1',
+      name: 'Binomial option pricing',
+      author: 'AgentLemon',
+      stacks: ['claude'],
+      pinned_at: T,
+    }
+    await db.doc(`users/${uid}/private/stack_pins`).set({
+      stack_pins_schema_version: 1,
+      updated_at: T,
+      pins: { [`skill:${skillId}`]: pin },
+    })
 
-    // The pin shows on the Stacks page (Your AIs view) and on its stack's settings page.
+    // The bookmark shows on the Stacks page and on its AI's settings page.
     await page.goto(`${preview}/stacks?layout=ais`)
-    await page.getByRole('heading', { name: 'Pinned from others' }).waitFor()
-    await page.getByRole('link', { name: pin.name }).waitFor()
+    await page.getByText(pin.name).first().waitFor()
     if (shots)
       await page.screenshot({
         path: `${shots}/pinned-board-${width}.png`,
         fullPage: true,
       })
     await page.goto(`${preview}/stacks/claude`)
-    await page.getByRole('heading', { name: 'Pinned from others' }).waitFor()
+    await page
+      .getByRole('heading', { name: 'Bookmarks your AIs use' })
+      .waitFor()
     // The brief preview matches what the connector sends.
     await page.getByText(`skill ${skillId}@${pin.version}`).waitFor()
     if (shots)
@@ -182,9 +189,9 @@ for (const width of [1440, 375]) {
     assert.equal(kept.pins[`skill:${skillId}`].dismissed_version, pin.version)
     // Remove it from the stack's settings page.
     await page.goto(`${preview}/stacks/claude`)
-    await page.getByRole('button', { name: /^Remove / }).click()
+    await page.getByRole('button', { name: /^Stop using / }).click()
     await page
-      .getByRole('heading', { name: 'Pinned from others' })
+      .getByRole('heading', { name: 'Bookmarks your AIs use' })
       .waitFor({ state: 'detached' })
     const gone = (await db.doc(`users/${uid}/private/stack_pins`).get()).data()
     assert.equal(gone.pins[`skill:${skillId}`], undefined)
