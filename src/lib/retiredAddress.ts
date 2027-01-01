@@ -4,9 +4,10 @@
  * same name can never pick up what was stored about the old one: saved copies,
  * Liked lists, shared stacks and removed-as-harmful locks.
  *
- * `retired_addresses/<hash>` is an empty record. Its name is a one-way hash of
- * `kind:id`, because an address can hold a username. firestore.rules computes
- * the same hash.
+ * `retired_addresses/<hash>` is an empty record named by a hash of `kind:id`,
+ * so the records cannot be listed or read back into addresses. The hash has no
+ * secret: a signed-in person who knows an exact address can confirm it was
+ * used. firestore.rules computes the same hash.
  */
 export type RetiredKind = 'agent' | 'skill' | 'council'
 

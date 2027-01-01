@@ -22,6 +22,7 @@ import {
 import { initializeApp, deleteApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
 import { retiredPath } from '../src/lib/retiredAddress'
+import { RESERVED_SKILL_IDS } from '../src/lib/reservedIds'
 import { createProfileStore } from '../src/services/profileStore'
 import { createSkillStore } from '../src/services/skillStore'
 import { createAgentStore } from '../src/services/agentStore'
@@ -153,6 +154,17 @@ test('a deleted address is never given out again', async () => {
     await assertSucceeds(councils.delete('team'))
     assert.ok((await record('council', 'team')).exists)
     await assert.rejects(councils.create(team), /council ID is taken/)
+    // The official account may put a deleted sample back; nobody else may.
+    await server.doc('official_account/current').set({ uid: 'alice' })
+    const sample = skill({
+      id: RESERVED_SKILL_IDS[0]!,
+      visibility: 'private',
+    })
+    await assertSucceeds(mine.createSkill(sample))
+    await assertSucceeds(mine.deleteSkill(sample.id))
+    await assertSucceeds(mine.createSkill(sample))
+    await assertSucceeds(mine.deleteSkill(sample.id))
+    await assert.rejects(theirs.createSkill(sample))
   } finally {
     await deleteApp(app)
     await env.cleanup()

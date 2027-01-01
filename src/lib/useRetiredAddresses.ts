@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
+import { isReservedId } from './reservedIds'
 import { retiredPath, type RetiredKind } from './retiredAddress'
 
 /** Wait for typing to stop, so a name costs one read and not one per letter. */
@@ -17,7 +18,8 @@ const listeners = new Set<() => void>()
 
 async function check(kind: RetiredKind, id: string) {
   const key = `${kind}:${id}`
-  if (asked.has(key)) return
+  // Sample ids have their own rule: the official account may put one back.
+  if (asked.has(key) || isReservedId(kind, id)) return
   asked.add(key)
   try {
     const [{ getFirebaseServices }, { doc, getDocFromServer }] =

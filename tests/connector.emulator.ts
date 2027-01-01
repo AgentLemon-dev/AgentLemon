@@ -477,6 +477,40 @@ test('real Auth and Firestore REST enforce account isolation, private saves, in-
       /use another ID/,
     )
 
+    // A refused grouped save leaves no members behind.
+    const orphans = Array.from({ length: 12 }, (_, i) => ({
+      ...seed,
+      id: `orphan-member-${i}`,
+    }))
+    await assert.rejects(
+      toolBody(
+        await call(aliceTokens.access_token, 'save_council', {
+          manifest: {
+            ...council,
+            id: 'gone-council',
+            members: orphans.map(({ id, version }, i) => ({
+              ref: { kind: 'agent', id, version },
+              role: 'Check',
+              order: i + 1,
+            })),
+          },
+          member_items: orphans.map((item) => ({
+            kind: 'agent',
+            manifest: item,
+          })),
+          save_anyway: true,
+        }),
+      ),
+      /use another ID/,
+    )
+    await env.withSecurityRulesDisabled(async (admin) => {
+      for (const { id } of orphans)
+        assert.equal(
+          (await getDoc(doc(admin.firestore(), 'agents', id))).exists(),
+          false,
+        )
+    })
+
     // The largest council with every member new: each member costs the rules
     // one lookup, so it must still fit within a commit's limit.
     const many = Array.from({ length: 20 }, (_, i) => ({

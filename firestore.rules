@@ -141,7 +141,8 @@ service cloud.firestore {
     // Used-up addresses (README section 4, 2027-01-01). Deleting an item retires
     // its address for good, because saved copies, Liked lists, shared stacks and
     // removed-as-harmful locks are all stored by address. The record is empty
-    // and named by a hash of kind:id, since an address can hold a username.
+    // and named by a hash of kind:id, so records cannot be listed back into
+    // addresses. A guessed address can still be confirmed.
     function retiredPath(kind, id) {
       return /databases/$(database)/documents/retired_addresses/$(hashing.sha256(kind + ':' + id).toHexString());
     }

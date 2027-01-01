@@ -27,6 +27,7 @@ import { compareVersions } from '../lib/semver'
 import { requireShareable, reviewedVisibility } from '../lib/publishingPrivacy'
 import { markExportChange } from './firestore'
 import { retiredRef, retirement } from './retiredAddresses'
+import { isReservedId } from '../lib/reservedIds'
 import { buildSkillRecord, type RecordIdentity } from './itemRecords'
 
 type ReviewStatus = SkillRecord['review_status']
@@ -222,10 +223,12 @@ export function createSkillStore(db: Firestore, uid: string): SkillStore {
           tx.get(skillRef),
           tx.get(profile),
         ])
-        // An address someone deleted is never given out again.
-        const used = await tx.get(await retiredRef(db, 'skill', manifest.id))
-        if (skill.exists() || used.exists())
-          throw new Error('Skill id is taken')
+        // An address someone deleted is never given out again. Sample ids are
+        // left to the rules: only the official account may use one.
+        const used =
+          !isReservedId('skill', manifest.id) &&
+          (await tx.get(await retiredRef(db, 'skill', manifest.id))).exists()
+        if (skill.exists() || used) throw new Error('Skill id is taken')
         if (!person.exists()) throw new Error('Create your profile first')
         tx.set(
           skillRef,

@@ -1034,6 +1034,21 @@ async function saveCouncil(input: unknown, context: Context) {
       ),
     )
   }
+  // Grouped commits are not all or nothing, so every new address is looked at
+  // before the first write: a council that will be refused saves no members.
+  if (writes.length > MEMBERS_PER_COMMIT) {
+    const targets = [...writes, ...(current ? [] : [{ path }])]
+    for (const target of targets) {
+      const [collection, id] = target.path.split('/') as [string, string]
+      // A refused read is someone else's item.
+      const taken =
+        (await db.get(target.path).then(Boolean, (error: unknown) => {
+          if (refused(error)) return true
+          throw error
+        })) || (await usedUp(db, collection.slice(0, -1) as RetiredKind, id))
+      if (taken) throw unavailableSave(id, person.handle)
+    }
+  }
   try {
     // The rules look up one record per new member, and one commit may look up
     // only 20. Members go first in groups; the council last.
