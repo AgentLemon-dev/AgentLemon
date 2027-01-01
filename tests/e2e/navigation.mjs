@@ -14,7 +14,7 @@ const { chromium } = createRequire(import.meta.url)(
 const preview = process.env.AGENTLEMON_PREVIEW || 'http://127.0.0.1:4173'
 const shots = process.env.AGENTLEMON_SHOTS
 const password = 'a-practice-password'
-const widths = [1440, 1024, 768, 375]
+const widths = [1440, 1280, 1024, 768, 375]
 const themes = { light: 't1', dark: 't5' }
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
@@ -491,3 +491,82 @@ for (const role of ['member', 'admin']) {
     },
   )
 }
+
+test('footer has five controls in order with upward keyboard-accessible menus', async (t) => {
+  const page = await open(t, 1440)
+  await page.goto(preview + '/about')
+  const footer = page.locator('footer')
+  await footer.scrollIntoViewIfNeeded()
+
+  const order = await footer.evaluate((el) =>
+    Array.from(
+      el.querySelectorAll(
+        ':scope > div > a, :scope > div > button, :scope > div > div > button',
+      ),
+    ).map((node) => node.textContent?.replace(/\s+/g, ' ').trim()),
+  )
+  assert.deepEqual(order, [
+    'About AgentLemon',
+    'Terms and privacy',
+    'Cookie choices',
+    'Report content or a bug',
+    'Source on GitHub',
+  ])
+
+  // Links inside both menus exist in the DOM before opening.
+  for (const href of ['/terms', '/privacy', '/report-content', '/report-bug']) {
+    assert.equal(await footer.locator(`a[href="${href}"]`).count(), 1)
+  }
+
+  const termsBtn = footer.getByRole('button', {
+    name: 'Terms and privacy',
+    exact: true,
+  })
+  const reportBtn = footer.getByRole('button', {
+    name: 'Report content or a bug',
+    exact: true,
+  })
+
+  await termsBtn.focus()
+  await page.keyboard.press('Enter')
+  const termsItem = footer.getByRole('menuitem', { name: 'Terms', exact: true })
+  const privacyItem = footer.getByRole('menuitem', {
+    name: 'Privacy',
+    exact: true,
+  })
+  await termsItem.waitFor({ state: 'visible' })
+  assert.equal(await focused(termsItem), true)
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await focused(privacyItem), true)
+  await page.keyboard.press('Escape')
+  assert.equal(await focused(termsBtn), true)
+
+  await reportBtn.click()
+  const reportContentItem = footer.getByRole('menuitem', {
+    name: 'Report content',
+    exact: true,
+  })
+  await reportContentItem.waitFor({ state: 'visible' })
+  await page.locator('h1').click()
+  assert.equal(await reportBtn.getAttribute('aria-expanded'), 'false')
+  const reportMenu = footer.getByRole('menu', {
+    name: 'Report content or a bug',
+  })
+  assert.ok(((await reportMenu.boundingBox())?.width ?? 0) <= 1)
+
+  await page.setViewportSize(viewport(375))
+  await footer.scrollIntoViewIfNeeded()
+  const heights = await footer.evaluate((el) =>
+    Array.from(
+      el.querySelectorAll(
+        ':scope > div > a, :scope > div > button, :scope > div > div > button',
+      ),
+    ).map((node) => node.getBoundingClientRect().height),
+  )
+  for (const height of heights) {
+    assert.ok(
+      height >= 44,
+      `Expected >= 44px tap target on phone, got ${height}`,
+    )
+  }
+})
