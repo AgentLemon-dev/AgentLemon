@@ -144,6 +144,8 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
     description: 'UNVERIFIED LIVE EDIT TEXT',
   })
   await seedSkill(owner, 'pending-pass-skill', 'Pending Pass Skill')
+  // Verified, but its published file is missing: the live text must not be used.
+  await seedSkill(owner, 'unpublished-text-skill', 'Unpublished Text Skill')
   await seedSkill(owner, 'pending-fail-skill', 'Movie Vibe Picker')
   await seedSkill(owner, 'pending-pulled-skill', 'Pulled Skill')
   await seedSkill(owner, 'never-public-skill', 'Never Public Skill', {
@@ -172,6 +174,7 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
           'skill:pending-fail-skill',
           'skill:pending-pulled-skill',
           'skill:never-public-skill',
+          'skill:unpublished-text-skill',
         ],
         pending: ['skill:never-public-skill'],
       },
@@ -202,6 +205,42 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(verificationState),
+      })
+    })
+
+    // The next catalog build publishes the item that passes.
+    await context1.route('**/skills.json', async (route) => {
+      const index = await (await route.fetch()).json()
+      const source = index.skills.find((s) => s.id === verifiedCatalogId)
+      index.skills.push({
+        ...source,
+        id: 'pending-pass-skill',
+        name: 'pending-pass-skill',
+        version: '1.0.1',
+        files: source.files,
+        author: { ...source.author, uid: owner.uid, handle: owner.handle },
+      })
+      await route.fulfill({ json: index })
+    })
+    await context1.route('**/skills/pending-pass-skill/**', async (route) => {
+      await route.fulfill({
+        json: {
+          ...sampleSkill,
+          id: 'pending-pass-skill',
+          name: 'pending-pass-skill',
+          author: {
+            ...sampleSkill.author,
+            uid: owner.uid,
+            handle: owner.handle,
+          },
+          files: sampleSkill.files.map((f) => ({
+            ...f,
+            content: f.content.replace(
+              'name: binomial-option-pricing',
+              'name: pending-pass-skill',
+            ),
+          })),
+        },
       })
     })
 
@@ -239,7 +278,7 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
       .click()
     await mixedSection
       .getByText(
-        'Copied as Exam prep. 1 item is ready and 4 are waiting for their check.',
+        'Copied as Exam prep. 1 item is ready and 5 are waiting for their check.',
       )
       .waitFor()
 
@@ -301,7 +340,11 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
     // 4. Now verification.json updates: pending-pass passes, pending-fail fails, pending-pulled is pulled.
     failVerificationFetch = false
     verificationState = {
-      v: [`skill_${verifiedCatalogId}`, 'skill_pending-pass-skill'],
+      v: [
+        `skill_${verifiedCatalogId}`,
+        'skill_pending-pass-skill',
+        'skill_unpublished-text-skill',
+      ],
       u: ['skill_pending-fail-skill'],
     }
     await db.doc('pulled_items/current').set({
@@ -373,6 +416,47 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
       ),
       false,
     )
+    assert.equal(
+      aiAfterSettle.ownedSkills.some((s) =>
+        s.id.startsWith('unpublished-text-skill'),
+      ),
+      false,
+    )
+    await page2.close()
+
+    // 6. Moving a card while items settle must not swallow the notice.
+    await seedSkill(owner, 'late-fail-skill', 'Late Fail Skill')
+    const workRef = db.doc(`users/${visitor1.uid}/private/work_categories`)
+    const work = (await workRef.get()).data()
+    const target = work.categories.find((c) => c.name === 'Exam prep').id
+    await workRef.set({
+      ...work,
+      by_item: {
+        ...work.by_item,
+        'skill:Wait1.late-fail-skill': target,
+      },
+    })
+    verificationState = {
+      ...verificationState,
+      u: [...verificationState.u, 'skill_late-fail-skill'],
+    }
+    await context1.unroute('**/verification.json')
+    await context1.route('**/verification.json', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 5000))
+      await route.fulfill({ json: verificationState })
+    })
+    await page1.goto(`${preview}/stacks?layout=board`)
+    const waitingMove = page1.getByRole('button', {
+      name: 'Move Skill waiting for its check',
+    })
+    await waitingMove.first().click()
+    await page1
+      .getByRole('dialog')
+      .getByRole('button', { name: 'No stack', exact: true })
+      .click()
+    await page1
+      .getByText(/Late Fail Skill didn't pass/)
+      .waitFor({ timeout: 15000 })
 
     await context1.close()
   } finally {

@@ -4,6 +4,7 @@ import { formatRemovalNotice, waitingItemLabel } from '@/lib/copyStack'
 import {
   addWaitingItem,
   claimWaitingItem,
+  hideWaitingItems,
   hideWorkItems,
   markWaitingSeenPublic,
   moveToCategory,
@@ -33,6 +34,15 @@ export function useWaitingItems(
   const [notices, setNotices] = useState<string[]>([])
   const settling = useRef(false)
   const settledFor = useRef('')
+  // Not an effect flag: the effect cleans up whenever the stacks change, and a
+  // move made while items settle must not swallow the one-time notice.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const rawWaiting = useMemo(() => (doc ? waitingItems(doc) : []), [doc])
   const signature = useMemo(
@@ -49,8 +59,6 @@ export function useWaitingItems(
     if (settling.current || settledFor.current === signature) return
     settling.current = true
     settledFor.current = signature
-    let active = true
-
     void (async () => {
       try {
         const [
@@ -118,7 +126,7 @@ export function useWaitingItems(
                 status: result.status,
                 name: result.name,
               })
-              if (active)
+              if (mounted.current)
                 setNotices((prev) =>
                   prev.includes(msg) ? prev : [...prev, msg],
                 )
@@ -136,11 +144,13 @@ export function useWaitingItems(
             if (!claimed) continue
             const target = (claimed as WaitingWorkItem).category
             const wasHidden = (claimed as WaitingWorkItem).hidden
+            let copied = false
             try {
               const made = await makePrivateCopies(
                 user,
                 [{ kind: entry.kind, id: entry.id, manifest, council }],
                 async (keys) => {
+                  copied = true
                   latestDoc = await store.change((current) => {
                     if (wasHidden) {
                       return hideWorkItems(
@@ -170,22 +180,29 @@ export function useWaitingItems(
               )
               if (made.length > 0) copiedAny = true
             } catch {
-              latestDoc = await store
-                .change((current) =>
-                  addWaitingItem(
-                    current,
-                    entry.key,
-                    wasHidden ? UNSORTED : target,
-                    true,
-                    new Date(),
-                  ),
-                )
-                .catch(() => latestDoc)
+              // A copy that was made stays made. Waiting again would make a
+              // second one on the next visit.
+              if (copied) copiedAny = true
+              else
+                latestDoc = await store
+                  .change((current) => {
+                    const next = addWaitingItem(
+                      current,
+                      entry.key,
+                      wasHidden ? UNSORTED : target,
+                      true,
+                      new Date(),
+                    )
+                    return wasHidden
+                      ? hideWaitingItems(next, [entry.key], new Date())
+                      : next
+                  })
+                  .catch(() => latestDoc)
             }
           }
         }
 
-        if (active) {
+        if (mounted.current) {
           if (discoveredNames.size > 0) {
             setLiveNames((prev) => {
               const next = new Map(prev)
@@ -193,7 +210,8 @@ export function useWaitingItems(
               return next
             })
           }
-          if (latestDoc !== doc) applyDoc(latestDoc)
+          // Read again: the person may have moved something meanwhile.
+          if (latestDoc !== doc) applyDoc(await store.load())
           if (copiedAny) await refreshItems(true)
         }
       } catch {
@@ -202,10 +220,6 @@ export function useWaitingItems(
         settling.current = false
       }
     })()
-
-    return () => {
-      active = false
-    }
   }, [doc, user, rawWaiting, signature, applyDoc, refreshItems])
 
   const waiting = useMemo<WaitingDisplayItem[]>(

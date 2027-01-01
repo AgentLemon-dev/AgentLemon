@@ -35,47 +35,6 @@ function isPermissionDenied(error: unknown): boolean {
   )
 }
 
-function stripAgent(record: AgentRecord): AgentManifest {
-  const {
-    owner_uid: _owner,
-    review_status: _review,
-    shared_with: _shared,
-    saved_from_chat: _chat,
-    ...manifest
-  } = record
-  void _owner
-  void _review
-  void _shared
-  void _chat
-  return manifest
-}
-
-function stripSkill(record: SkillRecord): SkillManifest {
-  const {
-    owner_uid: _owner,
-    review_status: _review,
-    saved_from_chat: _chat,
-    ...manifest
-  } = record
-  void _owner
-  void _review
-  void _chat
-  return manifest
-}
-
-function stripCouncil(record: CouncilRecord): CouncilManifest {
-  const {
-    owner_uid: _owner,
-    review_status: _review,
-    saved_from_chat: _chat,
-    ...manifest
-  } = record
-  void _owner
-  void _review
-  void _chat
-  return manifest
-}
-
 export async function loadLiveCheckContext(): Promise<LiveCheckContext> {
   const [
     { getFirebaseServices },
@@ -111,11 +70,7 @@ export async function loadLiveCheckContext(): Promise<LiveCheckContext> {
 async function readLiveDoc(
   kind: WorkItemKind,
   id: string,
-): Promise<{
-  read: LiveRecordRead
-  manifest?: AgentManifest | SkillManifest
-  council?: CouncilManifest
-}> {
+): Promise<{ read: LiveRecordRead }> {
   const [{ getFirebaseServices }, { doc, getDocFromServer }] =
     await Promise.all([import('@/lib/firebase'), import('firebase/firestore')])
   const { db } = getFirebaseServices()
@@ -134,7 +89,6 @@ async function readLiveDoc(
           review_status: record.review_status,
           name: record.name,
         },
-        manifest: stripAgent(record),
       }
     }
     if (kind === 'skill') {
@@ -146,7 +100,6 @@ async function readLiveDoc(
           review_status: record.review_status,
           name: record.title || record.name,
         },
-        manifest: stripSkill(record),
       }
     }
     const record = data as CouncilRecord
@@ -161,7 +114,6 @@ async function readLiveDoc(
           id: ref.id,
         })),
       },
-      council: stripCouncil(record),
     }
   } catch (error) {
     if (isPermissionDenied(error)) return { read: { kind: 'denied' } }
@@ -169,31 +121,37 @@ async function readLiveDoc(
   }
 }
 
+// Only the published files hold the text the verdict covers. The live record
+// can be newer, so it is never copied in their place.
 async function loadVerifiedManifest(
   kind: 'agent' | 'skill',
   id: string,
-  fallback?: AgentManifest | SkillManifest,
 ): Promise<AgentManifest | SkillManifest | undefined> {
   try {
     const { loadPublicManifest } = await import('./saveCopy')
     return await loadPublicManifest(kind, id)
   } catch {
-    return fallback
+    return undefined
   }
 }
 
 async function loadVerifiedCouncil(
   id: string,
-  liveCouncil: CouncilManifest,
-  memberManifests: readonly CouncilItem[],
-): Promise<{ council: CouncilManifest; items: CouncilItem[] }> {
+): Promise<{ council: CouncilManifest; items: CouncilItem[] } | undefined> {
   try {
     const { publicCouncils } = await import('./councilPublic')
     return await publicCouncils.get(id)
   } catch {
-    return { council: liveCouncil, items: [...memberManifests] }
+    return undefined
   }
 }
+
+/** Verified, but its published text cannot be read yet: it keeps waiting. */
+const stillWaiting = (name: string): ResolvedItemStatus => ({
+  status: 'pending',
+  name,
+  seenPublic: true,
+})
 
 export async function checkLiveItemStatus(
   kind: WorkItemKind,
@@ -207,9 +165,9 @@ export async function checkLiveItemStatus(
   const { inStackPending, seenPublicBefore, context } = options
   const key = `${kind}:${id}`
   const staticName = context.staticNames.get(key) ?? null
-  const { read, manifest, council } = await readLiveDoc(kind, id)
+  const { read } = await readLiveDoc(kind, id)
 
-  if (kind !== 'council' || read.kind !== 'ok' || !read.members || !council) {
+  if (kind !== 'council' || read.kind !== 'ok' || !read.members) {
     const result = resolveLiveStatus({
       kind,
       id,
@@ -221,13 +179,10 @@ export async function checkLiveItemStatus(
       staticName,
     })
     if (result.status === 'verified' && kind !== 'council') {
-      const verified = await loadVerifiedManifest(kind, id, manifest)
-      return {
-        kind,
-        id,
-        result,
-        manifest: verified,
-      }
+      const manifest = await loadVerifiedManifest(kind, id)
+      return manifest
+        ? { kind, id, result, manifest }
+        : { kind, id, result: stillWaiting(result.name) }
     }
     return { kind, id, result }
   }
@@ -246,11 +201,7 @@ export async function checkLiveItemStatus(
         live: mRead.read,
         staticName: context.staticNames.get(mKey) ?? null,
       })
-      return {
-        member,
-        status: mStatus,
-        manifest: mRead.manifest,
-      }
+      return mStatus
     }),
   )
 
@@ -263,26 +214,14 @@ export async function checkLiveItemStatus(
     verification: context.verification,
     live: read,
     staticName,
-    memberStatuses: memberReads.map((m) => m.status),
+    memberStatuses: memberReads,
   })
 
   if (result.status === 'verified') {
-    const memberItems: CouncilItem[] = []
-    for (const entry of memberReads) {
-      const loaded = await loadVerifiedManifest(
-        entry.member.kind,
-        entry.member.id,
-        entry.manifest,
-      )
-      if (!loaded) return { kind, id, result: { status: 'unknown' } }
-      memberItems.push(
-        entry.member.kind === 'agent'
-          ? { kind: 'agent', item: loaded as AgentManifest }
-          : { kind: 'skill', item: loaded as SkillManifest },
-      )
-    }
-    const verifiedCouncil = await loadVerifiedCouncil(id, council, memberItems)
-    return { kind, id, result, council: verifiedCouncil }
+    const council = await loadVerifiedCouncil(id)
+    return council
+      ? { kind, id, result, council }
+      : { kind, id, result: stillWaiting(result.name) }
   }
 
   return { kind, id, result }
