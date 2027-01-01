@@ -332,13 +332,27 @@ function SignedInControl({
         to="/me"
         aria-current={route.name === 'me' ? 'page' : undefined}
         aria-label={`Profile: ${label}${needsEmailVerification ? ', email not verified' : ''}`}
-        data-avatar
-        className="relative hidden size-10 shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg md:block"
-      >
-        <Avatar name={label} url={user.avatarUrl} />
-        {needsEmailVerification && (
-          <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-lemon ring-2 ring-page" />
+        data-r="control"
+        className={cn(
+          'group relative hidden size-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-fg md:inline-flex xl:w-auto xl:gap-2 xl:pl-0 xl:pr-3.5',
+          route.name === 'me'
+            ? 'bg-accent text-accent-ink'
+            : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
         )}
+      >
+        <span data-avatar className="relative shrink-0">
+          <Avatar name={label} url={user.avatarUrl} />
+          {needsEmailVerification && (
+            <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-lemon ring-2 ring-page" />
+          )}
+        </span>
+        <span className="hidden xl:inline">Profile</span>
+        <span
+          aria-hidden="true"
+          className="invisible pointer-events-none absolute right-0 top-full z-10 mt-2 whitespace-nowrap rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg shadow-lift group-hover:visible group-focus-visible:visible xl:hidden"
+        >
+          Profile
+        </span>
       </Link>
 
       <Sidebar

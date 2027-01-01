@@ -26,7 +26,7 @@ export function CookieChoicesLink() {
         ref={trigger}
         type="button"
         onClick={() => setOpen(true)}
-        className="cursor-pointer rounded-full hover:text-fg"
+        className="cursor-pointer rounded-full hover:text-fg max-md:inline-flex max-md:min-h-11 max-md:items-center"
       >
         Cookie choices
       </button>

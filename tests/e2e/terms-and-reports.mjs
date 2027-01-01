@@ -106,19 +106,26 @@ for (const width of [1440, 375]) {
     await page.goto(`${preview}/about`, { waitUntil: 'load' })
     await dismissWelcome(page)
     const footer = page.locator('footer')
-    for (const name of ['Terms', 'Privacy', 'Report content'])
-      assert.ok(
-        await footer.getByRole('link', { name, exact: true }).isVisible(),
-        name,
-      )
+    const termsButton = footer.getByRole('button', {
+      name: 'Terms and privacy',
+      exact: true,
+    })
+    const reportButton = footer.getByRole('button', {
+      name: 'Report content or a bug',
+      exact: true,
+    })
+    await termsButton.waitFor()
+    await reportButton.waitFor()
     await page.getByText('AI made simple for everyone.').waitFor()
     await footer.scrollIntoViewIfNeeded()
     await shot(page, `${width}-4-footer`)
-    await footer.getByRole('link', { name: 'Terms', exact: true }).click()
+    await termsButton.click()
+    await footer.getByRole('menuitem', { name: 'Terms', exact: true }).click()
     await page.getByRole('heading', { name: 'Terms of Service' }).waitFor()
     await page.getByRole('heading', { name: '21. Contact' }).waitFor()
     await shot(page, `${width}-5-terms`)
-    await footer.getByRole('link', { name: 'Privacy', exact: true }).click()
+    await termsButton.click()
+    await footer.getByRole('menuitem', { name: 'Privacy', exact: true }).click()
     await page.getByRole('heading', { name: 'Privacy Policy' }).waitFor()
     await page.getByRole('heading', { name: 'Contact' }).waitFor()
     await shot(page, `${width}-6-privacy`)
@@ -386,7 +393,11 @@ for (const width of [1440, 375]) {
     await guest.goto(`${preview}/`, { waitUntil: 'load' })
     await guest
       .locator('footer')
-      .getByRole('link', { name: 'Report content' })
+      .getByRole('button', { name: 'Report content or a bug', exact: true })
+      .click()
+    await guest
+      .locator('footer')
+      .getByRole('menuitem', { name: 'Report content', exact: true })
       .click()
     await guest.getByRole('heading', { name: 'Report content' }).waitFor()
     await guest.getByRole('button', { name: 'Send report' }).click()
