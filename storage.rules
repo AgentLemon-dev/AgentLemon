@@ -9,7 +9,9 @@ service firebase.storage {
           && request.resource.size > 0
           && request.resource.size <= (ticket.kind == 'photo' ? 200000 : 500000)
           && request.resource.contentType == 'image/jpeg'
-          && request.resource.contentEncoding == null
+          // The live service shows an unset encoding as 'identity' to rules.
+          && (request.resource.contentEncoding == null
+            || request.resource.contentEncoding == 'identity')
           && firestore.get(/databases/(default)/documents/config/pictures).data.enabled == true;
       }
       allow create: if resource == null && request.auth != null && request.auth.uid == uid && valid();

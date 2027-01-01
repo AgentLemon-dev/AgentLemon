@@ -22,9 +22,16 @@ export interface PulledList {
   gone: ReadonlySet<string>
   /** When the list last changed, or empty when unknown. */
   updatedAt: string
+  /** False when the list could not be read from the server. */
+  readOk: boolean
 }
 
-const EMPTY: PulledList = { keys: new Set(), gone: new Set(), updatedAt: '' }
+const EMPTY: PulledList = {
+  keys: new Set(),
+  gone: new Set(),
+  updatedAt: '',
+  readOk: false,
+}
 
 let snapshot = EMPTY
 let current: Promise<PulledList> | undefined
@@ -56,11 +63,13 @@ async function catalogKeys(): Promise<Set<string>> {
 }
 
 async function read(): Promise<PulledList> {
-  const [{ getFirebaseServices }, { doc, getDoc, getDocFromServer }] =
+  const [{ getFirebaseServices }, { doc, getDocFromServer }] =
     await Promise.all([import('./firebase'), import('firebase/firestore')])
   const { db, auth } = getFirebaseServices()
   await auth.authStateReady()
-  const data = (await getDoc(doc(db, 'pulled_items', 'current'))).data()
+  const data = (
+    await getDocFromServer(doc(db, 'pulled_items', 'current'))
+  ).data()
   const keys = readPulled(data)
   const back =
     keys.size === 0
@@ -80,6 +89,7 @@ async function read(): Promise<PulledList> {
     keys,
     gone: new Set([...keys].filter((key) => !back.has(key))),
     updatedAt: typeof data?.updated_at === 'string' ? data.updated_at : '',
+    readOk: true,
   }
 }
 
@@ -95,7 +105,7 @@ export function loadPulled(now = Date.now()): Promise<PulledList> {
       },
       () => {
         current = undefined
-        return snapshot
+        return { ...snapshot, readOk: false }
       },
     )
   }

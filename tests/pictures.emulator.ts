@@ -41,8 +41,16 @@ test('picture ticket, storage boundary, publication and hash ban', async () => {
       count,
       state: 'pending',
     })
-  const send = (ctx: typeof owner, size = 1, type = 'image/jpeg') =>
-    uploadBytes(file(ctx), new Uint8Array(size), { contentType: type })
+  const send = (
+    ctx: typeof owner,
+    size = 1,
+    type = 'image/jpeg',
+    encoding?: string,
+  ) =>
+    uploadBytes(file(ctx), new Uint8Array(size), {
+      contentType: type,
+      ...(encoding && { contentEncoding: encoding }),
+    })
   const seed = (key: string, data: object | null) =>
     env.withSecurityRulesDisabled(async (ctx) => {
       const ref = doc(ctx.firestore(), key)
@@ -71,6 +79,16 @@ test('picture ticket, storage boundary, publication and hash ban', async () => {
     await assertFails(send(owner, 1, 'image/png'))
     await assertFails(send(owner, 200001))
     await assertFails(send(other))
+    // The live service shows an unset encoding to rules as 'identity', while
+    // the emulator shows null. Both must pass, and a real encoding must not.
+    await assertFails(send(owner, 1, 'image/jpeg', 'gzip'))
+    await assertFails(send(owner, 1, 'image/jpeg', 'br'))
+    await assertSucceeds(send(owner, 1, 'image/jpeg', 'identity'))
+    // A ticket allows one object at its path, so remove it before the next
+    // upload. clearStorage only empties the default bucket, not this one.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await deleteObject(file(ctx))
+    })
     await assertSucceeds(send(owner))
     await assertSucceeds(getBytes(file(owner)))
     await assertFails(send(owner))

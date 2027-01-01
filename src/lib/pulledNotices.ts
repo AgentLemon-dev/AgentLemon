@@ -14,6 +14,28 @@ export interface PulledNotice {
   how: 'copy' | 'liked' | 'pinned'
 }
 
+export interface RestoredPulledNotice {
+  key: string
+  kind: PulledNotice['kind']
+  id: string
+  name: string
+  how: 'copy' | 'use'
+  at: string
+}
+
+export interface PulledHistoryEntry {
+  kind: PulledNotice['kind']
+  id: string
+  name: string
+  how: PulledNotice['how']
+  state: 'removed' | 'restored'
+  restoredHow?: RestoredPulledNotice['how']
+  at?: string
+  dismissed?: boolean
+}
+
+export type PulledHistory = Record<string, PulledHistoryEntry>
+
 export interface Held {
   liked: readonly string[]
   pinned: ReadonlySet<string>
@@ -67,6 +89,133 @@ export const PULLED_ADVICE =
   'If you installed it on your computer, delete it there too.'
 
 const storageKey = (uid: string) => `agentlemon.bell.pulled.${uid}`
+const historyStorageKey = (uid: string) =>
+  `agentlemon.bell.pulled-history.${uid}`
+
+function isPulledKind(value: unknown): value is PulledNotice['kind'] {
+  return value === 'agent' || value === 'skill' || value === 'council'
+}
+
+function isPulledHow(value: unknown): value is PulledNotice['how'] {
+  return value === 'copy' || value === 'liked' || value === 'pinned'
+}
+
+function isHistoryEntry(
+  key: string,
+  value: unknown,
+): value is PulledHistoryEntry {
+  if (!/^(agent|skill|council):.+$/.test(key)) return false
+  if (typeof value !== 'object' || value === null) return false
+  const entry = value as Partial<PulledHistoryEntry>
+  return (
+    isPulledKind(entry.kind) &&
+    entry.id === key.slice(key.indexOf(':') + 1) &&
+    typeof entry.name === 'string' &&
+    isPulledHow(entry.how) &&
+    (entry.state === 'removed' || entry.state === 'restored') &&
+    (entry.state === 'removed'
+      ? entry.restoredHow === undefined
+      : entry.restoredHow === 'copy' || entry.restoredHow === 'use') &&
+    (entry.at === undefined || typeof entry.at === 'string') &&
+    (entry.dismissed === undefined || typeof entry.dismissed === 'boolean')
+  )
+}
+
+/** Removal history stays per account so a later restore can reach only warned browsers. */
+export function loadPulledHistory(uid: string): PulledHistory {
+  try {
+    const raw: unknown = JSON.parse(
+      window.localStorage.getItem(historyStorageKey(uid)) ?? '{}',
+    )
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
+    return Object.fromEntries(
+      Object.entries(raw).filter(([key, value]) => isHistoryEntry(key, value)),
+    )
+  } catch {
+    return {}
+  }
+}
+
+export function savePulledHistory(
+  uid: string,
+  history: PulledHistory,
+): boolean {
+  try {
+    window.localStorage.setItem(historyStorageKey(uid), JSON.stringify(history))
+    return true
+  } catch {
+    // Without browser storage a restore cannot be tied to a warning.
+    return false
+  }
+}
+
+/** Only a successfully read removed list can advance a removal to a restore. */
+export function reconcilePulledHistory(
+  history: PulledHistory,
+  pulled: ReadonlySet<string>,
+  warnings: readonly PulledNotice[],
+  restorations: ReadonlyMap<string, RestoredPulledNotice['how'] | null>,
+  at: string,
+  readSucceeded = true,
+): PulledHistory {
+  if (!readSucceeded) return history
+  const next = { ...history }
+  for (const key of pulled) {
+    if (next[key]?.state === 'restored') delete next[key]
+  }
+  for (const notice of warnings) {
+    // The catalog drops a removed item, leaving only its id to show. Keep the
+    // name seen earlier.
+    const known = next[notice.key]?.name
+    next[notice.key] = {
+      kind: notice.kind,
+      id: notice.id,
+      name: notice.name === notice.id && known ? known : notice.name,
+      how: notice.how,
+      state: 'removed',
+    }
+  }
+  for (const [key, entry] of Object.entries(next)) {
+    if (entry.state !== 'removed' || pulled.has(key)) continue
+    if (!restorations.has(key)) continue
+    const restoredHow = restorations.get(key)
+    if (!restoredHow) {
+      delete next[key]
+      continue
+    }
+    next[key] = { ...entry, state: 'restored', restoredHow, at }
+  }
+  return next
+}
+
+export function listRestoredPulled(
+  history: PulledHistory,
+): RestoredPulledNotice[] {
+  return Object.entries(history).flatMap(([key, entry]) =>
+    entry.state === 'restored' && entry.restoredHow && !entry.dismissed
+      ? [
+          {
+            key,
+            kind: entry.kind,
+            id: entry.id,
+            name: entry.name,
+            how: entry.restoredHow,
+            at: entry.at ?? '',
+          },
+        ]
+      : [],
+  )
+}
+
+export function dismissRestoredPulled(uid: string, key: string) {
+  const history = loadPulledHistory(uid)
+  const entry = history[key]
+  if (entry?.state !== 'restored') return
+  savePulledHistory(uid, {
+    ...history,
+    [key]: { ...entry, dismissed: true },
+  })
+}
 
 /**
  * Dismissals of items still listed. The others are forgotten here, so an item
