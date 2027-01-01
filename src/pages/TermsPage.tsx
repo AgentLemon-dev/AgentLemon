@@ -5,7 +5,7 @@ import '@/components/legal/legalLayout.css'
 
 export default function TermsPage() {
   return (
-    <PageShell title={LEGAL_TITLES.terms} width="expanded">
+    <PageShell title={LEGAL_TITLES.terms} width="legal">
       <div className="legal-document space-y-4">
         <LegalArrows kind="terms" place="top" />
         <LegalDocument kind="terms" />

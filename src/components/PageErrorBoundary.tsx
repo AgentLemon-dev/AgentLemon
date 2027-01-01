@@ -3,62 +3,38 @@ import {
   isChunkLoadError,
   reloadForNewVersionIfReachable,
 } from '@/lib/chunkReload'
-import { PageHold } from './PageShell'
 import { cn, primaryButtonClass } from './ui'
 
 interface State {
-  error: unknown
-  /** Set once componentDidCatch has chosen between a reload and the card. */
-  showCard: boolean
+  failed: boolean
 }
 
 /**
  * Catches a page that fails to load or render, so the app shows a way out
- * instead of a blank screen. A page file that is gone after a deploy reloads
- * the tab once, which picks up the new version without the visitor noticing.
+ * instead of a blank screen. While the card is visible, a page file that is
+ * gone after a deploy can still trigger a single reload for the new version.
  * Key it by route so the next navigation starts clean.
  */
 export class PageErrorBoundary extends Component<
   { children: ReactNode },
   State
 > {
-  state: State = { error: null, showCard: false }
+  state: State = { failed: false }
 
-  static getDerivedStateFromError(error: unknown): Partial<State> {
-    return { error, showCard: false }
+  static getDerivedStateFromError(): State {
+    return { failed: true }
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error(error, info.componentStack)
-    if (!isChunkLoadError(error)) {
-      this.setState({ showCard: true })
-      return
-    }
-    // Hold the empty page only while we find out whether the site answers. If
-    // it does, a deploy replaced the file and a reload fixes it. If it does
-    // not, show the card at once: reloading with no connection leaves a blank
-    // screen in a phone's Home Screen app.
-    void reloadForNewVersionIfReachable().then((reloading) => {
-      if (!reloading) this.setState({ showCard: true })
-      // Never leave the empty page up for good if a started reload stalls.
-      else
-        this.stallTimer = setTimeout(
-          () => this.setState({ showCard: true }),
-          6000,
-        )
-    })
-  }
-
-  private stallTimer: ReturnType<typeof setTimeout> | undefined
-
-  componentWillUnmount() {
-    clearTimeout(this.stallTimer)
+    if (isChunkLoadError(error))
+      void reloadForNewVersionIfReachable().catch(() => {
+        // The card already offers a manual reload.
+      })
   }
 
   render() {
-    if (!this.state.error) return this.props.children
-    // Hold the empty page until the choice is made, and while a reload starts.
-    return this.state.showCard ? <PageLoadFailed /> : <PageHold />
+    return this.state.failed ? <PageLoadFailed /> : this.props.children
   }
 }
 

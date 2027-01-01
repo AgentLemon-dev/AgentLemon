@@ -23,6 +23,7 @@ const closeFallbacks: Partial<Record<RouteName, string>> = {
 const pageWidths = {
   standard: 'max-w-3xl',
   expanded: 'max-w-240',
+  legal: 'max-w-240 md:max-w-288',
   wide: 'max-w-6xl',
 }
 
@@ -103,9 +104,14 @@ export function PageShell({
 }
 
 /**
- * Holds the page area while something resolves, without flashing content. A
- * full screen tall, so the footer does not show and then jump away.
+ * Keeps the footer offscreen while a page loads and announces the wait.
  */
-export function PageHold() {
-  return <main className="min-h-dvh flex-1" aria-busy="true" />
+export function PageHold({ message = 'Loading page…' }: { message?: string }) {
+  return (
+    <main className="mx-auto min-h-dvh w-full max-w-3xl flex-1 px-4 py-12 sm:px-6 sm:py-16">
+      <p role="status" className="text-fg-muted">
+        {message}
+      </p>
+    </main>
+  )
 }

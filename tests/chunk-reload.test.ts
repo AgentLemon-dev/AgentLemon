@@ -12,6 +12,7 @@ import {
   type ReloadStorage,
 } from '../src/lib/chunkReload'
 import { PageLoadFailed } from '../src/components/PageErrorBoundary'
+import { PageHold } from '../src/components/PageShell'
 
 function memory(): ReloadStorage & { data: Map<string, string> } {
   const data = new Map<string, string>()
@@ -69,10 +70,28 @@ test('never reloads without storage to remember the attempt', () => {
     },
   }
   assert.equal(
-    reloadForNewVersion(broken, 0, () => void reloads++),
+    reloadForNewVersion(broken, 1_000_000, () => void reloads++),
+    false,
+  )
+  const blocked: ReloadStorage = {
+    getItem: () => {
+      throw new Error('blocked')
+    },
+    setItem: () => assert.fail('attempted to write to blocked storage'),
+  }
+  assert.equal(
+    reloadForNewVersion(blocked, 1_000_000, () => void reloads++),
     false,
   )
   assert.equal(reloads, 0)
+})
+
+test('a pending Rooms download shows a loading status in the page area', () => {
+  const html = renderToStaticMarkup(
+    createElement(PageHold, { message: 'Loading rooms…' }),
+  )
+  assert.match(html, /<main[^>]*>.*role="status"[^>]*>Loading rooms…/)
+  assert.match(renderToStaticMarkup(createElement(PageHold)), /Loading page…/)
 })
 
 test('the fallback card offers a reload instead of a blank page', () => {
