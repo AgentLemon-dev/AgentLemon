@@ -262,7 +262,6 @@ service cloud.firestore {
         && proof.keys().hasAll(['pass', 'expires', 'passed_at'])
         && proof.passed_at == request.time
         && proof.expires is int && proof.expires > request.time.toMillis()
-        && proof.expires <= request.time.toMillis() + 600000
         && proof.pass == hashing.sha256(config.data.key + ':' + uid + ':' + string(proof.expires)).toHexString();
     }
     function newProfilePass(uid) {

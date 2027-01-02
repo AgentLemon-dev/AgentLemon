@@ -60,7 +60,7 @@ function standIn(scenario) {
 
 async function open(t, scenario, { width = 1440, dark = false } = {}) {
   const email = `sample-${scenario}-${width}-${dark}@example.invalid`
-  const handle = `sample-${scenario}-${width}-${dark}`
+  const handle = `fern-${scenario}-${width}-${dark ? 'd' : 'l'}`
   const { uid } = await getAuth(app).createUser({
     email,
     password,

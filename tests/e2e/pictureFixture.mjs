@@ -355,7 +355,7 @@ export function pictureFixture({
         request(uid, action, ...args),
       )
       await page.addInitScript(
-        ({ user, theme, displayName }) => {
+        ({ user, theme, displayName, legalVersion }) => {
           window.pictureTestUser = user
           window.pictureTestProfileName = displayName
           if (user) localStorage.setItem('agentlemon:signed-in', '1')
@@ -371,7 +371,7 @@ export function pictureFixture({
           if (user)
             localStorage.setItem(
               'agentlemon.terms-ok.' + user.uid,
-              LEGAL_VERSION,
+              legalVersion,
             )
         },
         {
@@ -383,6 +383,7 @@ export function pictureFixture({
             : null,
           theme,
           displayName,
+          legalVersion: LEGAL_VERSION,
         },
       )
       await page.routeWebSocket('ws://127.0.0.1:5173/**', () => {})
