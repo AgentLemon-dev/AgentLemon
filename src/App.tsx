@@ -3,6 +3,7 @@ import { useAuth } from './auth/AuthProvider'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PageHold } from './components/PageShell'
 import { TopNav } from './components/TopNav'
+import { OwnerPicturesProvider } from './components/profile/OwnerPictures'
 import { BlocksSync } from './components/blocks/BlocksSync'
 import { AnalyticsRunner } from './components/cookies/AnalyticsRunner'
 import { CookieBar } from './components/cookies/CookieBar'
@@ -87,8 +88,16 @@ const BROWSE_PAGES: readonly RouteName[] = [
 const STACK_PAGES: readonly RouteName[] = ['stacks', 'stack-settings']
 const ROOM_PAGES: readonly RouteName[] = ['rooms', 'room']
 
-/** The shell: nav, the routed page, the footer. */
 export default function App() {
+  return (
+    <OwnerPicturesProvider>
+      <RoutedApp />
+    </OwnerPicturesProvider>
+  )
+}
+
+/** The shell: nav, the routed page, the footer. */
+function RoutedApp() {
   const { route, location, go } = useRoute()
   const { user } = useAuth()
 

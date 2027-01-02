@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
+import type { ProfileDetails } from '@/lib/profileDetails'
 import type { Kind } from '@/lib/pictureFormat'
 
 export const picturesApi = () => import('@/services/pictures')
 
-// Time for the normal dispatch, its timer backup, and a retry. The Storage
-// ticket's shorter deadline controls the upload itself.
+// Leave time for a scheduled check and a retry before cancelling a ticket.
 const REVIEW_LIMIT = 20 * 60_000
 const FIRST_RETRY = 250
 const LAST_RETRY = 30_000
@@ -31,23 +31,32 @@ export function usePictureRecord(path?: string) {
   return value?.path === path ? value?.data : undefined
 }
 
-function usePictureUrl(
+type DecodedPicture = { uid: string; id: string; url: string; hash?: string }
+
+export async function decodePicture(url: string, privateUrl: boolean) {
+  const image = new Image()
+  if (!privateUrl) image.referrerPolicy = 'no-referrer'
+  image.src = url
+  await image.decode()
+}
+
+function useDecodedPicture(
   uid: string | undefined,
   id: string | undefined,
   kind: Kind | 'waiting',
+  hash?: string,
+  discard = false,
 ) {
-  const [loaded, setLoaded] = useState<{ key: string; url: string }>()
-  const key = uid && id ? `${uid}/${kind}/${id}` : undefined
+  const [loaded, setLoaded] = useState<DecodedPicture>()
   useEffect(() => {
-    if (!uid || !id || !key) return
+    if (!uid || !id) return
     const owner = uid
     const picture = id
-    const request = key
     let active = true
-    let url = ''
     let timer: number | undefined
 
     async function load(delay: number) {
+      let url: string | undefined
       try {
         const api = await picturesApi()
         if (!active) return
@@ -57,28 +66,41 @@ function usePictureUrl(
             : await api.loadPicture(owner, kind, picture)
         if (!active) return
         url = URL.createObjectURL(blob)
-        setLoaded({ key: request, url })
+        await decodePicture(url, true)
+        if (active) {
+          setLoaded({ uid: owner, id: picture, url, hash })
+          url = undefined
+        }
       } catch {
-        // The ticket arrives before its bytes do. Keep trying only while
-        // this uploader is viewing this exact pending ticket.
-        if (active && kind === 'waiting')
+        if (active)
           timer = window.setTimeout(
             () => void load(Math.min(delay * 2, LAST_RETRY)),
             delay,
           )
+      } finally {
+        if (url) URL.revokeObjectURL(url)
       }
     }
+
     void load(FIRST_RETRY)
     return () => {
       active = false
       window.clearTimeout(timer)
-      if (url) {
-        URL.revokeObjectURL(url)
-        setLoaded((current) => (current?.url === url ? undefined : current))
-      }
     }
-  }, [uid, id, kind, key])
-  return key && loaded?.key === key ? loaded.url : undefined
+  }, [uid, id, kind, hash])
+
+  useEffect(() => {
+    if (!uid || discard) setLoaded(undefined)
+  }, [uid, discard])
+
+  useEffect(
+    () => () => {
+      if (loaded) URL.revokeObjectURL(loaded.url)
+    },
+    [loaded],
+  )
+
+  return loaded?.uid === uid ? loaded : undefined
 }
 
 function useApprovedPicture(
@@ -89,24 +111,42 @@ function useApprovedPicture(
 ) {
   const data = usePictureRecord(uid && `picture_images/${uid}_${kind}`)
   const hash = typeof data?.hash === 'string' ? data.hash : undefined
-  const ban = usePictureRecord(hash && 'picture_bans/' + hash)
-  const id =
-    hash &&
-    ban?.missing === true &&
-    !data?.removed &&
-    typeof data?.id === 'string'
-      ? data.id
-      : undefined
+  const recordId =
+    !data?.removed && typeof data?.id === 'string' ? data.id : undefined
+  const ban = usePictureRecord(recordId && hash && 'picture_bans/' + hash)
+  const id = ban?.missing === true ? recordId : undefined
   const revealKey = JSON.stringify([uid, data?.id, reviewEntry])
   const [revealed, setRevealed] = useState('')
   const hidden = covered && revealed !== revealKey
-  const url = usePictureUrl(uid, hidden ? undefined : id, kind)
+  const blocked = Boolean(data?.removed || (ban && ban.missing !== true))
+  const loaded = useDecodedPicture(
+    uid,
+    hidden ? undefined : id,
+    kind,
+    hash,
+    hidden || blocked || data?.missing === true,
+  )
+  const oldBan = usePictureRecord(loaded?.hash && 'picture_bans/' + loaded.hash)
+  const current = id && loaded?.id === id ? loaded : undefined
+  const previous =
+    reviewEntry === undefined &&
+    recordId &&
+    !blocked &&
+    oldBan?.missing === true
+      ? loaded
+      : undefined
+  const url = hidden ? undefined : (current ?? previous)?.url
   return {
     url,
-    uploaded: typeof data?.id === 'string' && !data.removed,
+    recordId,
+    currentId: current?.id,
+    blocked,
+    loading: Boolean(uid && (!data || (recordId && !blocked && !url))),
+    uploaded: Boolean(recordId && !blocked),
     hidden,
     show: () => setRevealed(revealKey),
     hash: id ? hash : undefined,
+    private: false,
   }
 }
 
@@ -138,7 +178,7 @@ function useReviewDeadline(deadline: number | undefined) {
 function useOwnerPictureJob(uid: string | undefined) {
   const data = usePictureRecord(uid && 'picture_jobs/' + uid)
   const notice = usePictureRecord(uid && 'picture_notices/' + uid)
-  const kind =
+  const kind: Kind | undefined =
     data?.kind === 'photo' || data?.kind === 'banner' ? data.kind : undefined
   const id = typeof data?.id === 'string' ? data.id : undefined
   const at = jobTime(data?.at)
@@ -171,11 +211,6 @@ function useOwnerPictureJob(uid: string | undefined) {
     }
   }, [uid, id, pending, expired])
 
-  const url = usePictureUrl(
-    uid,
-    pending && !expired ? id : undefined,
-    'waiting',
-  )
   const removed = ticket !== undefined && ticket === cancelledByUser
   const failed =
     data?.state === 'failed' ||
@@ -186,8 +221,13 @@ function useOwnerPictureJob(uid: string | undefined) {
           Date.now() >= at + REVIEW_LIMIT)))
   return {
     kind,
+    id,
+    state: data?.state,
+    stamp: ticket,
+    ready: data !== undefined,
+    pending: pending && !expired,
+    expired,
     waiting,
-    url,
     // Suppress a timeout message after an explicit remove in this view.
     markRemoved: () => setCancelledByUser(ticket),
     problem:
@@ -203,10 +243,77 @@ function useOwnerPictureJob(uid: string | undefined) {
   }
 }
 
-export function usePictures(
+function useOwnerPreview(
+  uid: string | undefined,
+  kind: Kind,
+  job: ReturnType<typeof useOwnerPictureJob>,
+  picture: ReturnType<typeof useApprovedPicture>,
+) {
+  const activeId = job.pending && job.kind === kind ? job.id : undefined
+  const [handoff, setHandoff] = useState<{
+    id: string
+    before?: string
+    approved?: boolean
+  }>()
+  const replaced = Boolean(
+    handoff &&
+    picture.currentId &&
+    picture.currentId === picture.recordId &&
+    picture.currentId !== handoff.before,
+  )
+  const discarded =
+    (!activeId && (picture.blocked || replaced)) ||
+    (job.kind === kind &&
+      (job.expired ||
+        job.state === 'rejected' ||
+        job.state === 'failed' ||
+        job.state === 'cancel' ||
+        job.state === 'cancelled'))
+  const loaded = useDecodedPicture(
+    uid,
+    activeId,
+    'waiting',
+    undefined,
+    discarded,
+  )
+  const current = activeId && loaded?.id === activeId ? loaded : undefined
+  const approved = job.kind === kind && job.state === 'approved'
+  useEffect(() => {
+    if (current)
+      setHandoff((previous) =>
+        previous?.id === current.id && (previous.before || !picture.recordId)
+          ? previous
+          : { id: current.id, before: picture.recordId },
+      )
+    else if (discarded || (job.kind === kind && !job.waiting && !approved))
+      setHandoff(undefined)
+    else if (approved)
+      setHandoff((previous) =>
+        previous && !previous.approved
+          ? { ...previous, approved: true }
+          : previous,
+      )
+  }, [current, approved, discarded, job.kind, job.waiting, picture.recordId])
+
+  const transitioning =
+    loaded &&
+    !discarded &&
+    (approved || (handoff?.id === loaded.id && handoff.approved))
+  const preview = current?.url ?? (transitioning ? loaded?.url : undefined)
+  return {
+    ...picture,
+    url: preview ?? (activeId ? undefined : picture.url),
+    private: Boolean(current),
+    uploaded: Boolean(preview || picture.uploaded || activeId),
+    loading: (picture.loading || Boolean(activeId)) && !preview,
+  }
+}
+
+export function usePictureState(
   owner?: string,
   viewer?: string,
   reviewEntry?: number,
+  photoOnly = false,
 ) {
   const config = usePictureRecord(
     owner && viewer ? 'config/pictures' : undefined,
@@ -215,34 +322,71 @@ export function usePictures(
   const uid =
     viewer && (enabled || reviewEntry !== undefined) ? owner : undefined
   const role = usePictureRecord(
-    viewer && (owner || reviewEntry !== undefined)
+    !photoOnly && viewer && (owner || reviewEntry !== undefined)
       ? 'admins/' + viewer
       : undefined,
   )
   const admin = role !== undefined && role.missing !== true
-  // For links opened from an inbox, keep everything covered while the role
-  // check is in flight, including pictures that use a Google profile photo.
+  // A linked report stays covered while the admin role is being verified.
   const covered = Boolean(
     viewer && reviewEntry !== undefined && role?.missing !== true,
   )
   const photo = useApprovedPicture(uid, 'photo', covered, reviewEntry)
-  const banner = useApprovedPicture(uid, 'banner', covered, reviewEntry)
-  const job = useOwnerPictureJob(
-    uid === viewer && reviewEntry === undefined ? uid : undefined,
+  const banner = useApprovedPicture(
+    photoOnly ? undefined : uid,
+    'banner',
+    covered,
+    reviewEntry,
   )
+  const own =
+    uid === viewer && reviewEntry === undefined && !photoOnly ? uid : undefined
+  const job = useOwnerPictureJob(own)
+  const ownPhoto = useOwnerPreview(own, 'photo', job, photo)
+  const ownBanner = useOwnerPreview(own, 'banner', job, banner)
+  const loading =
+    Boolean(owner && viewer && config === undefined) ||
+    Boolean(own && !job.ready)
   return {
     enabled,
     admin,
-    photo: {
-      ...photo,
-      url: job.kind === 'photo' ? (job.url ?? photo.url) : photo.url,
-    },
-    banner: {
-      ...banner,
-      url: job.kind === 'banner' ? (job.url ?? banner.url) : banner.url,
-    },
     job,
+    photo: { ...ownPhoto, loading: loading || ownPhoto.loading },
+    banner: { ...ownBanner, loading: loading || ownBanner.loading },
   }
 }
 
-export type ProfilePictures = ReturnType<typeof usePictures>
+export type ProfilePictures = ReturnType<typeof usePictureState> & {
+  problems?: Partial<Record<Kind, string>>
+}
+
+export const OwnerPicturesContext = createContext<{
+  uid: string
+  pictures: ProfilePictures
+  details: ProfileDetails | null | undefined
+  setDetails: (details: ProfileDetails) => void
+  enqueue: (kind: Kind, blob: Blob) => Promise<void>
+  remove: (kind: Kind) => Promise<void>
+  problems: Partial<Record<Kind, string>>
+} | null>(null)
+
+export function useOwnerPictures() {
+  return useContext(OwnerPicturesContext)
+}
+
+export function usePictures(
+  owner?: string,
+  viewer?: string,
+  reviewEntry?: number,
+  photoOnly = false,
+) {
+  const own = useOwnerPictures()
+  const shared =
+    own && owner === viewer && owner === own.uid && reviewEntry === undefined
+  const pictures = usePictureState(
+    shared ? undefined : owner,
+    shared ? undefined : viewer,
+    reviewEntry,
+    photoOnly,
+  )
+  return shared ? own.pictures : pictures
+}

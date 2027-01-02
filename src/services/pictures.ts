@@ -68,10 +68,14 @@ export async function cancelPicture(uid: string, id: string) {
   if (cancelled) wakeJobs({ kind: 'picture' })
 }
 
-export async function sendPicture(uid: string, kind: Kind, blob: Blob) {
+export async function sendPicture(
+  uid: string,
+  kind: Kind,
+  blob: Blob,
+  id = crypto.randomUUID().replaceAll('-', ''),
+) {
   const { db } = getFirebaseServices()
   const job = doc(db, 'picture_jobs', uid)
-  const id = crypto.randomUUID().replaceAll('-', '')
   await runTransaction(db, async (t) => {
     const old = (await t.get(job)).data()
     if (old?.state === 'pending' || old?.state === 'cancel')

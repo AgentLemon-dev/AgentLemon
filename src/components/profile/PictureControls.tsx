@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
 import { draw, exportPicture, openPhoto } from '@/lib/pictureCrop'
-import { PICTURE_UPLOAD_WAIT, type Kind } from '@/lib/pictureFormat'
+import type { Kind } from '@/lib/pictureFormat'
 import {
   picturesApi,
+  useOwnerPictures,
   usePictureRecord,
   type ProfilePictures,
 } from './usePictures'
-
-export const PICTURE_UPLOAD_MESSAGE_ID = 'picture-upload-wait'
-
-function explainWait() {
-  document.getElementById(PICTURE_UPLOAD_MESSAGE_ID)?.focus()
-}
 
 export function PictureSwitch() {
   const config = usePictureRecord('config/pictures')
@@ -45,15 +40,14 @@ export function PictureSwitch() {
 }
 
 export function PictureEditor({
-  uid,
   kind,
   pictures,
 }: {
-  uid: string
   kind: Kind
   pictures: ProfilePictures
 }) {
-  const { enabled, job } = pictures
+  const { enabled } = pictures
+  const owner = useOwnerPictures()
   const [source, setSource] = useState<ImageBitmap>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,28 +65,20 @@ export function PictureEditor({
       if (desktop.current) draw(desktop.current, source, kind, x, y, zoom)
     }
   }, [source, x, y, zoom, kind])
-  if (!enabled) return null
+  if (!enabled || !owner) return null
+  const { enqueue, remove: removeUpload } = owner
   async function change(remove = false) {
-    if (!remove && job.waiting) return explainWait()
     setBusy(true)
     setError('')
     try {
-      const m = await picturesApi()
-      if (remove) {
-        await m.removePicture(uid, kind)
-        if (job.kind === kind) job.markRemoved()
-      } else
-        await m.sendPicture(
-          uid,
-          kind,
-          await exportPicture(canvas.current!, kind),
-        )
+      if (remove) await removeUpload(kind)
+      else await enqueue(kind, await exportPicture(canvas.current!, kind))
       setSource(undefined)
     } catch (reason) {
       setError(
-        reason instanceof Error && reason.message === PICTURE_UPLOAD_WAIT
-          ? PICTURE_UPLOAD_WAIT
-          : 'Could not save this picture. Check your connection and daily limit, then try again.',
+        !remove && reason instanceof Error && reason.message
+          ? reason.message
+          : `Could not ${remove ? 'remove' : 'save'} this ${kind}. Try again.`,
       )
     } finally {
       setBusy(false)
@@ -108,15 +94,11 @@ export function PictureEditor({
             className="absolute inset-0 w-full cursor-pointer opacity-0"
             type="file"
             disabled={busy}
-            aria-describedby={
-              job.waiting ? PICTURE_UPLOAD_MESSAGE_ID : undefined
-            }
             accept="image/jpeg,image/png,image/webp"
             onChange={async (e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
               if (!file) return
-              if (job.waiting) return explainWait()
               setBusy(true)
               setError('')
               setSource(undefined)
@@ -133,7 +115,7 @@ export function PictureEditor({
             }}
           />
         </label>
-        {(pictures[kind].uploaded || (job.waiting && job.kind === kind)) && (
+        {pictures[kind].uploaded && (
           <button
             type="button"
             className={secondaryButton}
@@ -225,9 +207,6 @@ export function PictureEditor({
               type="button"
               className={primaryButton}
               disabled={busy}
-              aria-describedby={
-                job.waiting ? PICTURE_UPLOAD_MESSAGE_ID : undefined
-              }
               onClick={() => void change()}
             >
               Send {kind}
@@ -243,9 +222,7 @@ export function PictureEditor({
           </div>
         </>
       )}
-      {error && (!job.waiting || error !== PICTURE_UPLOAD_WAIT) && (
-        <p role="status">{error}</p>
-      )}
+      {error && <p role="status">{error}</p>}
     </div>
   )
 }
