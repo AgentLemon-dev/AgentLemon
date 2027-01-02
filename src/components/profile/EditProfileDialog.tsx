@@ -18,12 +18,14 @@ import {
   AVATAR_PRESETS,
   BANNER_PRESETS,
   GOOGLE_AVATAR,
+  THEME_BANNER,
+  avatarPreset,
   bannerPreset,
 } from '@/lib/profilePresets'
 import { Link } from '@/router/Router'
 import { PICTURE_PRIVATE_PREVIEW, type Kind } from '@/lib/pictureFormat'
 import { PictureEditor } from './PictureControls'
-import { AvatarGlyph, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
+import { PresetAvatar, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
 import { useOwnerPictures, type ProfilePictures } from './usePictures'
 
 /**
@@ -53,7 +55,9 @@ export function EditProfileDialog({
     initial.links.length ? initial.links : [''],
   )
   const [banner, setBanner] = useState(bannerPreset(initial.banner).id)
-  const [avatar, setAvatar] = useState(initial.avatar)
+  const [avatar, setAvatar] = useState(
+    avatarPreset(initial.avatar)?.id ?? GOOGLE_AVATAR,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -161,7 +165,7 @@ export function EditProfileDialog({
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Banner</legend>
           <PictureEditor kind="banner" pictures={pictures} />
-          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
+          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
             {pictures.banner.uploaded && (
               <button
                 type="button"
@@ -178,7 +182,7 @@ export function EditProfileDialog({
                 <Selected />
               </button>
             )}
-            {BANNER_PRESETS.map((preset) => (
+            {[THEME_BANNER, ...BANNER_PRESETS].map((preset) => (
               <button
                 key={preset.id}
                 type="button"
@@ -195,7 +199,6 @@ export function EditProfileDialog({
                   bannerUsesPreset && banner === preset.id,
                   'h-11',
                 )}
-                style={{ background: preset.background }}
               >
                 <span className="absolute inset-0 overflow-hidden">
                   <ProfileBanner id={preset.id} className="h-full" />
@@ -278,7 +281,7 @@ export function EditProfileDialog({
                   'grid size-12 place-items-center rounded-full',
                 )}
               >
-                <AvatarGlyph id={preset.id} size={48} />
+                <PresetAvatar preset={preset} name={name} size={48} />
                 {photoUsesPreset && avatar === preset.id && <Selected />}
               </button>
             ))}

@@ -1,92 +1,75 @@
 /**
- * Banner and avatar presets for profiles. These remain the fallback
- * when a separate picture upload is absent or unavailable. Ids are
- * permanent. Add new presets, never rename or reuse an id.
+ * Profile preset ids are permanent. Retired ids still resolve on reads, and
+ * the editor saves a new id only when the person saves their profile.
  */
 
 export interface BannerPreset {
   id: string
   label: string
-  /** A CSS `background` value. */
   background: string
 }
 
 export const DEFAULT_BANNER = 'theme'
+export const THEME_BANNER: BannerPreset = {
+  id: DEFAULT_BANNER,
+  label: 'Theme color',
+  background: 'var(--lm-accent)',
+}
 
 export const BANNER_PRESETS: readonly BannerPreset[] = [
-  { id: 'theme', label: 'Theme color', background: 'var(--lm-accent)' },
-  { id: 'lemon', label: 'Lemon', background: '#fad628' },
   {
-    id: 'dusk',
-    label: 'Dusk',
-    background:
-      'linear-gradient(115deg, #2b1f6b 0%, #573be6 45%, #f08a5d 100%)',
+    id: 'manhattan-at-dusk',
+    label: 'Manhattan at dusk',
+    background: '#57402d',
   },
   {
-    id: 'citrus',
-    label: 'Citrus',
-    background:
-      'radial-gradient(circle at 18% 120%, #f08a5d 0 28%, transparent 29%), radial-gradient(circle at 85% -20%, #fff3a8 0 30%, transparent 31%), #fad628',
+    id: 'chicago-blue-hour',
+    label: 'Chicago blue hour',
+    background: '#172d42',
   },
-  {
-    id: 'helix',
-    label: 'Helix dots',
-    background:
-      'radial-gradient(circle, #fad628 0 2.5px, transparent 3px) 0 0 / 28px 28px, radial-gradient(circle, #8f7cf2 0 2.5px, transparent 3px) 14px 14px / 28px 28px, #3b2aa8',
-  },
-  {
-    id: 'stripes',
-    label: 'Stripes',
-    background:
-      'repeating-linear-gradient(135deg, #fad628 0 22px, #f6f1e7 22px 44px)',
-  },
-  {
-    id: 'grid',
-    label: 'Blueprint',
-    background:
-      'linear-gradient(#ffffff22 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, #ffffff22 1px, transparent 1px) 0 0 / 32px 32px, #1c1814',
-  },
-  {
-    id: 'ripple',
-    label: 'Ripples',
-    background:
-      'repeating-radial-gradient(circle at 80% 130%, #573be6 0 18px, #6a50f0 18px 36px)',
-  },
-] as const
+  { id: 'alpine-dawn', label: 'Alpine dawn', background: '#c49b56' },
+  { id: 'midnight-ridge', label: 'Midnight ridge', background: '#363149' },
+  { id: 'coastal-light', label: 'Coastal light', background: '#45382e' },
+  { id: 'liquid-gold', label: 'Liquid gold', background: '#22201d' },
+  { id: 'orchid-current', label: 'Orchid current', background: '#111024' },
+  { id: 'lemon-signal', label: 'Lemon signal', background: '#1b1810' },
+  { id: 'paper-dunes', label: 'Paper dunes', background: '#ead5a4' },
+  { id: 'gold-eclipse', label: 'Gold eclipse', background: '#1a1814' },
+  { id: 'sunday-grid', label: 'Sunday grid', background: '#f3e5c8' },
+  { id: 'golden-atlas', label: 'Golden atlas', background: '#24221e' },
+]
 
-/**
- * Retired ids. 'violet' was the default for everyone who never picked a
- * banner, so it now reads as the theme color (owner, 2026-12-16). The stored
- * record is left alone: only the reading changes.
- */
-const LEGACY_BANNERS: Record<string, string> = { violet: 'theme' }
-
-const bannerIds = new Set([
-  ...BANNER_PRESETS.map((banner) => banner.id),
-  ...Object.keys(LEGACY_BANNERS),
+// 'theme' and its historic alias 'violet' are also used for accounts that
+// never picked a banner. Both keep following the site's theme color.
+const legacyBanners = new Map([
+  ['violet', DEFAULT_BANNER],
+  ['lemon', 'alpine-dawn'],
+  ['dusk', 'midnight-ridge'],
+  ['citrus', 'paper-dunes'],
+  ['helix', 'orchid-current'],
+  ['stripes', 'liquid-gold'],
+  ['grid', 'sunday-grid'],
+  ['ripple', 'lemon-signal'],
 ])
 
-/** Unknown or missing ids fall back to the default, so old data never breaks. */
+const banners = new Map(
+  [THEME_BANNER, ...BANNER_PRESETS].map((preset) => [preset.id, preset]),
+)
+
 export function bannerPreset(id: string | null | undefined): BannerPreset {
-  const wanted = (id && LEGACY_BANNERS[id]) || id
-  return (
-    BANNER_PRESETS.find((banner) => banner.id === wanted) ??
-    BANNER_PRESETS.find((banner) => banner.id === DEFAULT_BANNER)!
-  )
+  return banners.get(legacyBanners.get(id ?? '') ?? id ?? '') ?? THEME_BANNER
 }
 
 export function isBannerId(id: unknown): id is string {
-  return typeof id === 'string' && bannerIds.has(id)
+  return typeof id === 'string' && (banners.has(id) || legacyBanners.has(id))
 }
 
 export interface AvatarPreset {
   id: string
   label: string
   background: string
-  /** Stroke and fill color of the glyph. */
   ink: string
-  /** SVG path data on a 24 by 24 box. */
-  path: string
+  inkShadow?: string
 }
 
 /** The avatar choice that means "use my Google photo". */
@@ -94,67 +77,102 @@ export const GOOGLE_AVATAR = 'google'
 
 export const AVATAR_PRESETS: readonly AvatarPreset[] = [
   {
-    id: 'lemon',
-    label: 'Lemon',
-    background: '#fad628',
-    ink: '#1c1814',
-    path: 'M12 4c4 0 8 3 8 8s-4 8-8 8-8-3-8-8 4-8 8-8Zm0 3v10M7.5 9.5l9 5M16.5 9.5l-9 5',
+    id: 'lemon-arc',
+    label: 'Lemon arc',
+    background: '#efcd52',
+    ink: '#332911',
   },
   {
-    id: 'bolt',
-    label: 'Bolt',
-    background: '#573be6',
-    ink: '#fad628',
-    path: 'M13 3 5 13h6l-1 8 8-10h-6l1-8Z',
+    id: 'ink-orbit',
+    label: 'Ink orbit',
+    background: '#292822',
+    ink: '#f8eac0',
   },
   {
-    id: 'leaf',
-    label: 'Leaf',
-    background: '#046e50',
-    ink: '#f6f1e7',
-    path: 'M5 19c0-9 5-14 14-14 0 9-5 14-14 14Zm0 0 8-8',
+    id: 'cream-cut',
+    label: 'Cream cut',
+    background: '#f4e7c7',
+    ink: '#392d20',
+  },
+  { id: 'harbor', label: 'Harbor', background: '#173143', ink: '#f0eadb' },
+  {
+    id: 'golden-hour',
+    label: 'Golden hour',
+    background: '#ab612f',
+    ink: '#fff3d5',
+    inkShadow: '0 0 2px #472713',
   },
   {
-    id: 'moon',
-    label: 'Moon',
-    background: '#1c1814',
-    ink: '#fad628',
-    path: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z',
+    id: 'pinstripe',
+    label: 'Pinstripe',
+    background: '#20211f',
+    ink: '#fff0b2',
   },
   {
-    id: 'star',
-    label: 'Star',
-    background: '#be123c',
-    ink: '#f6f1e7',
-    path: 'm12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z',
+    id: 'lemon-tile',
+    label: 'Lemon tile',
+    background: '#f9df8a',
+    ink: '#2c271b',
   },
   {
-    id: 'wave',
-    label: 'Wave',
-    background: '#0e7490',
-    ink: '#f6f1e7',
-    path: 'M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0',
+    id: 'plum-dusk',
+    label: 'Plum dusk',
+    background: '#422c51',
+    ink: '#fae9f4',
   },
   {
-    id: 'diamond',
-    label: 'Diamond',
-    background: '#f08a5d',
-    ink: '#1c1814',
-    path: 'm12 3 8 9-8 9-8-9 8-9Z',
+    id: 'brushed-cream',
+    label: 'Brushed cream',
+    background: '#f2e0b7',
+    ink: '#302a22',
   },
   {
-    id: 'spark',
-    label: 'Spark',
-    background: '#fff3a8',
-    ink: '#573be6',
-    path: 'M12 3v6M12 15v6M3 12h6M15 12h6M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3',
+    id: 'amber-wave',
+    label: 'Amber wave',
+    background: '#613f22',
+    ink: '#ffe4a3',
   },
-] as const
+  {
+    id: 'blue-ripple',
+    label: 'Blue ripple',
+    background: '#243b6b',
+    ink: '#e9efff',
+  },
+  {
+    id: 'citrine-ring',
+    label: 'Citrine ring',
+    background: '#dcc14e',
+    ink: '#2f2916',
+  },
+]
+
+const legacyAvatars = new Map([
+  ['lemon', 'lemon-arc'],
+  ['bolt', 'citrine-ring'],
+  ['leaf', 'harbor'],
+  ['moon', 'ink-orbit'],
+  ['star', 'plum-dusk'],
+  ['wave', 'blue-ripple'],
+  ['diamond', 'golden-hour'],
+  ['spark', 'lemon-tile'],
+])
+const avatars = new Map(AVATAR_PRESETS.map((preset) => [preset.id, preset]))
 
 export function avatarPreset(id: string | null | undefined) {
-  return AVATAR_PRESETS.find((avatar) => avatar.id === id) ?? null
+  return avatars.get(legacyAvatars.get(id ?? '') ?? id ?? '') ?? null
 }
 
 export function isAvatarChoice(id: unknown): id is string {
-  return id === GOOGLE_AVATAR || avatarPreset(id as string) !== null
+  return (
+    typeof id === 'string' &&
+    (id === GOOGLE_AVATAR || avatarPreset(id) !== null)
+  )
+}
+
+/** Use the first letter, including any marks attached to it, in any script. */
+export function profileInitial(name: string): string {
+  const letter = name.normalize('NFC').match(/\p{L}\p{M}*/u)?.[0]
+  if (!letter) return '?'
+  const upper = letter.toUpperCase()
+  return /^\p{L}\p{M}*$/u.test(upper) ? upper : letter
 }

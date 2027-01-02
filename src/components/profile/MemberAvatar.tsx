@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import type { AuthUser } from '@/lib/auth'
 import type { ProfileDetails } from '@/lib/profileDetails'
+import { avatarPreset } from '@/lib/profilePresets'
 import { ProfileAvatar } from './ProfileVisuals'
 import { useOwnerPictures, usePictures } from './usePictures'
 
@@ -14,13 +15,23 @@ export function OwnProfileAvatar({
 }) {
   const owner = useOwnerPictures()
   const picture = owner?.pictures.photo
+  const choice = owner?.details?.avatar
+  const usesInitial = Boolean(avatarPreset(choice))
   return (
     <ProfileAvatar
-      name={user.displayName || user.email}
-      choice={owner?.details?.avatar}
+      name={
+        usesInitial
+          ? (owner?.displayName ?? user.displayName)
+          : user.displayName || user.email
+      }
+      choice={choice}
       googleUrl={user.avatarUrl}
       uploaded={picture?.url}
-      loading={owner?.details == null || picture?.loading}
+      loading={
+        owner?.details == null ||
+        picture?.loading ||
+        (usesInitial && owner.displayName === undefined)
+      }
       size={size}
     />
   )
@@ -97,16 +108,17 @@ export function MemberAvatar({
 
   if (mine && user) return <OwnProfileAvatar user={user} size={size} />
   const appearance = result?.key === key ? result?.value : undefined
+  const choice = appearance?.details?.avatar
   return (
     <ProfileAvatar
-      name={appearance?.name || name}
-      choice={appearance?.details?.avatar}
+      name={appearance?.name ?? (avatarPreset(choice) ? '' : name)}
+      choice={choice}
       googleUrl={appearance?.googleUrl ?? null}
       uploaded={pictures.photo.url}
       loading={
         status === 'restoring' ||
         pictures.photo.loading ||
-        (!!key && appearance == null)
+        (!!key && appearance === undefined)
       }
       size={size}
     />

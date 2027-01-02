@@ -8,6 +8,7 @@ import { useOwnerPictures, usePictures } from '@/components/profile/usePictures'
 import { rememberProfile } from '@/components/profile/profileMemory'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
 import { EMPTY_DETAILS } from '@/lib/profileDetails'
+import { avatarPreset } from '@/lib/profilePresets'
 import { Link } from '@/router/Router'
 
 type Load =
@@ -68,8 +69,10 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
 
   if (!user) return null
   const ready = load.kind === 'ready' ? load : null
-  const name =
-    ready?.displayName || user.displayName || ready?.handle || 'Your profile'
+  const displayName =
+    owner?.displayName || ready?.displayName || user.displayName
+  const name = displayName || ready?.handle || 'Your profile'
+  const avatarName = avatarPreset(owner?.details?.avatar) ? displayName : name
   const avatar =
     user.avatarUrl && /^https:\/\//.test(user.avatarUrl) ? user.avatarUrl : null
 
@@ -79,6 +82,7 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
         pictures={pictures}
         hidePictureStatus={editing}
         name={name}
+        avatarName={avatarName}
         handle={ready?.handle ?? null}
         isPrivate={ready?.isPrivate}
         googleUrl={avatar}
@@ -139,7 +143,7 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
         <EditProfileDialog
           pictures={pictures}
           initial={owner.details ?? EMPTY_DETAILS}
-          name={name}
+          name={displayName}
           googleUrl={avatar}
           onClose={() => setEditing(false)}
           onSaved={(details) => {

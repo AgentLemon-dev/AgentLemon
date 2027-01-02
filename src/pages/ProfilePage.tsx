@@ -43,6 +43,7 @@ import { useLiveDelta } from '@/lib/liveCatalog'
 import { mergeLive } from '@/lib/liveMerge'
 import { useWithoutPulled } from '@/lib/pulledList'
 import type { ProfileDetails } from '@/lib/profileDetails'
+import { avatarPreset } from '@/lib/profilePresets'
 import type { ProfileSaves } from '@/lib/profileSaves'
 import { Link, useRoute } from '@/router/Router'
 import type { AgentManifest } from '@/types/agent'
@@ -209,10 +210,16 @@ export default function ProfilePage() {
   const liked = useVisibleLiked(extras?.saves?.items ?? NOTHING)
   const opened = profile?.agents.find((agent) => agent.id === openId) ?? null
   const status2 = failed ? 'error' : profile ? 'ready' : 'loading'
-  const name =
+  const displayName =
+    (me && extras?.uid === me && own?.displayName) ||
     extras?.displayName ||
     profile?.displayName ||
-    `@${displayAuthorHandle(handle)}`
+    ''
+  const name = displayName || `@${displayAuthorHandle(handle)}`
+  const details =
+    extras?.uid === me
+      ? (own?.details ?? extras?.details ?? null)
+      : (extras?.details ?? null)
 
   function total(
     kind: 'agents' | 'skills' | 'councils',
@@ -310,17 +317,14 @@ export default function ProfilePage() {
             )
           }
           name={name}
+          avatarName={avatarPreset(details?.avatar) ? displayName : name}
           handle={cleanHandle}
           isPrivate={extras?.isPrivate}
           // A hidden choice of picture must not be replaced by the sign-in photo.
           googleUrl={
             extras?.details?.photoHidden ? null : (extras?.googleUrl ?? null)
           }
-          details={
-            extras?.uid === me
-              ? (own?.details ?? extras?.details ?? null)
-              : (extras?.details ?? null)
-          }
+          details={details}
           itemCounts={itemCounts}
           followCounts={
             followers === null

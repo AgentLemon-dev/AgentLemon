@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1232 282">
+  <!-- Liquid gold -->
+  <defs>
+  <linearGradient id="d5base" x2="1" y2="1">
+  <stop stop-color="#151413"/>
+  <stop offset="1" stop-color="#29241c"/>
+  </linearGradient>
+  <linearGradient id="d5wave" x2="1" y2="1">
+  <stop stop-color="#9e632c"/>
+  <stop offset="1" stop-color="#f5ce4d"/>
+  </linearGradient>
+  <linearGradient id="d5light" x2="1" y2="1">
+  <stop stop-color="#f5ce4d"/>
+  <stop offset="1" stop-color="#fff0b3"/>
+  </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1232" height="282" fill="url(#d5base)"/>
+  <path d="M0 94C167 145 210 60 355 49S572 189 719 145 930 25 1050 69 1169 154 1232 121V167C1140 206 1091 108 1018 99S827 189 722 189 436 94 339 90 170 151 0 135Z" fill="url(#d5wave)" />
+  <path d="M0 139C148 155 249 70 340 82S579 196 715 182 923 74 1010 96 1148 203 1232 169V184C1152 220 1092 127 1012 112S838 202 700 203 450 102 340 99 142 167 0 153Z" fill="url(#d5light)" />
+  <path d="M0 173C147 178 273 109 343 115S595 216 718 215 932 115 1029 137 1154 228 1232 197" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.18" stroke-linecap="round"/>
+  <path d="M0 183C147 187 273 118 343 125S595 224 718 224 932 123 1029 146 1154 236 1232 207" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.17" stroke-linecap="round"/>
+  <path d="M0 193C147 196 273 127 343 135S595 232 718 233 932 131 1029 155 1154 244 1232 217" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.152" stroke-linecap="round"/>
+  <path d="M0 203C147 205 273 136 343 145S595 240 718 242 932 139 1029 164 1154 252 1232 227" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.14" stroke-linecap="round"/>
+  <path d="M0 213C147 214 273 145 343 155S595 248 718 251 932 147 1029 173 1154 260 1232 237" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.124" stroke-linecap="round"/>
+  <path d="M0 223C147 223 273 154 343 165S595 256 718 260 932 155 1029 182 1154 268 1232 247" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.11" stroke-linecap="round"/>
+  <path d="M0 233C147 232 273 163 343 175S595 264 718 269 932 163 1029 191 1154 276 1232 257" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.10" stroke-linecap="round"/>
+  <path d="M0 243C147 241 273 172 343 185S595 272 718 278 932 171 1029 200 1154 284 1232 267" fill="none" stroke="#f5ce4d" stroke-width="0.72" opacity="0.08" stroke-linecap="round"/>
+</svg>

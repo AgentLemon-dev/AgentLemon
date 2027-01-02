@@ -364,6 +364,8 @@ export const OwnerPicturesContext = createContext<{
   pictures: ProfilePictures
   details: ProfileDetails | null | undefined
   setDetails: (details: ProfileDetails) => void
+  displayName: string | null | undefined
+  setDisplayName: (name: string) => void
   enqueue: (kind: Kind, blob: Blob) => Promise<void>
   remove: (kind: Kind) => Promise<void>
   problems: Partial<Record<Kind, string>>

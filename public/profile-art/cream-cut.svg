@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Cream cut -->
+  <rect x="0" y="0" width="128" height="128" fill="#f4e7c7"/>
+  <path d="M62 0H128V128H99L60 56Z" fill="#dfbb67" opacity=".65"/>
+  <path d="M0 94l89-3v37H0Z" fill="#b48e52" opacity=".21"/>
+</svg>
