@@ -6,6 +6,7 @@ import { CHAT_LINK_REL, chatItemKey, chatParts } from '@/lib/chat'
 import type { HomeItem } from '@/lib/homeFeed'
 import { Link } from '@/router/Router'
 import type { ChatMessage } from '@/services/chat'
+import { MemberAvatar } from '@/components/profile/MemberAvatar'
 import { ChatItemCard } from './ChatItemCard'
 import type { MessageAction } from './MessageActionDialog'
 
@@ -105,12 +106,11 @@ export function ChatMessageRow({
   })
   return (
     <li className="flex min-w-0 items-start gap-2 rounded-xl px-2 py-2.5 sm:gap-3 sm:px-3">
-      <span
-        aria-hidden="true"
-        className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold uppercase text-accent-fg sm:size-9"
-      >
-        {message.author_handle.slice(0, 1)}
-      </span>
+      <MemberAvatar
+        uid={message.author_uid}
+        name={message.author_handle}
+        size={32}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <Link

@@ -24,6 +24,7 @@ import {
   visitorItems,
 } from '../nav/sidebarItems'
 import { cn, primaryButtonClass } from '../ui'
+import { OwnProfileAvatar } from '../profile/MemberAvatar'
 import { EmailVerificationReminder } from './EmailVerificationReminder'
 import { SignOutButton } from './SignOutButton'
 
@@ -341,7 +342,7 @@ function SignedInControl({
         )}
       >
         <span data-avatar className="relative shrink-0">
-          <Avatar name={label} url={user.avatarUrl} />
+          <OwnProfileAvatar user={user} size={40} />
           {needsEmailVerification && (
             <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-lemon ring-2 ring-page" />
           )}
@@ -371,7 +372,7 @@ function SignedInControl({
           <>
             <div className="flex items-center gap-3 px-3.5 pb-3 pt-1">
               <span className="shrink-0">
-                <Avatar name={label} url={user.avatarUrl} />
+                <OwnProfileAvatar user={user} size={40} />
               </span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">
@@ -418,31 +419,5 @@ function SignedInControl({
         )}
       </Sidebar>
     </>
-  )
-}
-
-/** The user's photo, or a circle with their first initial. */
-function Avatar({ name, url }: { name: string; url: string | null }) {
-  const [failed, setFailed] = useState(false)
-  if (url && !failed) {
-    return (
-      <img
-        src={url}
-        alt=""
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        data-avatar
-        className="size-10 rounded-full object-cover"
-      />
-    )
-  }
-  return (
-    <span
-      aria-hidden="true"
-      data-avatar
-      className="grid size-10 place-items-center rounded-full bg-accent text-base font-semibold uppercase text-accent-ink"
-    >
-      {name.trim().charAt(0) || '?'}
-    </span>
   )
 }
