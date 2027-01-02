@@ -87,7 +87,10 @@ jobs:
         run: node scripts/practice-source.mjs check
       - name: Release Hosting
         if: steps.release.outputs.current == 'true'
+        env:
+          PRACTICE_PR: ${{ steps.source.outputs.pull }}
         run: |
+          node scripts/practice-hosting.mjs practice-stage "$PRACTICE_PR" practice-sdk.json
           node_modules/.bin/firebase deploy --only hosting --project "$PRACTICE_PROJECT" --config practice-stage/firebase.json --non-interactive
       - name: Report the practice site on the pull request
         if: always() && steps.source.outputs.sha != '' && (steps.release.outputs.current == 'true' || failure())

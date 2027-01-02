@@ -227,7 +227,7 @@ export async function resetPractice(project: string, emulatorKey?: string) {
   const emulator = resetTarget(project) === 'emulator'
   const credential = emulator ? undefined : applicationDefault()
   const app = initializeApp(
-    { projectId: project, credential },
+    credential ? { projectId: project, credential } : { projectId: project },
     'practice-reset',
   )
   try {
