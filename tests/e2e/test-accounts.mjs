@@ -5,6 +5,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -83,6 +84,7 @@ for (const width of [1440, 375]) {
     adminPage.setDefaultTimeout(12000)
     adminPage.on('pageerror', (e) => errors.push(e.message))
     await signIn(adminPage, admin.email)
+    await termsSaved(adminPage)
     // The first-visit prompt would sit over the button for a few seconds.
     await adminPage.evaluate(() =>
       localStorage.setItem('agentlemon.firstVisit.seen', '1'),
@@ -107,6 +109,7 @@ for (const width of [1440, 375]) {
     const fanPage = await browser.newPage({ viewport: { width, height: 900 } })
     fanPage.setDefaultTimeout(12000)
     await signIn(fanPage, fan.email)
+    await termsSaved(fanPage)
     await fanPage.goto(`${preview}/settings`)
     await fanPage.getByRole('link', { name: 'Appearance' }).waitFor()
     assert.equal(

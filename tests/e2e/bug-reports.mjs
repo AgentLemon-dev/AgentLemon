@@ -56,8 +56,9 @@ test('desktop bug reports load on demand, reopen, and explain a full guest quota
   assert.match(await description.inputValue(), /This draft should stay/)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
-  assert.equal(
-    await menuButton.evaluate((button) => button === document.activeElement),
-    true,
+  // Focus returns just after the form closes, so wait for it.
+  await page.waitForFunction(
+    (button) => button === document.activeElement,
+    await menuButton.elementHandle(),
   )
 })
