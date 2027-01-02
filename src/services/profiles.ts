@@ -1,5 +1,6 @@
 import type { Firestore, Timestamp } from 'firebase/firestore'
 import type { HumanProof } from './humanCheck'
+import { CONSENT_ORIGINS } from './connectorConfig'
 
 export interface UserProfile {
   uid: string
@@ -65,7 +66,8 @@ function siteKey() {
     return (
       window.sessionStorage.getItem('agentlemon-test-turnstile') || undefined
     )
-  return import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
+  if (!CONSENT_ORIGINS.includes(window.location.origin)) return undefined
+  return (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim()
 }
 
 async function botCheckMode(db: Firestore) {
