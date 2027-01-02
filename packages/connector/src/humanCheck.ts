@@ -80,7 +80,7 @@ export async function humanCheck(
           secret: env.TURNSTILE_SECRET_KEY,
           response: input.token,
         }),
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(3500),
       },
     )

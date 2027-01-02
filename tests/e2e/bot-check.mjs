@@ -96,7 +96,8 @@ async function open(t, scenario, { width = 1440, dark = false } = {}) {
   let requests = 0
   await page.route(script, (route) => {
     requests++
-    if (scenario === 'blocked') return route.abort()
+    if (scenario === 'blocked' || scenario === 'watch-blocked')
+      return route.abort()
     return route.fulfill({
       contentType: 'application/javascript',
       body: standIn(scenario),
@@ -144,6 +145,19 @@ test('practice profiles leave the check off unless the test opts in', async (t) 
   await page.getByRole('button', { name: 'Save username' }).click()
   await page.getByText(`@${handle}`, { exact: true }).waitFor()
   assert.equal(requests(), 0)
+  assert.equal((await db.doc(`human_checks/${uid}`).get()).exists, false)
+})
+
+test('watch mode lets a member continue when the script is blocked', async (t) => {
+  await mode('watch')
+  const { page, username, handle, uid, requests } = await open(
+    t,
+    'watch-blocked',
+  )
+  await username.fill(handle)
+  await page.getByRole('button', { name: 'Save username' }).click()
+  await page.getByText(`@${handle}`, { exact: true }).waitFor()
+  assert.equal(requests(), 1)
   assert.equal((await db.doc(`human_checks/${uid}`).get()).exists, false)
 })
 

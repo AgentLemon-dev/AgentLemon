@@ -30,7 +30,7 @@ test('the Worker issues a ten-minute proof and sends only the required data to T
       secret: env.TURNSTILE_SECRET_KEY,
       response: token,
     })
-    assert.equal(init?.redirect, 'error')
+    assert.equal(init?.redirect, 'manual')
     return Response.json(verified)
   })
   assert.equal(reply.status, 200)
