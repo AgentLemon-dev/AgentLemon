@@ -86,7 +86,7 @@ test('each practice reset restores the sample data and all six browser sign-ins'
     )
 
     for (const person of practicePeople) {
-      const isNew = person.id === 'practice-brand-new'
+      const isNew = person.handle === 'practice-brand-new'
       const profile = db.doc(`users/${person.id}`)
       if (isNew) {
         const handle = 'practice-throwaway'
@@ -132,6 +132,14 @@ test('each practice reset restores the sample data and all six browser sign-ins'
           !result.request().postData().includes(key),
           'The private fragment stays in the browser.',
         )
+        if (person.handle === 'practice-member-one') {
+          await page.getByText(`Signed in as ${person.name}.`).first().waitFor()
+          await page.goto(`${origin}/u/practice-member-two`)
+          await page
+            .getByRole('button', { name: /^(Following|Friends)/ })
+            .first()
+            .waitFor()
+        }
         if (isNew) {
           await waitFor(async () => !(await profile.get()).exists)
           assert.equal(

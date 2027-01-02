@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assertNoLiveFirebase } from '../scripts/practice-build-check.mjs'
 import { resetTarget } from '../scripts/practice-reset'
+import { practicePeople } from '../src/practice/people'
 
 const root = resolve(import.meta.dirname, '..')
 const read = (file: string) => readFileSync(resolve(root, file), 'utf8')
@@ -20,6 +21,14 @@ test('production never enables emulator or practice mode', () => {
     read('.env.practice'),
     /^VITE_FIREBASE_PROJECT_ID=agentlemon-practice$/m,
   )
+})
+
+test('setup creates the practice people the site signs in, with ids the site accepts', () => {
+  const setup = read('scripts/practice-setup.sh')
+  for (const { id, name, email } of practicePeople) {
+    assert.match(id, /^[A-Za-z0-9]+$/)
+    assert.ok(setup.includes(`"${id}": ("${email}", "${name}"),`), id)
+  }
 })
 
 test('practice reset refuses any other cloud project or mixed emulator transports', () => {

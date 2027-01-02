@@ -40,10 +40,10 @@ function fixtures() {
     seed.set(`users/${person.id}`, {
       display_name: person.name,
       avatar_url: null,
-      handle: person.id,
+      handle: person.handle,
       created_at: now,
     })
-    seed.set(`handles/${person.id}`, { uid: person.id })
+    seed.set(`handles/${person.handle}`, { uid: person.id })
     seed.set(`users/${person.id}/private/terms_agreement`, {
       terms_schema_version: 1,
       version: LEGAL_VERSION,
@@ -78,7 +78,7 @@ function fixtures() {
       shared_with: [],
       author: {
         uid: owner.id,
-        handle: owner.id,
+        handle: owner.handle,
         name: owner.name,
         verified: false,
       },
@@ -127,7 +127,7 @@ function fixtures() {
   ] as const) {
     seed.set(`chat_rooms/practice-room/messages/message-${index}`, {
       author_uid: person.id,
-      author_handle: person.id,
+      author_handle: person.handle,
       text,
       items: [],
       created_at: new Date(now.getTime() + index),
