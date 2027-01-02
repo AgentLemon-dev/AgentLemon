@@ -73,8 +73,8 @@ for (const mode of ['off', 'watch', 'on'] as const) {
         })
         .firestore()
     const item = 'field-guide'
-    await env.withSecurityRulesDisabled(async ({ firestore }) => {
-      const server = firestore()
+    await env.withSecurityRulesDisabled(async (context) => {
+      const server = context.firestore()
       if (mode !== 'off')
         await setDoc(doc(server, 'config/bot_check'), { key, mode })
       await setDoc(doc(server, 'config/bot_check_status'), { mode })

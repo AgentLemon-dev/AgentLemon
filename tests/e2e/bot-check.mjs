@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import test from 'node:test'
-import { promisify } from 'node:util'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
@@ -236,22 +233,18 @@ for (const scenario of ['automatic', 'click', 'retry', 'blocked', 'existing']) {
   }
 }
 
-test('the production build contains no browser override for the test key', async (t) => {
-  await mkdir('logs', { recursive: true })
-  const dist = await mkdtemp('logs/bot-production-')
-  t.after(() => rm(dist, { recursive: true }))
-  await promisify(execFile)(process.execPath, [
-    'node_modules/vite/bin/vite.js',
-    'build',
-    '--outDir',
-    dist,
-  ])
-  const assets = join(dist, 'assets')
-  const js = (await readdir(assets)).filter((name) => name.endsWith('.js'))
-  assert.ok(js.length)
-  for (const name of js)
-    assert.doesNotMatch(
-      await readFile(join(assets, name), 'utf8'),
-      /agentlemon-test-turnstile/,
-    )
+test('the production build contains no browser override for the test key', async () => {
+  const { build } = await import('vite')
+  const result = await build({
+    mode: 'production',
+    logLevel: 'error',
+    build: { write: false, copyPublicDir: false },
+  })
+  const chunks = [result]
+    .flat()
+    .flatMap(({ output }) => output)
+    .filter((entry) => entry.type === 'chunk')
+  assert.ok(chunks.length)
+  for (const chunk of chunks)
+    assert.doesNotMatch(chunk.code, /agentlemon-test-turnstile/)
 })
