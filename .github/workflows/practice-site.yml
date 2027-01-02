@@ -1,0 +1,107 @@
+name: Practice site
+
+on:
+  workflow_run:
+    workflows: [Practice build]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      vars.PRACTICE_PROVIDER != '' &&
+      github.repository == 'AgentLemon-dev/AgentLemon' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    concurrency:
+      group: practice-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: write
+      id-token: write
+    env:
+      PRACTICE_PROJECT: agentlemon-practice
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Find and download the current labelled change
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/practice-source.mjs
+      - name: Validate the artifact and install the locked publisher
+        if: steps.source.outputs.pull != ''
+        run: |
+          python3 scripts/practice-package.py practice-artifact.zip practice-stage
+          node scripts/practice-build-check.mjs practice-stage/dist-practice
+          npm ci --ignore-scripts
+          test "$(node -p "require('./node_modules/firebase-tools/package.json').version")" = 15.35.0
+      - name: Check eligibility again before changing Firebase
+        if: steps.source.outputs.pull != ''
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/practice-source.mjs check
+      - name: Check the rolling release limit
+        if: steps.current.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/practice-source.mjs quota
+      - name: Sign in to the practice project
+        if: steps.current.outputs.current == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: agentlemon-practice
+          workload_identity_provider: ${{ vars.PRACTICE_PROVIDER }}
+          service_account: practice-publisher@agentlemon-practice.iam.gserviceaccount.com
+      - name: Apply practice rules and reset data
+        if: steps.current.outputs.current == 'true'
+        env:
+          PRACTICE_PR: ${{ steps.source.outputs.pull }}
+        run: |
+          firebase="$PWD/node_modules/.bin/firebase"
+          app=$("$firebase" apps:list WEB --project "$PRACTICE_PROJECT" --non-interactive --json |
+            jq -er '.result | if length == 1 then .[0].appId else error("Expected one practice web app") end')
+          "$firebase" apps:sdkconfig WEB "$app" --project "$PRACTICE_PROJECT" --non-interactive --out practice-sdk.json
+          node scripts/practice-hosting.mjs practice-stage "$PRACTICE_PR" practice-sdk.json
+          "$firebase" deploy --only firestore --project "$PRACTICE_PROJECT" --config practice-stage/firebase.json --non-interactive --force
+          node_modules/.bin/tsx scripts/practice-reset.ts "$PRACTICE_PROJECT"
+      - name: Confirm the change is still selected
+        if: steps.current.outputs.current == 'true'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/practice-source.mjs check
+      - name: Release Hosting
+        if: steps.release.outputs.current == 'true'
+        run: |
+          node_modules/.bin/firebase deploy --only hosting --project "$PRACTICE_PROJECT" --config practice-stage/firebase.json --non-interactive
+      - name: Report the practice site on the pull request
+        if: always() && steps.source.outputs.sha != '' && (steps.release.outputs.current == 'true' || failure())
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.source.outputs.sha }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [[ "$JOB_STATUS" == success ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+              -f context='Practice site' -f state=success -f description='Practice site is ready' \
+              -f target_url='https://agentlemon-practice.firebaseapp.com'
+          elif [[ "$JOB_STATUS" == failure ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+              -f context='Practice site' -f state=failure -f description='Practice release failed' \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

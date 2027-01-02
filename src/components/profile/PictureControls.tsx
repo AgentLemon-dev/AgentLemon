@@ -12,6 +12,8 @@ import {
 export function PictureSwitch() {
   const config = usePictureRecord('config/pictures')
   const [failed, setFailed] = useState(false)
+  if (import.meta.env.VITE_PRACTICE === '1')
+    return <p>Photo and banner uploads are unavailable on the practice site.</p>
   return (
     <section className="space-y-2">
       <h2 className="font-semibold">Profile pictures</h2>

@@ -1,3 +1,4 @@
+import { practiceMode, practiceProject } from '@/practice/config'
 import { getApp, getApps, initializeApp } from 'firebase/app'
 
 /** Sign-in domains the site is served from, besides the configured one. */
@@ -20,6 +21,23 @@ export function authDomainFor(
 
 export function getFirebaseApp() {
   const env = import.meta.env
+  if (practiceMode && env.VITE_FIREBASE_EMULATOR !== '1') {
+    const config = window.practiceFirebase
+    if (
+      config?.projectId !== practiceProject ||
+      !config.appId ||
+      !config.apiKey
+    )
+      throw new Error('The practice Firebase settings are unavailable.')
+    return getApps().length
+      ? getApp()
+      : initializeApp({
+          apiKey: config.apiKey,
+          projectId: practiceProject,
+          appId: config.appId,
+          authDomain: `${practiceProject}.firebaseapp.com`,
+        })
+  }
   if (
     !env.VITE_FIREBASE_API_KEY ||
     !env.VITE_FIREBASE_PROJECT_ID ||

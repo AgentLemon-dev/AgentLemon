@@ -1,6 +1,7 @@
 # Dependencies and generated output have their own writers.
 **/node_modules/
 **/dist/
+**/dist-practice/
 **/dist-ssr/
 coverage/
 .firebase/

@@ -1,0 +1,41 @@
+name: Practice build
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build labelled practice change
+    if: >-
+      github.repository == 'AgentLemon-dev/AgentLemon' &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      contains(github.event.pull_request.labels.*.name, 'practice') &&
+      (github.event.action == 'synchronize' || github.event.label.name == 'practice')
+    concurrency:
+      group: practice-build
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build:practice
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: practice-site-${{ github.run_attempt }}
+          path: |
+            dist-practice/
+            firestore.rules
+            firestore.indexes.json
+          if-no-files-found: error
+          retention-days: 2

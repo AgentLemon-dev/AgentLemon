@@ -107,13 +107,19 @@ export function RouterProvider({ children }: { children: ReactNode }) {
 
   // Per page, not per query string, and not per agent: opening an agent's card
   // (`/agents/<id>`) over the catalog is not a new page, so it keeps the scroll.
-  const pageKey =
-    route.name === 'agents'
+  const practicePage =
+    import.meta.env.VITE_PRACTICE === '1' &&
+    /^\/practice\/?$/.test(location.pathname)
+  const pageKey = practicePage
+    ? 'practice'
+    : route.name === 'agents'
       ? 'agents'
       : `${route.name}:${Object.values(route.params).join('/')}`
   const firstPath = useRef(true)
   useLayoutEffect(() => {
-    document.title = routeTitle(route)
+    document.title = practicePage
+      ? 'Practice site · AgentLemon'
+      : routeTitle(route)
     applySeoTags(route, window.location.pathname)
     if (firstPath.current) {
       firstPath.current = false
