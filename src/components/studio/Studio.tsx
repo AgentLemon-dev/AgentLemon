@@ -79,7 +79,7 @@ import {
   reservedIdMessage,
 } from '@/lib/reservedIds'
 import { useOfficialUid } from '@/lib/useOfficialUid'
-import { useCheckRetired, useWithRetired } from '@/lib/useRetiredAddresses'
+import { useCheckAddress, useWithUsed } from '@/lib/useUsedAddresses'
 import { moveItemAddress } from '@/services/moveSkillAddress'
 import { StepIO } from './StepIO'
 import { StepVisibility } from './StepVisibility'
@@ -146,7 +146,7 @@ export function Studio({ editId }: { editId: string | null }) {
     return message
   })
   const [publicIds, setPublicIds] = useState<Set<string> | null>(null)
-  const catalogIds = useWithRetired('agent', publicIds)
+  const catalogIds = useWithUsed('agent', publicIds)
   const [hidden] = useState(() => hiddenSuffix())
   /** A public address typed for a private agent being shared. */
   const [claim, setClaim] = useState<string | null>(null)
@@ -300,7 +300,10 @@ export function Studio({ editId }: { editId: string | null }) {
         ? nameSlug && hiddenItemId('agent', nameSlug, hidden)
         : freeItemId('agent', nameSlug, avoid)
   const moveFrom = claiming && live && address !== live.id ? live.id : null
-  useCheckRetired('agent', editing && !moveFrom ? null : address)
+  const checkingAddress = useCheckAddress(
+    'agent',
+    editing && !moveFrom ? null : address,
+  )
   const addressed = useMemo(
     () => (address === draft.id ? draft : { ...draft, id: address }),
     [draft, address],
@@ -752,6 +755,7 @@ export function Studio({ editId }: { editId: string | null }) {
                         avoid,
                       )
                 }
+                checking={checkingAddress}
                 problems={problems
                   .filter((p) => p.path === 'id')
                   .map((p) => p.message)}

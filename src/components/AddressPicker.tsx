@@ -15,7 +15,10 @@ export function AddressPicker({
   moving,
   noun = 'skill',
   prefix = '/skills/',
+  checking = false,
 }: {
+  /** The address shown is still being looked up. */
+  checking?: boolean
   noun?: 'skill' | 'agent' | 'council'
   /** The part of the address before the id, after the site name. */
   prefix?: string
@@ -44,7 +47,7 @@ export function AddressPicker({
       <p className="text-xs text-fg-muted">
         Web address:{' '}
         <code className="break-all font-mono text-fg">
-          agentlemon.web.app{prefix}
+          agentlemon.dev{prefix}
           <strong>{value}</strong>
         </code>
         . It stays the same once the {noun} is shared.
@@ -57,7 +60,7 @@ export function AddressPicker({
       </label>
       <div className="flex min-w-0 items-center rounded-2xl border border-line bg-surface focus-within:border-accent-fg">
         <span className="shrink-0 pl-3 font-mono text-xs text-fg-muted">
-          <span className="hidden sm:inline">agentlemon.web.app</span>
+          <span className="hidden sm:inline">agentlemon.dev</span>
           {prefix}
         </span>
         <input
@@ -69,7 +72,10 @@ export function AddressPicker({
           className="min-h-11 w-full min-w-0 bg-transparent py-2 pr-3 font-mono text-sm text-fg outline-none"
         />
       </div>
-      {status.state === 'free' && problems.length === 0 && (
+      {status.state === 'free' && checking && problems.length === 0 && (
+        <p className="text-xs text-fg-muted">Checking this address…</p>
+      )}
+      {status.state === 'free' && !checking && problems.length === 0 && (
         <p className="inline-flex items-center gap-1 text-xs text-fg">
           <Check aria-hidden className="h-3.5 w-3.5" /> Free. It will be yours
           alone.

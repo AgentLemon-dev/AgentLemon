@@ -57,7 +57,7 @@ import { AddressPicker } from '@/components/AddressPicker'
 import { moveSkillAddress } from '@/services/moveSkillAddress'
 import { claimsPublicAddress } from '@/lib/reservedIds'
 import { useOfficialUid } from '@/lib/useOfficialUid'
-import { useCheckRetired, useWithRetired } from '@/lib/useRetiredAddresses'
+import { useCheckAddress, useWithUsed } from '@/lib/useUsedAddresses'
 import type { SkillFile, SkillManifest, SkillRecord } from '@/types/skill'
 import { entriesFromDrop, entriesFromFileList } from './filePickers'
 import {
@@ -144,7 +144,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
   const [profileError, setProfileError] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [publicIds, setPublicIds] = useState<Set<string> | null>(null)
-  const takenIds = useWithRetired('skill', publicIds)
+  const takenIds = useWithUsed('skill', publicIds)
   const [reading, setReading] = useState(false)
   const uploadRequest = useRef(0)
   const [uploadNote, setUploadNote] = useState<UploadNote | null>(null)
@@ -282,7 +282,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
     base: guided ? slugify(name) : undefined,
     hidden: editing ? undefined : hidden,
   }
-  useCheckRetired(
+  const checkingAddress = useCheckAddress(
     'skill',
     moveFrom ? claimTarget : editing ? null : effectiveId(draft, avoid),
   )
@@ -910,6 +910,7 @@ export function SkillUpload({ editId }: { editId: string | null }) {
           </div>
         </fieldset>
         <AddressPicker
+          checking={checkingAddress}
           inputId={`${ids}-id`}
           mode={
             editing
