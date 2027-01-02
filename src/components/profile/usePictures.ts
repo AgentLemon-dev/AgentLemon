@@ -320,7 +320,9 @@ export function usePictureState(
   photoOnly = false,
 ) {
   const config = usePictureRecord(
-    owner && viewer ? 'config/pictures' : undefined,
+    import.meta.env?.VITE_PRACTICE !== '1' && owner && viewer
+      ? 'config/pictures'
+      : undefined,
   )
   const enabled = config?.enabled === true
   const uid =
@@ -348,8 +350,12 @@ export function usePictureState(
   const ownPhoto = useOwnerPreview(own, 'photo', job, photo)
   const ownBanner = useOwnerPreview(own, 'banner', job, banner)
   const loading =
-    Boolean(owner && viewer && config === undefined) ||
-    Boolean(own && !job.ready)
+    Boolean(
+      import.meta.env?.VITE_PRACTICE !== '1' &&
+      owner &&
+      viewer &&
+      config === undefined,
+    ) || Boolean(own && !job.ready)
   return {
     enabled,
     admin,

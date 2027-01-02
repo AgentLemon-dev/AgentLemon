@@ -10,6 +10,7 @@
     "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-agentlemon",
     "dev:emulator": "vite --mode emulator",
     "build:emulator": "npm run build:catalog && vite build --mode emulator",
+    "build:practice": "AGENTLEMON_CATALOG_SOURCE=seed npm run build:catalog && tsc -b && vite build --mode practice --outDir dist-practice && node scripts/practice-build-check.mjs",
     "build": "npm run build:catalog && tsc -b && vite build && tsx scripts/build-seo.tsx",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",

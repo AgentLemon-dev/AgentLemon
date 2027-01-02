@@ -4,7 +4,7 @@
  * cache (see the header of public/sw.js).
  */
 export function registerOfflinePage(): void {
-  if (!import.meta.env.PROD) return
+  if (!import.meta.env.PROD || import.meta.env?.VITE_PRACTICE === '1') return
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator))
     return
   const start = () => {

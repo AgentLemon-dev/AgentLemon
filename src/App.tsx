@@ -19,6 +19,17 @@ import { HomePage } from './pages/HomePage'
 import { Link, useRoute } from './router/Router'
 import { legacyRedirect, type RouteName } from './router/routes'
 
+const PracticePage =
+  import.meta.env?.VITE_PRACTICE === '1' ? lazy(() => import('./practice/PracticePage')) : null
+const PracticeBar =
+  import.meta.env?.VITE_PRACTICE === '1' ? lazy(() => import('./practice/PracticeBar')) : null
+const PracticeConnect = () => (
+  <main className="mx-auto w-full max-w-3xl flex-1 p-6">
+    <h1 className="text-2xl font-semibold">Connect AI apps</h1>
+    <p className="mt-3">Not available on the practice site</p>
+  </main>
+)
+
 // Every page but the home page is its own chunk. None of them, and nothing
 // that reaches Firebase, is in the startup bundle (tests/auth-ui.test.ts).
 const FrozenNotice = lazy(() => import('./components/nav/FrozenNotice'))
@@ -43,7 +54,8 @@ const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   about: lazy(() => import('./pages/AboutPage')),
   me: lazy(() => import('./pages/MePage')),
   settings: lazy(() => import('./pages/SettingsPage')),
-  connect: lazy(() => import('./pages/ConnectPage')),
+  connect:
+    import.meta.env?.VITE_PRACTICE === '1' ? PracticeConnect : lazy(() => import('./pages/ConnectPage')),
   'find-people': lazy(() => import('./pages/FindPeoplePage')),
   connections: lazy(() => import('./pages/ConnectionsPage')),
   studio: lazy(() => import('./pages/StudioPage')),
@@ -134,16 +146,24 @@ function RoutedApp() {
     (limits.includes('rooms_open') && ROOM_PAGES.includes(route.name))
   const isRooms = ROOM_PAGES.includes(route.name)
   const loadingMessage = isRooms ? 'Loading rooms…' : undefined
-  const Page = companyOff
-    ? CompanyOffPage
-    : route.name === 'home'
-      ? null
-      : PAGES[route.name]
+  const Page =
+    PracticePage && /^\/practice\/?$/.test(location.pathname)
+      ? PracticePage
+      : companyOff
+        ? CompanyOffPage
+        : route.name === 'home'
+          ? null
+          : PAGES[route.name]
   const pageKey = `${route.name}:${route.name === 'agents' ? '' : (route.params.handle ?? route.params.id ?? '')}:${route.params.kind ?? ''}:${route.params.version ?? ''}:${route.name === 'council' ? location.search : ''}:${route.name === 'connect' ? location.key : ''}`
 
   return (
     // A column so the footer sits at the bottom of short pages.
     <div className="flex min-h-dvh flex-col max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
+      {PracticeBar && (
+        <Suspense fallback={null}>
+          <PracticeBar />
+        </Suspense>
+      )}
       <TopNav />
       <AnalyticsRunner />
       <CookieBar />

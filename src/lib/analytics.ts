@@ -27,7 +27,7 @@ export function measurementId(
 
 /** Null until the owner's id is in `.env.production`: then nothing is asked. */
 export const ANALYTICS_ID: string | null =
-  typeof window === 'undefined'
+  import.meta.env?.VITE_PRACTICE === '1' || typeof window === 'undefined'
     ? null
     : measurementId(
         import.meta.env?.VITE_GA_MEASUREMENT_ID,
