@@ -11,6 +11,8 @@ import { getBlockedWordsSync } from './blockedWords'
 export const SITE_URL = 'https://agentlemon.dev'
 export const SEO_KINDS = ['skill', 'agent'] as const
 export type SeoKind = (typeof SEO_KINDS)[number]
+/** Items with their own page. Councils have one but no search name. */
+export type PageKind = SeoKind | 'council'
 
 export interface SeoName {
   /** What people search for, 3 to 60 characters, used as the page title. */
@@ -26,12 +28,10 @@ export const SEO_DESCRIPTION_MAX = 155
 
 export const seoKey = (kind: SeoKind, id: string) => `${kind}_${id}`
 /** The address of an item's own page, which is also what the sitemap lists. */
-export function pagePath(kind: SeoKind, id: string): string {
-  return kind === 'skill'
-    ? `/skills/${encodeURIComponent(id)}`
-    : `/agents/${encodeURIComponent(id)}`
+export function pagePath(kind: PageKind, id: string): string {
+  return `/${kind}s/${encodeURIComponent(id)}`
 }
-export const pageUrl = (kind: SeoKind, id: string) =>
+export const pageUrl = (kind: PageKind, id: string) =>
   `${SITE_URL}${pagePath(kind, id)}`
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim()

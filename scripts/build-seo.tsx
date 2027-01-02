@@ -1,6 +1,6 @@
 // Runs after `vite build`. Writes, into dist/, the files search engines read
-// (README section 4, 2026-12-22): one page per Verified public skill and agent at
-// its own address, the Academy page, and sitemap.xml. The pages hold their text in the HTML, so
+// (README section 4, 2026-12-22): one page per Verified public skill, agent and
+// council at its own address, the Academy page, and sitemap.xml. The pages hold their text in the HTML, so
 // Google does not need to run the app to read them. Everything comes from the
 // public files the export just wrote, so it can only hold what is already public.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -21,7 +21,11 @@ import { legalNotReadyForDeploy } from '../src/lib/legal'
 import { readSeoNames } from '../src/lib/seoNames'
 import { pageUrl, SITE_URL } from '../src/lib/seoNames'
 import { buildPages, itemJsonLd, renderPage, renderSitemap } from './seoPages'
-import type { PublicAgentItem, PublicSkillItem } from './seoPages'
+import type {
+  PublicAgentItem,
+  PublicCouncilItem,
+  PublicSkillItem,
+} from './seoPages'
 
 void React
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -90,7 +94,29 @@ async function main() {
     )
   }
 
+  const councilIndex = await readJson<{ councils: PublicCouncilItem[] }>(
+    resolve(pub, 'councils.json'),
+    { councils: [] },
+  )
+  // The coordination instructions of each Verified council, read once.
+  const councilTexts = new Map<string, string>()
+  for (const council of councilIndex.councils) {
+    if (!(verification.v ?? []).includes(`council_${council.id}`)) continue
+    const file = await readJson<{ instructions?: string }>(
+      resolve(
+        pub,
+        'councils',
+        encodeURIComponent(council.id),
+        `${encodeURIComponent(council.version)}.json`,
+      ),
+      {},
+    )
+    councilTexts.set(council.id, file.instructions ?? '')
+  }
+
   const pages = buildPages({
+    councils: councilIndex.councils,
+    councilText: (council) => councilTexts.get(council.id) ?? '',
     agents,
     skills: skillIndex.skills,
     skillText: (skill) => texts.get(skill.id) ?? '',
@@ -101,11 +127,7 @@ async function main() {
   // Each item keeps its own address and gets real HTML there. A file at
   // skills/<id>/index.html sits beside that skill's version files.
   for (const page of pages) {
-    const dir = resolve(
-      dist,
-      page.kind === 'skill' ? 'skills' : 'agents',
-      page.id,
-    )
+    const dir = resolve(dist, `${page.kind}s`, page.id)
     await write(
       resolve(dir, 'index.html'),
       renderPage(template, {

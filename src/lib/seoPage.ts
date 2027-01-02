@@ -1,7 +1,7 @@
 // What a search page (/ai/<slug>/) shows, as plain data. The build writes it
 // into the page's HTML and into data.json, and the site reads the same shape,
 // so the text Google sees is the text a visitor sees. Pure code.
-import type { SeoKind } from './seoNames'
+import type { PageKind } from './seoNames'
 
 export interface SeoBlock {
   t: 'h' | 'p' | 'li'
@@ -14,7 +14,7 @@ export interface SeoBlock {
  * from view, read by crawlers that do not run the app).
  */
 export interface SeoPageData {
-  kind: SeoKind
+  kind: PageKind
   id: string
   /** The page title and description search engines read (hidden on the page). */
   searchTitle: string
@@ -33,6 +33,8 @@ export interface SeoPageData {
   checks: string[]
   /** Agents: tools it expects. */
   tools: string[]
+  /** Councils: each member's role and name, in the order they work. */
+  members?: string[]
 }
 
 const clip = (text: string, size: number) =>
