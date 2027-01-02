@@ -31,7 +31,7 @@ export async function tryAFewTimes(
  */
 export function wakeJobs(work: Work): void {
   // Practice mode must never reach the live jobs.
-  if (useEmulators) return
+  if (import.meta.env?.VITE_PRACTICE === '1' || useEmulators) return
   void tryAFewTimes(async () => {
     const { getFirebaseServices } = await import('../lib/firebase')
     const token = await getFirebaseServices().auth.currentUser?.getIdToken()

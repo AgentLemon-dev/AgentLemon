@@ -21,6 +21,7 @@ public/export-state.json
 !.env.example
 !.env.production
 !.env.emulator
+!.env.practice
 *.local
 serviceAccount*.json
 
@@ -53,3 +54,5 @@ coverage/
 Thumbs.db
 *.swp
 public/seo-names.json
+
+/dist-practice/
