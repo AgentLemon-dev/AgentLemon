@@ -7,7 +7,7 @@ on:
         description: 'Choose how the new-member check runs, or count results.'
         required: true
         type: choice
-        options: [watch, on, off, count]
+        options: ['watch', 'on', 'off', 'count']
 
 permissions:
   contents: read
