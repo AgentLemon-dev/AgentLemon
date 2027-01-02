@@ -335,6 +335,7 @@ export async function submitReport(
     target_type?: 'item' | 'comment'
     target_id?: string
   },
+  beforeNewReport?: () => Promise<void>,
 ): Promise<void> {
   const { doc, getDoc, setDoc, serverTimestamp } = await fs()
   const col = reportCollection(kind)
@@ -350,6 +351,7 @@ export async function submitReport(
       updated_at: serverTimestamp(),
     })
   } else {
+    await beforeNewReport?.()
     await setDoc(reportRef, {
       reason: report.reason,
       note,

@@ -580,6 +580,7 @@ export async function eraseAccount(
             count('usernames')
           }
         })
+        tx.delete(db.doc(`human_checks/${uid}`))
         tx.delete(db.doc(`users/${uid}`))
       })
       await db.recursiveDelete(db.doc(`users/${uid}`))

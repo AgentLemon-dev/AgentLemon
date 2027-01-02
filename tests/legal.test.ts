@@ -126,10 +126,11 @@ test('legal pages render the whole wording without a browser', () => {
   assert.match(terms, /keep the item private\./)
   assert.equal(privacy.match(/<table/g)?.length, 3)
   assert.match(privacy, /href="https:\/\/tools\.google\.com\/dlpage\/gaoptout"/)
+  assert.match(terms, /Effective date: December 30, 2026/)
+  assert.match(privacy, /Effective date: January 2, 2027/)
   // No markup left unrendered, and no blank from the draft.
   for (const page of [terms, privacy]) {
     assert.doesNotMatch(page, /\*\*|\]\(|## |FILL IN|\| /)
-    assert.match(page, /Effective date: December 30, 2026/)
   }
 })
 
@@ -168,7 +169,7 @@ test('a new version of either document is a new agreement', () => {
 test('changing the wording needs a new version', () => {
   const pinned = {
     terms: ['2026-12-30', 'f275bad6cfd93072'],
-    privacy: ['2026-12-30', '7933866c3782f3d6'],
+    privacy: ['2027-01-02', '51cfdb94feb7b836'],
   }
   const actual = Object.fromEntries(
     (['terms', 'privacy'] as const).map((kind) => [

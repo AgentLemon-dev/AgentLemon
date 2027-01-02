@@ -14,6 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import type { Firestore, QueryConstraint } from 'firebase/firestore'
+import type { HumanProof } from './humanCheck'
 import { validHandle } from './profiles'
 import type { Page, ProfileInput, Relationship, UserProfile } from './profiles'
 
@@ -53,7 +54,10 @@ export function createProfileStore(db: Firestore, uid: string) {
     return [relationshipRef(uid, other), relationshipRef(other, uid)] as const
   }
   return {
-    async createProfile(input: ProfileInput): Promise<void> {
+    async createProfile(
+      input: ProfileInput,
+      proof?: HumanProof,
+    ): Promise<void> {
       checkInput(input)
       await runTransaction(db, async (tx) => {
         const handleRef = doc(db, 'handles', input.handle)
@@ -63,6 +67,11 @@ export function createProfileStore(db: Firestore, uid: string) {
         ])
         if (profile.exists()) throw new Error('Profile already exists')
         if (handle.exists()) throw new Error('Handle is taken')
+        if (proof)
+          tx.set(doc(db, 'human_checks', uid), {
+            ...proof,
+            passed_at: serverTimestamp(),
+          })
         tx.set(profileRef, { ...input, created_at: serverTimestamp() })
         tx.set(handleRef, { uid })
       })

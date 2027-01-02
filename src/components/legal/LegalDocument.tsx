@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { LAUNCH_DATE } from '@/lib/legal'
+import { PRIVACY_VERSION, TERMS_VERSION } from '@/lib/legal'
 import { PRIVACY_TEXT } from './text/privacy'
 import { TERMS_TEXT } from './text/terms'
 
@@ -16,12 +16,13 @@ const TEXT: Record<LegalKind, string> = {
 }
 
 /** '2026-12-30' is shown as December 30, 2026. */
-const effective = LAUNCH_DATE
-  ? new Date(`${LAUNCH_DATE}T00:00:00Z`).toLocaleDateString('en-US', {
-      dateStyle: 'long',
-      timeZone: 'UTC',
-    })
-  : 'to be set on launch day'
+const effectiveDate = (version: string) =>
+  version !== 'draft'
+    ? new Date(`${version}T00:00:00Z`).toLocaleDateString('en-US', {
+        dateStyle: 'long',
+        timeZone: 'UTC',
+      })
+    : 'to be set on launch day'
 
 const linkClass = 'underline underline-offset-2 hover:text-accent-fg'
 
@@ -117,7 +118,10 @@ export function LegalDocument({ kind }: { kind: LegalKind }) {
   return (
     <>
       <p data-testid="legal-version">
-        <strong>Effective date: {effective}</strong>
+        <strong>
+          Effective date:{' '}
+          {effectiveDate(kind === 'terms' ? TERMS_VERSION : PRIVACY_VERSION)}
+        </strong>
       </p>
       {TEXT[kind].trim().split('\n\n').map(block)}
     </>

@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '../../src/lib/legalVersion.ts'
 // Shared fake records for the browser suite. The production router, profile,
 // editor and inbox run in the browser; this replaces their service data.
 export const origin = 'http://127.0.0.1:5173'
@@ -354,7 +355,7 @@ export function pictureFixture({
         request(uid, action, ...args),
       )
       await page.addInitScript(
-        ({ user, theme, displayName }) => {
+        ({ user, theme, displayName, legalVersion }) => {
           window.pictureTestUser = user
           window.pictureTestProfileName = displayName
           if (user) localStorage.setItem('agentlemon:signed-in', '1')
@@ -370,7 +371,7 @@ export function pictureFixture({
           if (user)
             localStorage.setItem(
               'agentlemon.terms-ok.' + user.uid,
-              '2026-12-30+2026-12-30',
+              legalVersion,
             )
         },
         {
@@ -382,6 +383,7 @@ export function pictureFixture({
             : null,
           theme,
           displayName,
+          legalVersion: LEGAL_VERSION,
         },
       )
       await page.routeWebSocket('ws://127.0.0.1:5173/**', () => {})

@@ -243,11 +243,50 @@ service cloud.firestore {
           && data.kind in ['agent', 'skill', 'council'] && data.id is string && data.id.size() <= 1500)
         || (doc == 'terms_agreement' && validTermsAgreement(data));
     }
+    function botCheckConfig() {
+      return /databases/$(database)/documents/config/bot_check;
+    }
+    function botCheckOn() {
+      let config = get(botCheckConfig());
+      return config != null && config.data.mode == 'on';
+    }
+    function humanCheckPath(uid) {
+      return /databases/$(database)/documents/human_checks/$(uid);
+    }
+    function humanCheckValid(uid) {
+      let proof = request.resource.data;
+      let config = get(botCheckConfig());
+      return config != null && config.data.mode in ['watch', 'on']
+        && uid.matches('^[A-Za-z0-9_-]{1,128}$')
+        && proof.keys().hasOnly(['pass', 'expires', 'passed_at'])
+        && proof.keys().hasAll(['pass', 'expires', 'passed_at'])
+        && proof.passed_at == request.time
+        && proof.expires is int && proof.expires > request.time.toMillis()
+        && proof.pass == hashing.sha256(config.data.key + ':' + uid + ':' + string(proof.expires)).toHexString();
+    }
+    function newProfilePass(uid) {
+      let proof = getAfter(humanCheckPath(uid));
+      return proof != null && proof.data.passed_at == request.time;
+    }
+    function memberForNewInteraction(uid) {
+      return !botCheckOn() || exists(userPath(uid));
+    }
+    match /config/bot_check_status {
+      allow get: if signedIn();
+    }
+    match /human_checks/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && humanCheckValid(uid)
+        && getAfter(userPath(uid)).data.created_at == request.time;
+      allow delete: if signedIn() && request.auth.uid == uid && isTestAccount();
+    }
     match /users/{uid} {
       allow get: if signedIn();
       allow list: if signedIn() && bounded();
       allow create: if signedIn() && request.auth.uid == uid && validProfile(uid)
-        && request.resource.data.created_at == request.time;
+        && request.resource.data.created_at == request.time
+        && (!botCheckOn() || newProfilePass(uid));
       allow update: if signedIn() && request.auth.uid == uid && validProfile(uid)
         && request.resource.data.created_at == resource.data.created_at
         && companyAllows(['profile'])
@@ -438,6 +477,9 @@ service cloud.firestore {
       // A private account cannot switch to Public. One that already was may
       // keep its list up to date until it changes the choice.
       allow create, update: if signedIn() && request.auth.uid == uid && validLiked()
+        && (request.resource.data.items.size() == 0
+          || resource != null && resource.data.items.hasAll(request.resource.data.items)
+          || memberForNewInteraction(uid))
         && (companyAllows(['vote', request.resource.data.visibility])
           || resource != null && resource.data.items.hasAll(request.resource.data.items)
             && request.resource.data.visibility in [resource.data.visibility, 'private'])
@@ -918,11 +960,21 @@ service cloud.firestore {
       let hasVoteAfter = existsAfter(agentVotePath(agentId, request.auth.uid));
       let oldIsUp = hadVote ? get(agentVotePath(agentId, request.auth.uid)).data.value == 'up' : hadStar;
       let newIsUp = hasVoteAfter && getAfter(agentVotePath(agentId, request.auth.uid)).data.value == 'up';
+      return agentVoteStats(before, after, oldIsUp, newIsUp)
+        && !existsAfter(starPath(agentId));
+    }
+    function agentVoteStats(before, after, oldIsUp, newIsUp) {
       let delta = (newIsUp ? 1 : 0) - (oldIsUp ? 1 : 0);
       return after.diff(before).affectedKeys().hasOnly(['stats'])
         && after.stats.diff(before.stats).affectedKeys().hasOnly(['stars'])
         && after.stats.stars is int && after.stats.stars >= 0
-        && after.stats.stars == before.stats.stars + delta
+        && after.stats.stars == before.stats.stars + delta;
+    }
+    function validNewAgentVote(agentId, uid) {
+      let hadStar = exists(starPath(agentId));
+      return (hadStar || memberForNewInteraction(uid))
+        && agentVoteStats(get(agentPath(agentId)).data, getAfter(agentPath(agentId)).data,
+          hadStar, request.resource.data.value == 'up')
         && !existsAfter(starPath(agentId));
     }
     function validSkillVoteDelta(skillId) {
@@ -932,6 +984,9 @@ service cloud.firestore {
       let hasVoteAfter = existsAfter(skillVotePath(skillId, request.auth.uid));
       let oldVal = hadVote ? get(skillVotePath(skillId, request.auth.uid)).data.value : null;
       let newVal = hasVoteAfter ? getAfter(skillVotePath(skillId, request.auth.uid)).data.value : null;
+      return skillVoteStats(before, after, oldVal, newVal);
+    }
+    function skillVoteStats(before, after, oldVal, newVal) {
       let upDelta = (newVal == 'up' ? 1 : 0) - (oldVal == 'up' ? 1 : 0);
       let downDelta = (newVal == 'down' ? 1 : 0) - (oldVal == 'down' ? 1 : 0);
       let oldUp = before.stats.get('thumbs_up', 0);
@@ -1007,7 +1062,7 @@ service cloud.firestore {
           && readableAgent(get(agentPath(agentId)).data);
         allow create: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
-          && validAgentVoteDelta(agentId)
+          && validNewAgentVote(agentId, userId)
           && (!liveApproved(get(agentPath(agentId)).data) || exportMarked('votes', 'agents_' + agentId));
         allow update: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
@@ -1038,6 +1093,7 @@ service cloud.firestore {
         allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
         allow list: if isAdmin() && bounded();
         allow create: if activeVerified() && request.auth.uid == userId
+          && memberForNewInteraction(userId)
           && readableAgent(get(agentPath(agentId)).data)
           && request.auth.uid != get(agentPath(agentId)).data.owner_uid
           && validReport(request.resource.data)
@@ -1236,8 +1292,10 @@ service cloud.firestore {
         allow get: if signedIn() && request.auth.uid == userId
           && readableAgent(get(skillPath(skillId)).data);
         allow create: if verifiedEmail() && canVote() && companyAllows(['vote'])
+          && memberForNewInteraction(userId)
           && validVote(request.resource.data)
-          && validSkillVoteDelta(skillId)
+          && skillVoteStats(get(skillPath(skillId)).data, getAfter(skillPath(skillId)).data,
+            null, request.resource.data.value)
           && (!liveApproved(get(skillPath(skillId)).data) || exportMarked('votes', 'skills_' + skillId));
         allow update: if verifiedEmail() && canVote() && companyAllows(['vote'])
           && validVote(request.resource.data)
@@ -1268,6 +1326,7 @@ service cloud.firestore {
         allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
         allow list: if isAdmin() && bounded();
         allow create: if activeVerified() && request.auth.uid == userId
+          && memberForNewInteraction(userId)
           && readableAgent(get(skillPath(skillId)).data)
           && request.auth.uid != get(skillPath(skillId)).data.owner_uid
           && validReport(request.resource.data)
@@ -1457,6 +1516,7 @@ service cloud.firestore {
       allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
       allow list: if isAdmin() && bounded();
       allow create: if activeVerified() && request.auth.uid == userId
+          && memberForNewInteraction(userId)
         && readableAgent(get(councilPath(id)).data)
         && request.auth.uid != get(councilPath(id)).data.owner_uid
         && validReport(request.resource.data)

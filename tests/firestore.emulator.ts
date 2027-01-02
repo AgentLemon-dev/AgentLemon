@@ -49,6 +49,7 @@ import './profile-details.emulator'
 import './profile-saves.emulator'
 import './legal.emulator'
 import './member-rules.emulator'
+import './human-check.emulator'
 
 async function snapshotPublicFiles() {
   const files = new Map<string, string>()

@@ -73,15 +73,31 @@ export function ReportDialog({
     try {
       const { getFirebaseServices } = await import('@/lib/firebase')
       const { db } = getFirebaseServices()
-      await submitReport(db, kind, itemId, userId, {
-        reason,
-        note: note.trim() || null,
-        target_type: targetType,
-        target_id: targetId,
-      })
+      await submitReport(
+        db,
+        kind,
+        itemId,
+        userId,
+        {
+          reason,
+          note: note.trim() || null,
+          target_type: targetType,
+          target_id: targetId,
+        },
+        async () => {
+          if (user?.uid !== userId) return
+          const { ensureProfileForInteraction } =
+            await import('@/services/profiles')
+          await ensureProfileForInteraction(user)
+        },
+      )
       onSuccess?.()
       onClose()
     } catch (err) {
+      if (err instanceof Error && err.name === 'HumanCheckCancelled') {
+        setError(err.message)
+        return
+      }
       const code = (err as { code?: string }).code
       setError(
         code === 'permission-denied'

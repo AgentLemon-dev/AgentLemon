@@ -226,11 +226,12 @@ export async function wipeOwnAccount(uid: string): Promise<string[]> {
   // The username and the profile go together, so the name is free again.
   await step('profile', async () => {
     const profile = await getDoc(doc(db, 'users', uid))
-    if (!profile.exists()) return
-    const handle = profile.data().handle as string
     const batch = writeBatch(db)
-    batch.delete(doc(db, 'handles', handle))
-    batch.delete(profile.ref)
+    if (profile.exists()) {
+      batch.delete(doc(db, 'handles', profile.data().handle as string))
+      batch.delete(profile.ref)
+    }
+    batch.delete(doc(db, 'human_checks', uid))
     await batch.commit()
   })
   return problems
