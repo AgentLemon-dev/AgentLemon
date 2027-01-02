@@ -175,6 +175,7 @@ export async function review(
   }
   const waiting = bucket.file(`waiting/${uid}/${id}`)
   const current = db.doc(imageKey(uid, kind))
+  const notice = db.doc('picture_notices/' + uid)
   const name = randomUUID()
   const candidate = bucket.file(path(uid, kind, name))
   const finish = async (result: string, hash = '') => {
@@ -183,18 +184,24 @@ export async function review(
       if (latest.get('id') !== id) return false
       let status = latest.get('state') === 'cancel' ? 'cancelled' : result
       if (status === 'approved') {
-        const [ban, lock, account, config, spending, frozen] = await t.getAll(
-          db.doc('picture_bans/' + hash),
-          db.doc('picture_locks/' + uid),
-          db.doc('users/' + uid),
-          db.doc('config/pictures'),
-          db.doc('config/spending'),
-          db.doc('frozen_accounts/' + uid),
-        )
+        const [ban, lock, account, config, spending, frozen, removal] =
+          await t.getAll(
+            db.doc('picture_bans/' + hash),
+            db.doc('picture_locks/' + uid),
+            db.doc('users/' + uid),
+            db.doc('config/pictures'),
+            db.doc('config/spending'),
+            db.doc('frozen_accounts/' + uid),
+            notice,
+          )
         if (ban.exists || lock.exists || !account.exists || frozen.exists)
           status = 'rejected'
         else if (!config.get('enabled') || spending.get('paused')) return null
-        else t.set(current, { uid, kind, id: name, hash, removed: false })
+        else {
+          t.set(current, { uid, kind, id: name, hash, removed: false })
+          // The picture it was about has a replacement now.
+          if (removal.get('kind') === kind) t.delete(notice)
+        }
       }
       t.update(job.ref, { state: status, id: FieldValue.delete() })
       return status === 'approved'
