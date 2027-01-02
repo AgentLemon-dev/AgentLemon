@@ -153,7 +153,7 @@ export function EditProfileDialog({
           </button>
         </div>
 
-        {import.meta.env.VITE_PRACTICE === '1' && (
+        {import.meta.env?.VITE_PRACTICE === '1' && (
           <p className="mt-3 text-sm text-fg-muted">
             Photo and banner uploads are unavailable on the practice site.
           </p>

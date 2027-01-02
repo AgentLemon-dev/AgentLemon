@@ -20,9 +20,9 @@ import { Link, useRoute } from './router/Router'
 import { legacyRedirect, type RouteName } from './router/routes'
 
 const PracticePage =
-  import.meta.env.VITE_PRACTICE === '1' ? lazy(() => import('./practice/PracticePage')) : null
+  import.meta.env?.VITE_PRACTICE === '1' ? lazy(() => import('./practice/PracticePage')) : null
 const PracticeBar =
-  import.meta.env.VITE_PRACTICE === '1' ? lazy(() => import('./practice/PracticeBar')) : null
+  import.meta.env?.VITE_PRACTICE === '1' ? lazy(() => import('./practice/PracticeBar')) : null
 const PracticeConnect = () => (
   <main className="mx-auto w-full max-w-3xl flex-1 p-6">
     <h1 className="text-2xl font-semibold">Connect AI apps</h1>
@@ -55,7 +55,7 @@ const PAGES: Record<Exclude<RouteName, 'home'>, ComponentType> = {
   me: lazy(() => import('./pages/MePage')),
   settings: lazy(() => import('./pages/SettingsPage')),
   connect:
-    import.meta.env.VITE_PRACTICE === '1' ? PracticeConnect : lazy(() => import('./pages/ConnectPage')),
+    import.meta.env?.VITE_PRACTICE === '1' ? PracticeConnect : lazy(() => import('./pages/ConnectPage')),
   'find-people': lazy(() => import('./pages/FindPeoplePage')),
   connections: lazy(() => import('./pages/ConnectionsPage')),
   studio: lazy(() => import('./pages/StudioPage')),

@@ -365,7 +365,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
   ])
 
   async function enqueue(kind: Kind, blob: Blob) {
-    if (import.meta.env.VITE_PRACTICE === '1')
+    if (import.meta.env?.VITE_PRACTICE === '1')
       throw new Error(
         'Photo and banner uploads are unavailable on the practice site.',
       )

@@ -320,7 +320,7 @@ export function usePictureState(
   photoOnly = false,
 ) {
   const config = usePictureRecord(
-    import.meta.env.VITE_PRACTICE !== '1' && owner && viewer
+    import.meta.env?.VITE_PRACTICE !== '1' && owner && viewer
       ? 'config/pictures'
       : undefined,
   )
@@ -351,7 +351,7 @@ export function usePictureState(
   const ownBanner = useOwnerPreview(own, 'banner', job, banner)
   const loading =
     Boolean(
-      import.meta.env.VITE_PRACTICE !== '1' &&
+      import.meta.env?.VITE_PRACTICE !== '1' &&
       owner &&
       viewer &&
       config === undefined,

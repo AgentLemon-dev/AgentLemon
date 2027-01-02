@@ -108,7 +108,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   // Per page, not per query string, and not per agent: opening an agent's card
   // (`/agents/<id>`) over the catalog is not a new page, so it keeps the scroll.
   const practicePage =
-    import.meta.env.VITE_PRACTICE === '1' &&
+    import.meta.env?.VITE_PRACTICE === '1' &&
     /^\/practice\/?$/.test(location.pathname)
   const pageKey = practicePage
     ? 'practice'
