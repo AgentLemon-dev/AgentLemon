@@ -32,6 +32,8 @@ When the site says that Agent Lemon reviews an item, this check is part of that 
 
 **When you sign up with email.** We collect your name, email address and password. Firebase handles the password, and we never see it.
 
+**When you set up your account.** Before your username is created, we check that you’re a person and not a bot, with a tool called Turnstile, run by Cloudflare. Cloudflare receives your IP address and technical details about your browser and connection, and it may ask you to tick a box. It uses them to spot bots and to get better at spotting them, and says it doesn’t use them to identify or profile you. Its [Turnstile privacy page](https://www.cloudflare.com/turnstile-privacy-policy/) explains more. We store only proof that you passed, and when.
+
 **When you agree to our terms.** We save the date and which version you agreed to.
 
 **Your profile.** We store your username, display name and picture, plus a bio, links and banner if you add them. If you skip choosing a username, we make one from three letters of your email address and four random numbers. You can change it in Settings.
@@ -89,14 +91,14 @@ Think before you make something public. Our Terms let anyone use, copy, change a
 | Company | What it does for us |
 | Google (Firebase, Google sign-in, Gmail and Google Analytics) | Hosts the site, stores accounts, data and images, may check images, signs you in, holds our mail, and measures how the site is used |
 | Groq | Runs the AI that reads public items, checks that they’re safe and writes search names |
-| Cloudflare | Runs the connector and forwards our mail |
+| Cloudflare | Runs the connector, forwards our mail and checks that new members aren’t bots |
 | GitHub | Runs the jobs that check public items, build the public pages and erase deleted accounts, and stores our list of deleted account ID numbers and our encrypted weekly backups |
 
 We may also share information if the law requires it, to protect someone’s safety, or to stop abuse. If AgentLemon is ever sold or merged, your information may move to the new owner, and we’ll tell you before that happens. We don’t share your information for anyone else’s marketing.
 
 ## Cookies and Google Analytics
 
-**To make the site work.** We save small notes in your browser, such as that you’re signed in, your color theme, drafts you haven’t finished, which tips you’ve seen, and a plain page to show when you’re offline. The connector sets one cookie while you connect an AI app, and it lasts up to 10 minutes. Google may set its own cookies when you sign in with Google.
+**To make the site work.** We save small notes in your browser, such as that you’re signed in, your color theme, drafts you haven’t finished, which tips you’ve seen, and a plain page to show when you’re offline. The connector sets one cookie while you connect an AI app, and it lasts up to 10 minutes. Google may set its own cookies when you sign in with Google. Cloudflare may set its own cookie during the bot check.
 
 **To see how the site is used.** We use Google Analytics, but only if you choose Allow when we ask. Until then it stays off. If you allow it, it sets cookies that give your browser a random ID and last up to two years. It collects the pages you open, how long you spend on them, the site that sent you here, your device, browser, language and screen size, and roughly where you are. Google uses your IP address to work out the rough location and says that Analytics doesn’t store the address.
 
@@ -120,6 +122,8 @@ If one of these ends up collecting more than this, we’ll update this policy be
 
 | What | How long |
 | Your account and profile | Until you delete your account. Erasing it takes about a day |
+| Proof that you passed the bot check | Until you delete your account |
+| Scrambled codes of used web addresses | No end date, so an address is never given to someone else |
 | Items you make | Until you delete them. A deleted public item leaves the site at the next update, usually within an hour, and a weekly cleanup erases its earlier versions from our database |
 | Images you upload | Until you remove them, or delete the item they’re on or your account |
 | Comments | Until you delete them. Deleting one erases its text. A record that you posted, and when, stays until you delete your account |
@@ -133,13 +137,14 @@ If one of these ends up collecting more than this, we’ll update this policy be
 
 - **Change it:** edit your profile, answers and privacy in Settings, and change or delete your items from your profile page.
 - **Delete one thing:** you can delete any item, image, comment or Rooms message you posted.
-- **Delete your account:** open Settings, then Account, then Delete your account. You may need to sign in again first. Within about a day, it erases your sign-in, profile, items (public ones and their earlier versions too), images, comments, Rooms messages, votes, Liked list, saved copies, follows, blocks, bug reports and connected apps. You don’t have to accept new terms to do this. You can’t undo it, so save a copy of anything you want first.
+- **Delete your account:** open Settings, then Account, then Delete your account. You may need to sign in again first. Within about a day, it erases your sign-in, profile, items (public ones and their earlier versions too), images, comments, Rooms messages, votes, Liked list, saved copies, follows, blocks, bug reports, proof that you passed the bot check and connected apps. You don’t have to accept new terms to do this. You can’t undo it, so save a copy of anything you want first.
 - **Disconnect Google:** you can remove AgentLemon in your Google account’s settings. That stops the sign-in, but it doesn’t delete your AgentLemon account. Delete your account here first if you want it gone.
 
 A few things stay after you delete your account:
 
 - **Backups:** copies can last up to 30 days. We keep backups only so we can recover lost data.
 - **Your account’s ID number:** we keep only the number, in our database and with our backups, so that restoring a backup can’t bring your account back. This has no end date.
+- **Used web addresses:** when an item is deleted, we keep a scrambled code made from its web address, so nobody else can get that address. The code doesn’t show your name, your account or anything from the item. Someone who already knows the exact address could check that it was used. This has no end date.
 - **Copies other people saved:** if someone saved a copy of your public item, their copy stays with them. So does their private note of where it came from, which has the item’s name and your username.
 - **Company files:** files you added to a company’s Enterprise workspace stay with that company, and they may still show your work email. If you were an administrator there, the company’s list of rule changes keeps your work email and account ID. The company controls its workspace and the records in it, so if you want something there removed, ask the company’s administrator. They can delete files themselves and ask us about the rest.
 - **Reports you sent:** what you sent through our Report content form while signed in stays, without your account, contact email or typed signature.

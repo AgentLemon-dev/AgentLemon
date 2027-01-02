@@ -3,6 +3,7 @@
 // Checks the sign-in tick box, the stored agreement, the Terms and Privacy
 // pages, the footer links and a signed-out content report. Shots go to
 // AGENTLEMON_SHOTS when it is set.
+import { LEGAL_VERSION as AGREED } from '../../src/lib/legalVersion.ts'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
@@ -21,8 +22,6 @@ const app = initializeApp({ projectId: 'demo-agentlemon' })
 const accounts = getAuth(app)
 const db = getFirestore(app)
 const password = 'a-practice-password'
-// LAUNCH_DATE in src/lib/legalVersion.ts, once for each document.
-const AGREED = '2026-12-30+2026-12-30'
 const AGREEMENT =
   /I'm 13 or older, I agree to the Terms of Service, and I've read the Privacy Policy\./
 

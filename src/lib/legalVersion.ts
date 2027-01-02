@@ -5,7 +5,7 @@
 
 /**
  * LAUNCH DAY is this one line: the day the pages go live, as '2027-01-15'. It
- * is printed on both pages and becomes both versions. While it is null the
+ * sets the initial effective date and version for both pages. While it is null the
  * versions read `draft`, the main build refuses to deploy and connected apps
  * are not checked.
  */
@@ -17,7 +17,7 @@ export const LAUNCH_DATE: string | null = '2026-12-30'
  * next time they open the site signed in.
  */
 export const TERMS_VERSION: string = LAUNCH_DATE ?? 'draft'
-export const PRIVACY_VERSION: string = LAUNCH_DATE ?? 'draft'
+export const PRIVACY_VERSION: string = LAUNCH_DATE ? '2027-01-02' : 'draft'
 
 /** What a person's agreement records: both versions, so either one can change. */
 export function legalVersion(terms: string, privacy: string): string {

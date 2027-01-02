@@ -1,4 +1,5 @@
-import type { Timestamp } from 'firebase/firestore'
+import type { Firestore, Timestamp } from 'firebase/firestore'
+import type { HumanProof } from './humanCheck'
 
 export interface UserProfile {
   uid: string
@@ -42,46 +43,120 @@ async function store() {
   const { db, auth } = getFirebaseServices()
   await auth.authStateReady()
   if (!auth.currentUser) throw new Error('Sign in to use profiles and friends')
-  return createProfileStore(db, auth.currentUser.uid)
+  const uid = auth.currentUser.uid
+  return { profiles: createProfileStore(db, uid), db, uid }
 }
+type ProfileStore = Awaited<ReturnType<typeof store>>
+type ProfileCheck = { mode?: 'on' | 'watch'; proof?: HumanProof }
+interface ProfileDetails {
+  email: string | null
+  displayName: string | null
+  avatarUrl: string | null
+  preferred?: string
+}
+
+function siteKey() {
+  if (
+    typeof window === 'undefined' ||
+    /^\/connect\/?$/.test(window.location.pathname)
+  )
+    return undefined
+  if (import.meta.env.MODE === 'emulator')
+    return (
+      window.sessionStorage.getItem('agentlemon-test-turnstile') || undefined
+    )
+  return import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
+}
+
+async function botCheckMode(db: Firestore) {
+  const { doc, getDocFromServer } = await import('firebase/firestore')
+  const status = await getDocFromServer(doc(db, 'config', 'bot_check_status'))
+  return status.get('mode') as 'on' | 'watch' | undefined
+}
+
+async function profileProof(db: Firestore, uid: string, key: string) {
+  const mode = await botCheckMode(db)
+  if (mode !== 'watch' && mode !== 'on') return {}
+  const { getHumanProof } = await import('./humanCheck')
+  const proof = await getHumanProof(uid, key, mode === 'watch')
+  return { mode, proof }
+}
+
+async function createWithProof(
+  profiles: ProfileStore['profiles'],
+  input: ProfileInput,
+  check: ProfileCheck,
+) {
+  try {
+    await profiles.createProfile(input, check.proof)
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'permission-denied') throw error
+    if (check.mode === 'watch' && check.proof) {
+      // Watch counts successful writes, even if the check is switched off
+      // between getting a proof and saving the username.
+      await profiles.createProfile(input)
+      return
+    }
+    if (check.mode === 'on') {
+      const { HumanCheckCancelled } = await import('./humanCheck')
+      throw new HumanCheckCancelled()
+    }
+    throw error
+  }
+}
+
 export async function createProfile(input: ProfileInput) {
-  return (await store()).createProfile(input)
+  const { profiles, db, uid } = await store()
+  const key = siteKey()
+  if (!key) return profiles.createProfile(input)
+  if (await profiles.getProfile(uid)) throw new Error('Profile already exists')
+  return createWithProof(profiles, input, await profileProof(db, uid, key))
+}
+
+/** Only enrol people who start a newly gated interaction. */
+export async function ensureProfileForInteraction(details: ProfileDetails) {
+  const key = siteKey()
+  if (!key) return
+  const context = await store()
+  if (await context.profiles.getProfile(context.uid)) return
+  const check = await profileProof(context.db, context.uid, key)
+  if (check.mode) await createAutomaticProfile(context, details, check)
 }
 export async function updateProfile(input: Partial<ProfileInput>) {
-  return (await store()).updateProfile(input)
+  return (await store()).profiles.updateProfile(input)
 }
 export async function getProfile(uid: string) {
-  return (await store()).getProfile(uid)
+  return (await store()).profiles.getProfile(uid)
 }
 export async function getProfileByHandle(handle: string) {
-  return (await store()).getProfileByHandle(handle)
+  return (await store()).profiles.getProfileByHandle(handle)
 }
 export async function searchProfiles(
   prefix: string,
   pageSize = 20,
   afterHandle?: string,
 ) {
-  return (await store()).searchProfiles(prefix, pageSize, afterHandle)
+  return (await store()).profiles.searchProfiles(prefix, pageSize, afterHandle)
 }
 export async function sendFriendRequest(uid: string) {
-  return (await store()).sendFriendRequest(uid)
+  return (await store()).profiles.sendFriendRequest(uid)
 }
 export async function acceptFriendRequest(uid: string) {
-  return (await store()).acceptFriendRequest(uid)
+  return (await store()).profiles.acceptFriendRequest(uid)
 }
 /** Also cancels an outgoing request or declines an incoming request. */
 export async function removeFriendship(uid: string) {
-  return (await store()).removeFriendship(uid)
+  return (await store()).profiles.removeFriendship(uid)
 }
 export async function getRelationship(uid: string) {
-  return (await store()).getRelationship(uid)
+  return (await store()).profiles.getRelationship(uid)
 }
 export async function listRelationships(
   status?: Relationship['status'],
   pageSize = 50,
   afterUid?: string,
 ) {
-  return (await store()).listRelationships(status, pageSize, afterUid)
+  return (await store()).profiles.listRelationships(status, pageSize, afterUid)
 }
 
 /**
@@ -90,18 +165,20 @@ export async function listRelationships(
  * 2026-12-16). Tries a few made-up names until one is free. Resolves to the
  * profile's handle, existing or new.
  */
-export async function ensureProfile(details: {
-  email: string | null
-  displayName: string | null
-  avatarUrl: string | null
-  /** Tried first, such as the name the welcome step already showed. */
-  preferred?: string
-}): Promise<string> {
-  const profiles = await store()
-  const { getFirebaseServices } = await import('../lib/firebase')
-  const uid = getFirebaseServices().auth.currentUser!.uid
-  const existing = await profiles.getProfile(uid)
+export async function ensureProfile(details: ProfileDetails): Promise<string> {
+  const context = await store()
+  const existing = await context.profiles.getProfile(context.uid)
   if (existing) return existing.handle
+  const key = siteKey()
+  const check = key ? await profileProof(context.db, context.uid, key) : {}
+  return createAutomaticProfile(context, details, check)
+}
+
+async function createAutomaticProfile(
+  { profiles, uid }: ProfileStore,
+  details: ProfileDetails,
+  check: ProfileCheck,
+): Promise<string> {
   const { suggestHandle } = await import('../lib/autoHandle')
   const name =
     details.displayName?.trim().slice(0, 100) ||
@@ -119,11 +196,15 @@ export async function ensureProfile(details: {
         ? details.preferred
         : suggestHandle(details.email)
     try {
-      await profiles.createProfile({
-        handle,
-        display_name: name,
-        avatar_url: avatar,
-      })
+      await createWithProof(
+        profiles,
+        {
+          handle,
+          display_name: name,
+          avatar_url: avatar,
+        },
+        check,
+      )
       return handle
     } catch (caught) {
       if (

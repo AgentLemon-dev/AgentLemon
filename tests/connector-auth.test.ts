@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '../src/lib/legalVersion'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
@@ -929,7 +930,7 @@ test('the live connector requires acceptance of the live wording', async () => {
   client.documents.set(
     'projects/agentforge-b10db/databases/(default)/documents/users/alice/private/terms_agreement',
     {
-      fields: { version: { stringValue: '2026-12-30+2026-12-30' } },
+      fields: { version: { stringValue: LEGAL_VERSION } },
       updateTime: '2026-12-30T00:00:00Z',
     },
   )

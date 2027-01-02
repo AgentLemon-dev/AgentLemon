@@ -1,0 +1,53 @@
+name: Bot check
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Choose how the new-member check runs, or count results.'
+        required: true
+        type: choice
+        options: [watch, on, off, count]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connector
+  cancel-in-progress: false
+
+jobs:
+  switch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GOOGLE_CLOUD_PROJECT: agentforge-b10db
+      GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/bot-check-sa.json
+      OPERATION: ${{ inputs.operation }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - if: inputs.operation == 'watch'
+        run: npm --prefix packages/connector ci --no-audit --no-fund
+      - name: Set mode or count results
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          CLOUDFLARE_API_TOKEN: ${{ inputs.operation == 'watch' && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.operation == 'watch' && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo 'Firebase credentials are missing.'
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset SA
+          node scripts/botCheck.mjs "$OPERATION"
+      - name: Remove Firebase credential file
+        if: always()
+        run: rm -f "$GOOGLE_APPLICATION_CREDENTIALS"

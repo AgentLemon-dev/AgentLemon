@@ -116,6 +116,11 @@ export function VoteButtons({
     try {
       const { getFirebaseServices } = await import('@/lib/firebase')
       const { db } = getFirebaseServices()
+      if (user && prevVote === null) {
+        const { ensureProfileForInteraction } =
+          await import('@/services/profiles')
+        await ensureProfileForInteraction(user)
+      }
       const result = await castVote(db, kind, itemId, uid, targetValue)
       // The vote stands even if the list cannot be written.
       void keepLiked(kind, itemId, result.userVote === 'up').catch(
@@ -132,6 +137,11 @@ export function VoteButtons({
       setThumbsUp(prevUp)
       setThumbsDown(prevDown)
       setUserVote(prevVote)
+      const { HumanCheckCancelled } = await import('@/services/humanCheck')
+      if (err instanceof HumanCheckCancelled) {
+        setMessage(err.message)
+        return
+      }
       const errCode = (err as { code?: string })?.code
       if (errCode === 'permission-denied') {
         setMessage('Voting is not open for this item.')

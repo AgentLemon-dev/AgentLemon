@@ -11,6 +11,7 @@ import {
 } from './exportTrigger'
 import type { ExportTriggerEnv } from './exportTrigger'
 import type { OAuthEnv } from './oauth'
+import { humanCheck, type HumanCheckEnv } from './humanCheck'
 import { createWake, WAKE_PATH } from './wake'
 
 // Must match the review cron in wrangler.toml.
@@ -20,7 +21,10 @@ const wake = createWake()
 const handle = createConnector({ wake: { path: WAKE_PATH, handle: wake } })
 
 export default {
-  fetch: (request: Request, env: OAuthEnv) => handle(request, env),
+  fetch: (request: Request, env: OAuthEnv & HumanCheckEnv) =>
+    new URL(request.url).pathname === '/human-check'
+      ? humanCheck(request, env)
+      : handle(request, env),
   // Runs on the cron in wrangler.toml. Never let it throw into the runtime.
   scheduled: (
     controller: ScheduledController,

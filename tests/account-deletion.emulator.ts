@@ -360,6 +360,7 @@ test('nothing is erased when the checks fail, admins are refused, and a taken us
     const put = (path: string, data: object = {}) => db.doc(path).set(data)
     await getAuth(app).createUser({ uid: 'p1', email: 'p1@example.com' })
     await put('users/p1', { handle: 'p1-handle' })
+    await put('human_checks/p1', { pass: 'practice-proof' })
     await put('handles/p1-handle', { uid: 'someone-else' })
     await put('skills/p1-skill', live('p1'))
     // The job may not be allowed to disable sign-ins: then it stops before any delete.
@@ -384,6 +385,7 @@ test('nothing is erased when the checks fail, admins are refused, and a taken us
     const ok = await eraseAccount(db, auth, 'p1')
     assert.deepEqual(ok.problems, [])
     assert.equal(await exists(db, 'users/p1'), false)
+    assert.equal(await exists(db, 'human_checks/p1'), false)
     assert.ok(await exists(db, 'handles/p1-handle'))
 
     // An admin is refused, whoever asks.
