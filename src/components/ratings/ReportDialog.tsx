@@ -94,8 +94,7 @@ export function ReportDialog({
       onSuccess?.()
       onClose()
     } catch (err) {
-      const { HumanCheckCancelled } = await import('@/services/humanCheck')
-      if (err instanceof HumanCheckCancelled) {
+      if (err instanceof Error && err.name === 'HumanCheckCancelled') {
         setError(err.message)
         return
       }

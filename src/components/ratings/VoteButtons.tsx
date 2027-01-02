@@ -137,8 +137,7 @@ export function VoteButtons({
       setThumbsUp(prevUp)
       setThumbsDown(prevDown)
       setUserVote(prevVote)
-      const { HumanCheckCancelled } = await import('@/services/humanCheck')
-      if (err instanceof HumanCheckCancelled) {
+      if (err instanceof Error && err.name === 'HumanCheckCancelled') {
         setMessage(err.message)
         return
       }

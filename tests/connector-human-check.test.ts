@@ -94,6 +94,19 @@ test('Turnstile must accept this hostname, action and unused token', async () =>
   }
 })
 
+test('a secret Turnstile refuses is told apart from a failed check', async () => {
+  for (const status of [200, 400]) {
+    const reply = await humanCheck(input(), env, async () =>
+      Response.json(
+        { success: false, 'error-codes': ['invalid-input-secret'] },
+        { status },
+      ),
+    )
+    assert.equal(reply.status, 503)
+    assert.deepEqual(await reply.json(), { error: 'secret refused' })
+  }
+})
+
 test('missing secrets, outage and timeout produce a clean response', async () => {
   for (const partial of [
     { BOT_CHECK_KEY: 'practice' },

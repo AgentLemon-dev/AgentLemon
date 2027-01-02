@@ -84,13 +84,18 @@ export async function humanCheck(
         signal: AbortSignal.timeout(3500),
       },
     )
-    if (!response.ok) return json(503, { error: 'check unavailable' })
     const result = (await response.json()) as {
       success?: boolean
       hostname?: string
       action?: string
+      'error-codes'?: string[]
     }
+    // Tells a wrong key in the Worker apart from a person who did not pass.
+    if (result['error-codes']?.some((code) => code.endsWith('-input-secret')))
+      return json(503, { error: 'secret refused' })
+    if (response.status >= 500) return json(503, { error: 'check unavailable' })
     if (
+      !response.ok ||
       result.success !== true ||
       result.hostname !== hostname ||
       result.action !== ACTION

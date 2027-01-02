@@ -92,10 +92,13 @@ async function open(t, scenario, { width = 1440, dark = false } = {}) {
     { enable: scenario !== 'off', dark },
   )
   let requests = 0
-  await page.route(script, (route) => {
+  await page.route(script, async (route) => {
     requests++
     if (scenario === 'blocked' || scenario === 'watch-blocked')
       return route.abort()
+    // Longer than the quiet wait, as on a slow phone.
+    if (scenario === 'slow')
+      await new Promise((resolve) => setTimeout(resolve, 9000))
     return route.fulfill({
       contentType: 'application/javascript',
       body: standIn(scenario),
@@ -158,6 +161,43 @@ test('watch mode lets a member continue when the script is blocked', async (t) =
   assert.equal(requests(), 1)
   assert.equal((await db.doc(`human_checks/${uid}`).get()).exists, false)
 })
+
+test('a slow connection gets a window and still passes', async (t) => {
+  await mode('on')
+  const { page, username, handle, uid } = await open(t, 'slow', { width: 375 })
+  await username.fill(handle)
+  await page.getByRole('button', { name: 'Save username' }).click()
+  await page.getByText('Checking that you’re a person…').waitFor()
+  await page.getByText(`@${handle}`, { exact: true }).waitFor()
+  assert.equal((await db.doc(`human_checks/${uid}`).get()).exists, true)
+})
+
+for (const value of ['off', 'watch', 'on']) {
+  test(`a like from someone without a username, check ${value}`, async (t) => {
+    await mode(value)
+    const skillId = 'binomial-option-pricing'
+    await db.doc(`skills/${skillId}`).set({
+      visibility: 'public',
+      review_status: 'approved',
+      owner_uid: 'someone-else',
+      id: skillId,
+      stats: { thumbs_up: 7, thumbs_down: 1, updated_at: '2027-01-01' },
+    })
+    const { page, uid, requests } = await open(t, `like-${value}`)
+    await page.goto(`${preview}/skills/${skillId}`)
+    await page.locator('button[title="Thumbs up"]').click()
+    await page.getByRole('button', { name: 'Thumbs up, 8' }).waitFor()
+    // The count shows before the server answers.
+    for (let i = 0; i < 40; i++) {
+      if ((await db.doc(`skills/${skillId}/votes/${uid}`).get()).exists) break
+      await page.waitForTimeout(250)
+    }
+    assert.ok((await db.doc(`skills/${skillId}/votes/${uid}`).get()).exists)
+    const member = await db.doc(`users/${uid}`).get()
+    assert.equal(member.exists, value === 'on')
+    assert.equal(requests(), value === 'on' ? 1 : 0)
+  })
+}
 
 for (const scenario of ['automatic', 'click', 'retry', 'blocked', 'existing']) {
   const sizes =

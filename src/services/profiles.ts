@@ -1,5 +1,9 @@
 import type { Firestore, Timestamp } from 'firebase/firestore'
 import type { HumanProof } from './humanCheck'
+import {
+  readProfileMemory,
+  rememberProfile,
+} from '../components/profile/profileMemory'
 import { CONSENT_ORIGINS } from './connectorConfig'
 
 export interface UserProfile {
@@ -70,18 +74,36 @@ function siteKey() {
   return (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim()
 }
 
+/**
+ * The switch the owner set. A failed read counts as off here, so it never stops
+ * anyone: while the check is on, the database rules still ask for the proof.
+ */
 async function botCheckMode(db: Firestore) {
-  const { doc, getDocFromServer } = await import('firebase/firestore')
-  const status = await getDocFromServer(doc(db, 'config', 'bot_check_status'))
-  return status.get('mode') as 'on' | 'watch' | undefined
+  try {
+    const { doc, getDocFromServer } = await import('firebase/firestore')
+    const status = await getDocFromServer(doc(db, 'config', 'bot_check_status'))
+    const mode: unknown = status.get('mode')
+    return mode === 'on' || mode === 'watch' ? mode : undefined
+  } catch {
+    return undefined
+  }
 }
 
-async function profileProof(db: Firestore, uid: string, key: string) {
+async function profileProof(
+  db: Firestore,
+  uid: string,
+  key: string,
+): Promise<ProfileCheck> {
   const mode = await botCheckMode(db)
-  if (mode !== 'watch' && mode !== 'on') return {}
-  const { getHumanProof } = await import('./humanCheck')
-  const proof = await getHumanProof(uid, key, mode === 'watch')
-  return { mode, proof }
+  if (!mode) return {}
+  try {
+    const { getHumanProof } = await import('./humanCheck')
+    return { mode, proof: await getHumanProof(uid, key, mode === 'watch') }
+  } catch (error) {
+    // Watch never stops anyone, whatever goes wrong.
+    if (mode === 'watch') return { mode }
+    throw error
+  }
 }
 
 async function createWithProof(
@@ -115,14 +137,18 @@ export async function createProfile(input: ProfileInput) {
   return createWithProof(profiles, input, await profileProof(db, uid, key))
 }
 
-/** Only enrol people who start a newly gated interaction. */
+/**
+ * While the check is on, a new like or item report needs a username. Off and
+ * watch leave likes and reports exactly as they are.
+ */
 export async function ensureProfileForInteraction(details: ProfileDetails) {
   const key = siteKey()
   if (!key) return
   const context = await store()
-  if (await context.profiles.getProfile(context.uid)) return
-  const check = await profileProof(context.db, context.uid, key)
-  if (check.mode) await createAutomaticProfile(context, details, check)
+  if (readProfileMemory(context.uid)?.handle) return
+  if ((await botCheckMode(context.db)) !== 'on') return
+  const handle = await ensureProfile(details)
+  rememberProfile(context.uid, handle)
 }
 export async function updateProfile(input: Partial<ProfileInput>) {
   return (await store()).profiles.updateProfile(input)

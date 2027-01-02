@@ -12,9 +12,14 @@ interface Widget {
 
 const SCRIPT =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-const TIMEOUT = 8000
+/** Watch gives up after this long. On shows the window and keeps waiting. */
+const QUICK = 8000
+/** How long a slow phone or connection gets before On says it failed. */
+const SLOW = 30_000
 
 export class HumanCheckCancelled extends Error {
+  // Callers match the name, so they need not load this file to handle an error.
+  override name = 'HumanCheckCancelled'
   constructor() {
     super(
       'We couldn’t finish the person check. Try again or email support@agentlemon.dev.',
@@ -40,7 +45,7 @@ function loadWidget() {
       scriptLoad = undefined
       reject(new Error('Person check script unavailable'))
     }
-    const timer = window.setTimeout(failure, TIMEOUT)
+    const timer = window.setTimeout(failure, SLOW)
     script.onerror = failure
     script.onload = () => {
       const ready = widget()
@@ -75,7 +80,7 @@ export function getHumanProof(uid: string, sitekey: string, watch: boolean) {
     'rounded-md border border-line px-3 py-2 focus-visible:outline-2'
   const cancel = document.createElement('button')
   cancel.type = 'button'
-  cancel.textContent = 'Cancel'
+  cancel.textContent = watch ? 'Skip' : 'Cancel'
   cancel.className = retry.className
   actions.append(retry, cancel)
   dialog.append(title, challenge, status, actions)
@@ -122,6 +127,20 @@ export function getHumanProof(uid: string, sitekey: string, watch: boolean) {
       retry.focus()
     }
 
+    /** Limits the current wait. A box the person is reading has no limit. */
+    function wait() {
+      window.clearTimeout(timer)
+      if (watch || dialog.open) {
+        timer = window.setTimeout(fail, watch ? QUICK : SLOW)
+        return
+      }
+      timer = window.setTimeout(() => {
+        dialog.showModal()
+        status.textContent = 'Checking that you’re a person…'
+        wait()
+      }, QUICK)
+    }
+
     function attempt() {
       cleanAttempt()
       const controller = new AbortController()
@@ -129,8 +148,7 @@ export function getHumanProof(uid: string, sitekey: string, watch: boolean) {
       const current = () => active === controller
       retry.hidden = true
       status.textContent = dialog.open ? 'Starting the person check…' : ''
-      window.clearTimeout(timer)
-      timer = window.setTimeout(fail, TIMEOUT)
+      wait()
       void loadWidget()
         .then((api) => {
           if (!current()) return
@@ -159,12 +177,14 @@ export function getHumanProof(uid: string, sitekey: string, watch: boolean) {
             'timeout-callback': () => {
               if (current()) fail()
             },
+            'unsupported-callback': () => {
+              if (current()) fail()
+            },
             callback: async (token: string) => {
               if (!current()) return
               // A person can take their time while the box is visible.
               if (dialog.open) {
-                window.clearTimeout(timer)
-                timer = window.setTimeout(fail, TIMEOUT)
+                wait()
                 status.textContent = 'Finishing the person check…'
               }
               try {
