@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
-import { applicationDefault, initializeApp } from 'firebase-admin/app'
+import {
+  applicationDefault,
+  deleteApp,
+  initializeApp,
+} from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import { LEGAL_VERSION } from '../src/lib/legalVersion'
@@ -222,51 +226,63 @@ async function listDocumentPaths(
 export async function resetPractice(project: string, emulatorKey?: string) {
   const emulator = resetTarget(project) === 'emulator'
   const credential = emulator ? undefined : applicationDefault()
-  const app = initializeApp({ projectId: project, credential })
-  const auth = getAuth(app)
-  const db = getFirestore(app)
-  const ids = new Set<string>(practicePeople.map(({ id }) => id))
-  const accounts = await auth.listUsers(maxAccounts + 1)
-  if (accounts.pageToken || accounts.users.length > maxAccounts)
-    throw new Error('Practice reset exceeded its account limit.')
-  const existing = new Map(accounts.users.map((user) => [user.uid, user]))
-  for (const { id, name, email } of practicePeople) {
-    if (emulator && emulatorKey && !existing.has(id)) {
-      await auth.createUser({
-        uid: id,
-        displayName: name,
-        email,
-        emailVerified: true,
-        password: createHash('sha256').update(emulatorKey).digest('hex'),
-      })
-    } else {
-      const user = existing.get(id)
-      if (!user || user.email !== email || !user.emailVerified || user.disabled)
-        throw new Error(
-          'A practice person is missing or misconfigured. Run practice setup.',
+  const app = initializeApp(
+    { projectId: project, credential },
+    'practice-reset',
+  )
+  try {
+    const auth = getAuth(app)
+    const db = getFirestore(app)
+    const ids = new Set<string>(practicePeople.map(({ id }) => id))
+    const accounts = await auth.listUsers(maxAccounts + 1)
+    if (accounts.pageToken || accounts.users.length > maxAccounts)
+      throw new Error('Practice reset exceeded its account limit.')
+    const existing = new Map(accounts.users.map((user) => [user.uid, user]))
+    for (const { id, name, email } of practicePeople) {
+      if (emulator && emulatorKey && !existing.has(id)) {
+        await auth.createUser({
+          uid: id,
+          displayName: name,
+          email,
+          emailVerified: true,
+          password: createHash('sha256').update(emulatorKey).digest('hex'),
+        })
+      } else {
+        const user = existing.get(id)
+        if (
+          !user ||
+          user.email !== email ||
+          !user.emailVerified ||
+          user.disabled
         )
+          throw new Error(
+            'A practice person is missing or misconfigured. Run practice setup.',
+          )
+      }
     }
-  }
 
-  const token = credential
-    ? (await credential.getAccessToken()).access_token
-    : 'owner'
-  const paths = await listDocumentPaths(project, emulator, token)
-  const seed = fixtures()
-  const batch = db.batch()
-  for (const path of paths) {
-    if (!seed.has(path)) batch.delete(db.doc(path))
-  }
-  for (const [path, data] of seed) batch.set(db.doc(path), data)
-  await batch.commit()
+    const token = credential
+      ? (await credential.getAccessToken()).access_token
+      : 'owner'
+    const paths = await listDocumentPaths(project, emulator, token)
+    const seed = fixtures()
+    const batch = db.batch()
+    for (const path of paths) {
+      if (!seed.has(path)) batch.delete(db.doc(path))
+    }
+    for (const [path, data] of seed) batch.set(db.doc(path), data)
+    await batch.commit()
 
-  const extras = accounts.users.filter(({ uid }) => !ids.has(uid))
-  if (extras.length) {
-    const removed = await auth.deleteUsers(extras.map(({ uid }) => uid))
-    if (removed.failureCount)
-      throw new Error('Could not remove every extra practice account.')
+    const extras = accounts.users.filter(({ uid }) => !ids.has(uid))
+    if (extras.length) {
+      const removed = await auth.deleteUsers(extras.map(({ uid }) => uid))
+      if (removed.failureCount)
+        throw new Error('Could not remove every extra practice account.')
+    }
+    console.log('Practice fixtures restored and extra accounts removed.')
+  } finally {
+    await deleteApp(app)
   }
-  console.log('Practice fixtures restored and extra accounts removed.')
 }
 
 if (import.meta.main) {
