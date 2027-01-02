@@ -10,7 +10,7 @@ import { BlockPersonButton } from '@/components/blocks/BlockPersonButton'
 import { isBlockedUser, useBlockedUsers } from '@/lib/blockedUsers'
 import { usePulled } from '@/lib/pulledList'
 import { displayAuthorHandle } from '@/lib/authorBranding'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { InstallDialog } from '@/components/detail/InstallDialog'
 import { councilInstallText } from '@/lib/installText'
 import { useAuth } from '@/auth/AuthProvider'
@@ -46,7 +46,7 @@ import {
   isReservedFor,
 } from '@/lib/reservedIds'
 import { suggestCouncilId } from '@/lib/councilBuilder'
-import { useCheckRetired, useWithRetired } from '@/lib/useRetiredAddresses'
+import { useCheckAddress, useWithUsed } from '@/lib/useUsedAddresses'
 import { moveItemAddress } from '@/services/moveSkillAddress'
 
 // Only an owner opens the editor, and it brings the Firestore code with it.
@@ -76,10 +76,15 @@ function isPublicMember(detail: MemberStatus | null) {
 const store = () =>
   import('@/services/councilStore').then(({ councilStore }) => councilStore())
 
-/** Tells the share box when its address was used before. */
-function CheckRetired({ id }: { id: string }) {
-  useCheckRetired('council', id)
-  return null
+/** Looks up whether the share box's address is used, while it is open. */
+function CheckedAddress({
+  id,
+  children,
+}: {
+  id: string | null
+  children: (checking: boolean) => ReactNode
+}) {
+  return <>{children(useCheckAddress('council', id))}</>
 }
 
 export default function CouncilPage() {
@@ -113,7 +118,7 @@ export default function CouncilPage() {
     typed: string | null
   } | null>(null)
   const [catalogIds, setPublicIds] = useState<Set<string> | null>(null)
-  const publicIds = useWithRetired('council', catalogIds)
+  const publicIds = useWithUsed('council', catalogIds)
   useEffect(() => {
     if (!share || catalogIds) return
     publicCouncils
@@ -545,50 +550,55 @@ export default function CouncilPage() {
                   isReservedFor('council', address, uid, officialUid) ||
                   !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
                 return (
-                  <div className="space-y-3 border-t border-line pt-3">
-                    <CheckRetired id={address} />
-                    <AddressPicker
-                      inputId="council-address"
-                      noun="council"
-                      prefix="/councils/"
-                      mode="pick"
-                      value={address}
-                      status={status}
-                      problems={
-                        address && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
-                          ? [
-                              'Use lowercase letters, digits and single hyphens.',
-                            ]
-                          : []
-                      }
-                      onChange={(typed) => setShare({ ...share, typed })}
-                      moving={address !== owned.id ? owned.id : null}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        className={smallButton}
-                        disabled={busy || blocked}
-                        onClick={() =>
-                          address === owned.id
-                            ? (setShare(null),
-                              changeVisibility(owned, share.visibility))
-                            : moveAndShare(owned, share.visibility, address)
-                        }
-                      >
-                        {share.visibility === 'public'
-                          ? 'Publish'
-                          : 'Share with friends'}
-                      </button>
-                      <button
-                        type="button"
-                        className={smallButton}
-                        onClick={() => setShare(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
+                  <CheckedAddress id={address === owned.id ? null : address}>
+                    {(checking) => (
+                      <div className="space-y-3 border-t border-line pt-3">
+                        <AddressPicker
+                          inputId="council-address"
+                          noun="council"
+                          prefix="/councils/"
+                          mode="pick"
+                          value={address}
+                          status={status}
+                          checking={checking}
+                          problems={
+                            address &&
+                            !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
+                              ? [
+                                  'Use lowercase letters, digits and single hyphens.',
+                                ]
+                              : []
+                          }
+                          onChange={(typed) => setShare({ ...share, typed })}
+                          moving={address !== owned.id ? owned.id : null}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className={smallButton}
+                            disabled={busy || blocked || checking}
+                            onClick={() =>
+                              address === owned.id
+                                ? (setShare(null),
+                                  changeVisibility(owned, share.visibility))
+                                : moveAndShare(owned, share.visibility, address)
+                            }
+                          >
+                            {share.visibility === 'public'
+                              ? 'Publish'
+                              : 'Share with friends'}
+                          </button>
+                          <button
+                            type="button"
+                            className={smallButton}
+                            onClick={() => setShare(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </CheckedAddress>
                 )
               })()}
             {edit && (

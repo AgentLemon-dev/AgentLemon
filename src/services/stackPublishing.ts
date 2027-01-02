@@ -7,6 +7,7 @@ import { parseKey } from '@/lib/profileSaves'
 import { workItemKey, type WorkItemKey } from '@/lib/workCategories'
 import type { AgentRecord } from '@/types/agent'
 import type { CouncilRecord } from '@/types/council'
+import type { AddressKind } from '@/lib/reservedIds'
 import type { SkillRecord } from '@/types/skill'
 import { createAgent, getAgentRecord, setAgentVisibility } from './agents'
 import { createSkill, getSkillRecord, setSkillVisibility } from './skills'
@@ -85,6 +86,14 @@ function validateReviewed(item: PublishRecord) {
   } else validateAgentRecord(item)
 }
 
+async function isUsed(kind: AddressKind, id: string) {
+  const [{ getFirebaseServices }, { addressUsed }] = await Promise.all([
+    import('@/lib/firebase'),
+    import('./addressUsed'),
+  ])
+  return addressUsed(getFirebaseServices().db, kind, id)
+}
+
 export async function verifyStackPublish(entries: readonly ReviewedEntry[]) {
   for (const entry of entries) {
     try {
@@ -96,9 +105,10 @@ export async function verifyStackPublish(entries: readonly ReviewedEntry[]) {
         )
       const kind = parseKey(entry.key)!.kind
       await assertUnlocked(kind, entry.record.id)
+      // Before anything is written, so a used address changes nothing.
       if (
         entry.reviewed.id !== entry.record.id &&
-        (await getRecord(workItemKey(kind, entry.reviewed.id)))
+        (await isUsed(kind, entry.reviewed.id))
       )
         throw new Error('Its chosen web address is now taken.')
     } catch (error) {

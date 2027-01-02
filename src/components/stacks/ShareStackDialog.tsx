@@ -5,6 +5,7 @@ import { primaryButtonClass, secondaryButtonClass } from '@/components/ui'
 import { slugify } from '@/lib/councilBuilder'
 import { parseKey } from '@/lib/profileSaves'
 import { addressStatus, freeItemId, ID_MAX } from '@/lib/reservedIds'
+import { useCheckAddress, useWithUsed } from '@/lib/useUsedAddresses'
 import type { WorkItemKey } from '@/lib/workCategories'
 import {
   publishStackItem,
@@ -50,6 +51,34 @@ export function ShareStackDialog({
   const { publishingReview, reviewBeforeSharing } =
     usePublishingReview<PublishEntry['record']>()
 
+  const blockedIds = new Set(
+    [
+      ...taken,
+      ...approved.map(
+        ({ key, reviewed }) => `${parseKey(key)!.kind}:${reviewed.id}`,
+      ),
+    ]
+      .filter((key) => key.startsWith(`${kind}:`) && key !== entry?.key)
+      .map((key) => key.slice(kind.length + 1)),
+  )
+  const base = (entry && slugify(publishItemName(entry.record))) || kind
+  const avoid = {
+    taken: useWithUsed(kind, blockedIds),
+    handle: entry?.record.author.handle,
+  }
+  const fixed = !!entry && entry.record.visibility !== 'private'
+  const address = !entry
+    ? ''
+    : fixed
+      ? entry.record.id
+      : (typed ?? freeItemId(kind, base, avoid)).trim()
+  const checking = useCheckAddress(
+    kind,
+    fixed || address === entry?.record.id ? null : address,
+  )
+  const status = addressStatus(kind, base, fixed ? address : typed, avoid)
+  const valid =
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address) && address.length <= ID_MAX[kind]
   async function finish(entries: ReviewedEntry[]) {
     setStep('committing')
     const submitted = new Map<WorkItemKey, WorkItemKey>()
@@ -168,30 +197,6 @@ export function ShareStackDialog({
 
   if (!entry) return null
   const prefix = `/${kind}s/`
-  const blockedIds = new Set(
-    [
-      ...taken,
-      ...approved.map(
-        ({ key, reviewed }) => `${parseKey(key)!.kind}:${reviewed.id}`,
-      ),
-    ]
-      .filter((key) => key.startsWith(`${kind}:`) && key !== entry.key)
-      .map((key) => key.slice(kind.length + 1)),
-  )
-  const base = slugify(publishItemName(entry.record)) || kind
-  const avoid = { taken: blockedIds, handle: entry.record.author.handle }
-  const fixed = entry.record.visibility !== 'private'
-  const address = fixed
-    ? entry.record.id
-    : (typed ?? freeItemId(kind, base, avoid)).trim()
-  const status = addressStatus(
-    kind,
-    base,
-    fixed ? entry.record.id : typed,
-    avoid,
-  )
-  const valid =
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address) && address.length <= ID_MAX[kind]
   const progress = `${approved.length + 1} of ${attempt.entries.length} · ${publishItemName(entry.record)}`
   function stop() {
     setMessage(
@@ -241,7 +246,7 @@ export function ShareStackDialog({
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={!valid || status.state === 'taken'}
+              disabled={!valid || checking || status.state === 'taken'}
               onClick={review}
             >
               Review item
@@ -256,6 +261,7 @@ export function ShareStackDialog({
           noun={kind}
           prefix={prefix}
           status={status}
+          checking={checking}
           onChange={setTyped}
           moving={address === entry.record.id ? null : entry.record.id}
           problems={
