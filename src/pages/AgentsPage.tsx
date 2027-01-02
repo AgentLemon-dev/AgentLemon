@@ -21,6 +21,8 @@ import { AGENT_CATEGORIES, type AgentManifest } from '@/types/agent'
 
 const AGENT_PARAM = 'agent'
 const CATEGORY_PARAM = 'category'
+/** Enough cards to fill the screen behind an open card. */
+const CARDS_BEHIND = 6
 
 /** The hero's category links arrive as `?category=<tag>`. Unknown tags are ignored. */
 function readCategoryParam(): CatalogQuery['category'] {
@@ -176,6 +178,13 @@ export default function AgentsPage() {
     [allAgents, openId],
   )
 
+  // Arriving straight at one agent's address, only the cards that can show
+  // around it are drawn until it is closed. With the whole list behind every
+  // card, Google read those pages as copies of each other.
+  const [landedOn, setLandedOn] = useState(openId)
+  if (landedOn && landedOn !== openId) setLandedOn(null)
+  const behind = landedOn ? visible.slice(0, CARDS_BEHIND) : visible
+
   // Keep the title and description search engines were given for this agent.
   const openedId = openedAgent?.id
   const openedName = openedAgent?.name
@@ -217,7 +226,7 @@ export default function AgentsPage() {
           />
           <div className="mt-6">
             <AgentGrid
-              agents={visible}
+              agents={behind}
               status={status}
               onOpen={openAgent}
               onReset={resetQuery}
