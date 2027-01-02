@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
 import { deleteApp, initializeApp } from 'firebase-admin/app'
@@ -9,8 +10,8 @@ import { getFirestore } from 'firebase-admin/firestore'
 import { resetPractice } from '../../scripts/practice-reset.ts'
 import { practicePeople } from '../../src/practice/people.ts'
 
-const { chromium } = await import(
-  process.env.AGENTLEMON_PLAYWRIGHT || 'playwright'
+const { chromium } = createRequire(import.meta.url)(
+  process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
 )
 const project = 'demo-agentlemon'
 const origin = 'http://127.0.0.1:4176'
@@ -30,7 +31,8 @@ async function waitFor(check) {
 test('each practice reset restores the sample data and all six browser sign-ins', async (t) => {
   // This test is run by the browser suite only after it has verified it can
   // clear both local demo emulators.
-  Object.assign(process.env, hostEnv)
+  for (const [name, value] of Object.entries(hostEnv))
+    assert.equal(process.env[name], value)
   const app = initializeApp({ projectId: project }, 'practice-browser')
   t.after(() => deleteApp(app))
   const db = getFirestore(app)
