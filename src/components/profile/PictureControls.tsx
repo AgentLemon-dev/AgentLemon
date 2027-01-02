@@ -222,7 +222,11 @@ export function PictureEditor({
           </div>
         </>
       )}
-      {error && <p role="status">{error}</p>}
+      {(error || pictures.problems?.[kind]) && (
+        <p role="status" className="text-danger-text">
+          {error || pictures.problems?.[kind]}
+        </p>
+      )}
     </div>
   )
 }

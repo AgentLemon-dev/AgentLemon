@@ -2,11 +2,26 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
-import { PICTURE_UPLOAD_WAIT, type Kind } from '@/lib/pictureFormat'
+import {
+  dailyLimitMessage,
+  PICTURE_DAILY_LIMIT,
+  PICTURE_UPLOAD_WAIT,
+  PICTURES_A_DAY,
+  type Kind,
+} from '@/lib/pictureFormat'
+import {
+  clearUploads,
+  dropUpload,
+  keepUpload,
+  keptUpload,
+  keptUploads,
+  oneTabAtATime,
+} from '@/lib/pictureOutbox'
 import type { ProfileDetails } from '@/lib/profileDetails'
 import { avatarPreset } from '@/lib/profilePresets'
 import {
@@ -24,7 +39,15 @@ type Upload = {
   state: 'queued' | 'sending' | 'sent' | 'approved'
   after?: string
   before?: string
+  /** Also saved in this browser, so a reload does not lose it. */
+  kept: boolean
 }
+
+/** Worth another try on its own: a busy queue, or no connection. */
+const canRetry = (reason: unknown) =>
+  reason instanceof Error &&
+  (reason.message === PICTURE_UPLOAD_WAIT ||
+    ('code' in reason && reason.code === 'unavailable'))
 
 export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
   const uid = useAuth().user?.uid
@@ -34,6 +57,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
   const [details, setDetails] = useState<ProfileDetails | null>()
   const [displayName, setDisplayName] = useState<string | null>()
   const [uploads, setUploads] = useState<Upload[]>([])
+  const [restoredFor, setRestoredFor] = useState<string>()
   const [problems, setProblems] = useState<Partial<Record<Kind, string>>>({})
   // Promises from a previous sign-in must never mutate this user's queue.
   const { outbox, urls, active, flight, removing, retry, timer } = useMemo(
@@ -87,6 +111,47 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
     }
   }, [uid, active, timer, urls])
 
+  // Pictures from before a reload that still wait for their turn.
+  const lastUid = useRef<string>(undefined)
+  useEffect(() => {
+    // Signed out or switched accounts. Not on a plain start: a slow sign-in
+    // also begins without a user, and its pictures must survive.
+    if (uid || lastUid.current) void clearUploads(uid).catch(() => {})
+    lastUid.current = uid
+    if (!uid) return
+    let current = true
+    async function restore(owner: string) {
+      for (const item of await keptUploads(owner)) {
+        const blob = new Blob([item.bytes], { type: 'image/jpeg' })
+        const url = URL.createObjectURL(blob)
+        try {
+          await decodePicture(url, true)
+        } catch {
+          URL.revokeObjectURL(url)
+          await dropUpload(owner, item.kind, item.id)
+          continue
+        }
+        if (!current) return URL.revokeObjectURL(url)
+        urls.add(url)
+        const { id, kind, before } = item
+        update((items) => [
+          ...items,
+          { id, kind, blob, before, url, state: 'queued', kept: true },
+        ])
+      }
+    }
+    void restore(uid)
+      .catch(() => {})
+      .finally(() => {
+        if (current) setRestoredFor(uid)
+      })
+    return () => {
+      current = false
+      setRestoredFor(undefined)
+    }
+  }, [uid, update, urls])
+  const restored = restoredFor === uid
+
   const usesInitial = Boolean(avatarPreset(details?.avatar))
   useEffect(() => {
     if (!uid || scope !== uid || !usesInitial || displayName !== undefined)
@@ -110,7 +175,10 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
 
   const unsent =
     scope === uid &&
-    uploads.some((item) => item.state === 'queued' || item.state === 'sending')
+    uploads.some(
+      (item) =>
+        !item.kept && (item.state === 'queued' || item.state === 'sending'),
+    )
   useEffect(() => {
     if (!unsent) return
     function warn(event: BeforeUnloadEvent) {
@@ -189,7 +257,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
       scope !== uid ||
       !raw.enabled ||
       !job.ready ||
-      job.waiting ||
+      !restored ||
       flight.current ||
       retry.current
     )
@@ -201,30 +269,50 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
       )
     )
       return
-    const next = outbox.current.find(
+    const queued = outbox.current.filter(
       (item) => item.state === 'queued' && !removing.has(item.kind),
     )
+    // A reload can cut off an upload that already holds the ticket. Finish it.
+    const cutOff = job.pending && queued.find((item) => item.id === job.id)
+    const next = job.waiting ? cutOff : queued[0]
     if (!next) return
     update((items) =>
       items.map((item) =>
         item.id === next.id
-          ? { ...item, state: 'sending', after: job.stamp }
+          ? {
+              ...item,
+              state: 'sending',
+              after: cutOff ? 'cut off' : job.stamp,
+            }
           : item,
       ),
     )
-    const work = (async () => {
+    const work = oneTabAtATime(uid, async () => {
       try {
         const api = await picturesApi()
         if (!active.current) return
+        // Another tab may have sent or removed it already.
+        const gone =
+          next.kept &&
+          (await keptUpload(uid, next.kind).then(
+            (kept) => kept?.id !== next.id,
+            () => false,
+          ))
+        if (!active.current) return
+        if (gone) {
+          update((items) => items.filter((item) => item.id !== next.id))
+          return
+        }
         await api.sendPicture(uid, next.kind, next.blob, next.id)
         update((items) =>
           items.map((item) =>
             item.id === next.id ? { ...item, state: 'sent' } : item,
           ),
         )
+        await dropUpload(uid, next.kind, next.id).catch(() => {})
       } catch (reason) {
         if (!active.current) return
-        if (reason instanceof Error && reason.message === PICTURE_UPLOAD_WAIT) {
+        if (canRetry(reason)) {
           retry.current = true
           update((items) =>
             items.map((item) =>
@@ -236,26 +324,35 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
             update((items) => [...items])
           }, 1000)
         } else {
+          const limit =
+            reason instanceof Error && reason.message === PICTURE_DAILY_LIMIT
           update((items) => items.filter((item) => item.id !== next.id))
           setProblems((current) => ({
             ...current,
-            [next.kind]:
-              next.kind === 'photo'
-                ? 'Could not upload the photo. Try again.'
-                : 'Could not upload the banner. Try again.',
+            [next.kind]: limit
+              ? `The ${next.kind} was not uploaded. ${dailyLimitMessage()}`
+              : `Could not upload the ${next.kind}. Try again.`,
           }))
+          await dropUpload(uid, next.kind, next.id).catch(() => {})
         }
-      } finally {
-        flight.current = undefined
       }
-    })()
+    })
+      .catch(() => {})
+      .finally(() => {
+        flight.current = undefined
+        // Look for the next picture, now that this one is out of the way.
+        update((items) => [...items])
+      })
     flight.current = { kind: next.kind, work }
   }, [
     scope,
     raw.enabled,
     job.ready,
     job.waiting,
+    job.pending,
+    job.id,
     job.stamp,
+    restored,
     uid,
     uploads,
     update,
@@ -268,7 +365,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
   ])
 
   async function enqueue(kind: Kind, blob: Blob) {
-    if (!active.current || !raw.enabled)
+    if (!uid || !active.current || !raw.enabled || !restored)
       throw new Error('Picture uploads are unavailable.')
     if (
       (job.waiting && job.kind === kind) ||
@@ -279,9 +376,29 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
       throw new Error(
         `A ${kind} is already waiting. Remove it before choosing another.`,
       )
+    // Refuse it now. Otherwise it would show, then vanish when its turn came.
+    const ahead = outbox.current.filter(
+      (item) =>
+        (item.state === 'queued' || item.state === 'sending') &&
+        item.id !== job.id,
+    ).length
+    if (job.sentToday + ahead >= PICTURES_A_DAY)
+      throw new Error(dailyLimitMessage())
+    const id = crypto.randomUUID().replaceAll('-', '')
     const url = URL.createObjectURL(blob)
     try {
       await decodePicture(url, true)
+      const before = raw[kind].recordId
+      const kept = await keepUpload(uid, {
+        id,
+        kind,
+        bytes: await blob.arrayBuffer(),
+        before,
+        at: Date.now(),
+      }).then(
+        () => true,
+        () => false,
+      )
       if (
         !active.current ||
         removing.has(kind) ||
@@ -290,15 +407,15 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
         )
       )
         throw new Error(`Could not add this ${kind}. Try again.`)
-      const id = crypto.randomUUID().replaceAll('-', '')
       urls.add(url)
       setProblems((current) => ({ ...current, [kind]: undefined }))
       update((items) => [
         ...items.filter((item) => item.kind !== kind),
-        { id, kind, blob, url, state: 'queued', before: raw[kind].recordId },
+        { id, kind, blob, url, state: 'queued', before, kept },
       ])
     } catch (reason) {
       URL.revokeObjectURL(url)
+      await dropUpload(uid, kind, id).catch(() => {})
       throw reason
     }
   }
@@ -310,6 +427,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
       if (flight.current?.kind === kind) await flight.current.work
       const api = await picturesApi()
       await api.removePicture(uid, kind)
+      await dropUpload(uid, kind).catch(() => {})
       if (job.kind === kind) job.markRemoved()
       update((items) => items.filter((item) => item.kind !== kind))
       if (active.current)
@@ -325,7 +443,8 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
     const item = raw.enabled
       ? uploads.find((entry) => entry.kind === kind)
       : undefined
-    if (!item) return picture
+    if (!item)
+      return restored ? picture : { ...picture, url: undefined, loading: true }
     const settled =
       item.state === 'sent' &&
       !job.waiting &&
@@ -353,6 +472,13 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // An earlier picture's problem would read as being about the new one.
+  const shownProblems = Object.fromEntries(
+    Object.entries(problems).filter(
+      ([kind]) => !uploads.some((item) => item.kind === kind),
+    ),
+  ) as typeof problems
+
   return (
     <OwnerPicturesContext
       value={
@@ -367,12 +493,12 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
               },
               enqueue,
               remove,
-              problems,
+              problems: shownProblems,
               pictures: {
                 ...raw,
                 photo: frame('photo'),
                 banner: frame('banner'),
-                problems,
+                problems: shownProblems,
               },
             }
           : null

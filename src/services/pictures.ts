@@ -1,5 +1,6 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -7,7 +8,12 @@ import {
 } from 'firebase/firestore'
 import { getFirebaseServices } from '@/lib/firebase'
 import { useEmulators } from '@/lib/firebaseAuthInstance'
-import { PICTURE_UPLOAD_WAIT } from '@/lib/pictureFormat'
+import {
+  PICTURE_DAILY_LIMIT,
+  PICTURE_UPLOAD_WAIT,
+  PICTURES_A_DAY,
+  sentToday,
+} from '@/lib/pictureFormat'
 import type { Kind } from '@/lib/pictureFormat'
 import { wakeJobs } from './wakeJobs'
 
@@ -68,6 +74,10 @@ export async function cancelPicture(uid: string, id: string) {
   if (cancelled) wakeJobs({ kind: 'picture' })
 }
 
+/**
+ * Asks for a ticket, then uploads to it. Calling it again with the same id
+ * finishes a ticket whose upload was cut off, for example by a reload.
+ */
 export async function sendPicture(
   uid: string,
   kind: Kind,
@@ -76,16 +86,27 @@ export async function sendPicture(
 ) {
   const { db } = getFirebaseServices()
   const job = doc(db, 'picture_jobs', uid)
+  let resumed = false
+  const busy = (data?: { state?: unknown }) =>
+    data?.state === 'pending' || data?.state === 'cancel'
   await runTransaction(db, async (t) => {
     const old = (await t.get(job)).data()
-    if (old?.state === 'pending' || old?.state === 'cancel')
-      throw new Error(PICTURE_UPLOAD_WAIT)
-    const today = Math.floor(Date.now() / 86400000)
-    const count =
-      old && Math.floor(old.at.toMillis() / 86400000) === today
-        ? old.count + 1
-        : 1
+    if (old?.state === 'pending' && old.id === id) {
+      resumed = true
+      return
+    }
+    resumed = false
+    if (busy(old)) throw new Error(PICTURE_UPLOAD_WAIT)
+    const count = (old ? sentToday(old.count, old.at.toMillis()) : 0) + 1
+    if (count > PICTURES_A_DAY) throw new Error(PICTURE_DAILY_LIMIT)
     t.set(job, { id, kind, count, at: serverTimestamp(), state: 'pending' })
+  }).catch(async (reason: unknown) => {
+    // Another device can take the turn between the read and the write. The
+    // rules then refuse this ticket, which only means it has to wait.
+    const code = reason instanceof Error && 'code' in reason && reason.code
+    if (code === 'permission-denied' && busy((await getDoc(job)).data()))
+      throw new Error(PICTURE_UPLOAD_WAIT)
+    throw reason
   })
   try {
     const { api, file } = await object(`waiting/${uid}/${id}`)
@@ -94,8 +115,17 @@ export async function sendPicture(
       cacheControl: 'private, no-store',
     })
   } catch {
-    await cancelPicture(uid, id)
-    throw Error()
+    // It may have arrived all the same, from before a reload or another tab.
+    // The rules refuse a second copy, so never cancel one that is there.
+    const arrived = await loadWaitingPicture(uid, id).then(
+      () => true,
+      () => false,
+    )
+    if (!arrived) {
+      await cancelPicture(uid, id)
+      // An old ticket can run out. The picture then asks for a new one.
+      throw Error(resumed ? PICTURE_UPLOAD_WAIT : undefined)
+    }
   }
   wakeJobs({ kind: 'picture' })
 }
