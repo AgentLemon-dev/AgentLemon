@@ -61,6 +61,7 @@ async function open(t, scenario, { width = 1440, dark = false } = {}) {
   const { uid } = await getAuth(app).createUser({
     email,
     password,
+    displayName: 'Practice Member',
     emailVerified: true,
   })
   if (scenario === 'existing') {
