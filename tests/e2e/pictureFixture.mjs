@@ -303,7 +303,7 @@ export function pictureFixture() {
         if (uid !== owner) throw new Error('Owner only')
         if (records.get(jobPath)?.id === kind) await verdict('cancelled')
         break
-      case 'remove':
+      case 'remove': {
         if (uid !== owner) throw new Error('Owner only')
         const path = 'picture_images/' + owner + '_' + kind
         const image = records.get(path)
@@ -313,6 +313,7 @@ export function pictureFixture() {
           await verdict('cancelled')
         await put(path, { missing: true })
         break
+      }
       case 'takedown': {
         if (uid !== actors.admin || failTakeDown)
           throw new Error('Could not take down')
