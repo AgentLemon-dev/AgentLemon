@@ -298,12 +298,6 @@ export function EditProfileDialog({
             {PICTURE_PRIVATE_PREVIEW}
           </p>
         )}
-        {(pictures.problems?.photo || pictures.problems?.banner) && (
-          <div role="status" className="mt-3 text-sm text-danger-text">
-            {pictures.problems.photo && <p>{pictures.problems.photo}</p>}
-            {pictures.problems.banner && <p>{pictures.problems.banner}</p>}
-          </div>
-        )}
         <div className="mt-5">
           <label htmlFor={ids.bio} className="block font-medium text-fg">
             Bio

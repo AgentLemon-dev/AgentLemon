@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { ProfileDetails } from '@/lib/profileDetails'
-import type { Kind } from '@/lib/pictureFormat'
+import { sentToday, type Kind } from '@/lib/pictureFormat'
 
 export const picturesApi = () => import('@/services/pictures')
 
@@ -225,6 +225,10 @@ function useOwnerPictureJob(uid: string | undefined) {
     state: data?.state,
     stamp: ticket,
     ready: data !== undefined,
+    sentToday:
+      typeof data?.count === 'number' && at !== undefined
+        ? sentToday(data.count, at)
+        : 0,
     pending: pending && !expired,
     expired,
     waiting,
