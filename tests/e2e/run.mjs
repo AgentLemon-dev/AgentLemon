@@ -15,6 +15,7 @@ const SKIP = {
   'pictureFixture.mjs': 'helper',
   'picturePresets.mjs': 'helper',
   'pictures.mjs': 'has its own workflow, picture-browser.yml',
+  'pictures-real.mjs': 'needs the dev server on port 5173, run by hand',
   'google-sign-in.mjs': 'needs Google servers, not yet repaired',
   'phone-auth.mjs': 'needs Google sign-in pages, not yet repaired',
   'cookie-bar.mjs': 'needs a build with an analytics id',
