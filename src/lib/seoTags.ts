@@ -89,7 +89,7 @@ export function applySeoTags(route: Route, pathname: string) {
 // The search names file, one small static file like verification.json.
 
 import { pageUrl, readSeoNames } from './seoNames'
-import type { SeoKind, SeoNames } from './seoNames'
+import type { PageKind, SeoNames } from './seoNames'
 
 let names: Promise<SeoNames | null> | undefined
 
@@ -107,7 +107,7 @@ export function loadSeoNames() {
  * app has loaded. Nothing on the page itself changes. Returns a cleanup.
  */
 export function applyItemSeo(
-  kind: SeoKind,
+  kind: PageKind,
   id: string,
   ownTitle: string,
 ): () => void {
@@ -115,6 +115,7 @@ export function applyItemSeo(
   // Closing the card puts back the tags of whatever page is now showing, which
   // after a direct visit to /agents/<id> is the list, not the card.
   const restore = () => {
+    active = false
     const pathname = window.location.pathname
     document.title = routeTitle(matchRoute(pathname))
     applySeoTags(matchRoute(pathname), pathname)
@@ -122,14 +123,13 @@ export function applyItemSeo(
   // The card's own address and name at once; the search name when it arrives.
   document.title = `${ownTitle} · AgentLemon`
   setCanonical(pageUrl(kind, id))
+  // Councils have no search name, so their own name stays.
+  if (kind === 'council') return restore
   void loadSeoNames().then((all) => {
     const entry = all?.[kind][id]
     if (!active || !entry) return
     document.title = `${entry.title} · AgentLemon`
     setDescription(entry.description)
   })
-  return () => {
-    active = false
-    restore()
-  }
+  return restore
 }

@@ -10,7 +10,7 @@ import {
 } from '../src/lib/authorBranding'
 import { skillTitle } from '../src/lib/itemTitle'
 import { pageUrl, seoKey, SITE_URL } from '../src/lib/seoNames'
-import type { SeoKind, SeoNames } from '../src/lib/seoNames'
+import type { PageKind, SeoNames } from '../src/lib/seoNames'
 import { markdownBlocks, plainLine } from '../src/lib/seoPage'
 import type { SeoPageData } from '../src/lib/seoPage'
 
@@ -41,7 +41,25 @@ export interface PublicSkillItem {
   stats?: { updated_at?: string }
 }
 
+export interface PublicCouncilItem {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: Author
+  tags?: string[]
+  members?: {
+    ref: { kind: string; id: string }
+    role: string
+    order: number
+  }[]
+  stats?: { updated_at?: string }
+}
+
 export interface BuildInput {
+  councils?: readonly PublicCouncilItem[]
+  /** A council's coordination instructions, or '' when its file is missing. */
+  councilText?(council: PublicCouncilItem): string
   agents: readonly PublicAgentItem[]
   skills: readonly PublicSkillItem[]
   /** SKILL.md text for a skill, or '' when its file is missing. */
@@ -55,7 +73,7 @@ const clip = (text: string, size: number) =>
   text.length > size ? `${text.slice(0, size - 1).trimEnd()}…` : text
 
 /**
- * One page for every public skill and agent that is Verified. Its search name
+ * One page for every public skill, agent and council that is Verified. Its search name
  * is used when it has one, and the author's own name and description until
  * then. Private, friends-only, pending and unverified items never reach this
  * function's output, because it only reads the public export and the
@@ -64,12 +82,13 @@ const clip = (text: string, size: number) =>
 export function buildPages(input: BuildInput): SeoPageData[] {
   const pages: SeoPageData[] = []
   const base = (
-    kind: SeoKind,
-    item: PublicAgentItem | PublicSkillItem,
+    kind: PageKind,
+    item: PublicAgentItem | PublicSkillItem | PublicCouncilItem,
     name: string,
   ): Omit<SeoPageData, 'blocks' | 'checks' | 'tools'> | null => {
     if (!input.verified.has(seoKey(kind, item.id))) return null
-    const searchName = input.names[kind][item.id]
+    const searchName =
+      kind === 'council' ? undefined : input.names[kind][item.id]
     const summary = clip(plainLine(item.description), 600)
     return {
       kind,
@@ -109,6 +128,28 @@ export function buildPages(input: BuildInput): SeoPageData[] {
       blocks: markdownBlocks(input.skillText(skill)),
       checks: [],
       tools: [],
+    })
+  }
+  // A member is shown by its own name when it is in this export, and by its
+  // address otherwise.
+  const memberNames = new Map<string, string>([
+    ...input.agents.map((a) => [`agent:${a.id}`, a.name] as const),
+    ...input.skills.map((k) => [`skill:${k.id}`, skillTitle(k)] as const),
+  ])
+  for (const council of input.councils ?? []) {
+    const head = base('council', council, council.name)
+    if (!head) continue
+    pages.push({
+      ...head,
+      blocks: markdownBlocks(input.councilText?.(council) ?? ''),
+      checks: [],
+      tools: [],
+      members: [...(council.members ?? [])]
+        .sort((a, b) => a.order - b.order)
+        .map(({ ref, role }) => {
+          const name = memberNames.get(`${ref.kind}:${ref.id}`) ?? ref.id
+          return `${plainLine(role)}: ${name}`
+        }),
     })
   }
   return pages

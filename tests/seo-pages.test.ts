@@ -76,6 +76,43 @@ test('every Verified public item gets a page; the search name is the page title'
   assert.equal(named.authorName, 'Dana')
 })
 
+test('a Verified council gets its own page and sitemap line; others do not', () => {
+  const council = (id: string) => ({
+    id,
+    name: `Council ${id}`,
+    version: '1.0.0',
+    description: `The ${id} council.`,
+    author,
+    members: [
+      { ref: { kind: 'skill', id: 'humanizer' }, role: 'Writer', order: 2 },
+      { ref: { kind: 'agent', id: 'coach' }, role: 'Planner', order: 1 },
+    ],
+    stats: { updated_at: '2026-12-21T10:00:00.000Z' },
+  })
+  const pages = buildPages({
+    agents: [agent('coach')],
+    skills: [skill('humanizer')],
+    councils: [council('team'), council('pending')],
+    skillText: () => '',
+    councilText: () => 'Work in order.',
+    verified: new Set(['council_team']),
+    names: names(),
+  })
+  assert.deepEqual(
+    pages.map((p) => `${p.kind}_${p.id}`),
+    ['council_team'],
+  )
+  assert.equal(pages[0].searchTitle, 'Council team')
+  assert.deepEqual(pages[0].members, [
+    'Planner: Agent coach',
+    'Writer: Humanizer',
+  ])
+  assert.match(
+    renderSitemap(pages),
+    /<loc>https:\/\/agentlemon\.dev\/councils\/team<\/loc><lastmod>2026-12-21<\/lastmod>/,
+  )
+})
+
 test('a private item cannot appear: with no Verified entry nothing is built', () => {
   assert.deepEqual(
     buildPages({
