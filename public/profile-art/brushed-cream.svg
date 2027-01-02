@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Brushed cream -->
+  <rect x="0" y="0" width="128" height="128" fill="#f2e0b7"/>
+  <path d="M-5 2q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+  <path d="M-5 20q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+  <path d="M-5 38q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+  <path d="M-5 56q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+  <path d="M-5 74q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+  <path d="M-5 92q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+  <path d="M-5 110q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+  <path d="M-5 128q34 7 134-1" fill="none" stroke="#dec48a" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+</svg>

@@ -62,7 +62,7 @@ const services = {
     }
   `,
   '/src/services/profiles.ts': `
-    const owner = { uid: "sample", handle: "sample", display_name: "Sample profile", avatar_url: null };
+    const owner = { uid: "sample", handle: "sample", display_name: window.pictureTestProfileName, avatar_url: null };
     export const RESERVED_HANDLES = [];
     export const validHandle = () => true;
     export const getProfile = async uid => uid === owner.uid ? owner : null;
@@ -171,7 +171,11 @@ function firestoreFixture(original) {
   `
 }
 
-export function pictureFixture() {
+export function pictureFixture({
+  initialDetails,
+  displayName = 'Sample profile',
+  googleUrl = null,
+} = {}) {
   const reports = makeReports()
   const pages = new Set()
   const records = new Map([
@@ -189,6 +193,7 @@ export function pictureFixture() {
     links: ['https://example.invalid/field-notes'],
     banner: 'theme',
     avatar: 'wave',
+    ...initialDetails,
   }
   let approvedDelay = 0
   let lastTicketTime = 0
@@ -349,8 +354,9 @@ export function pictureFixture() {
         request(uid, action, ...args),
       )
       await page.addInitScript(
-        ({ user, theme }) => {
+        ({ user, theme, displayName }) => {
           window.pictureTestUser = user
+          window.pictureTestProfileName = displayName
           if (user) localStorage.setItem('agentlemon:signed-in', '1')
           localStorage.setItem(
             'agentlemon.theme',
@@ -367,7 +373,16 @@ export function pictureFixture() {
               '2026-12-30+2026-12-30',
             )
         },
-        { user: uid ? authUser(uid) : null, theme },
+        {
+          user: uid
+            ? {
+                ...authUser(uid),
+                ...(uid === actors.owner && { avatarUrl: googleUrl }),
+              }
+            : null,
+          theme,
+          displayName,
+        },
       )
       await page.routeWebSocket('ws://127.0.0.1:5173/**', () => {})
       await page.route('**/*', async (route) => {

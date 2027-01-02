@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import { avatarPreset, bannerPreset, GOOGLE_AVATAR } from '@/lib/profilePresets'
+import {
+  avatarPreset,
+  bannerPreset,
+  DEFAULT_BANNER,
+  GOOGLE_AVATAR,
+  profileInitial,
+  type AvatarPreset,
+} from '@/lib/profilePresets'
 import { cn } from '@/components/ui'
 import { decodePicture } from './usePictures'
 
@@ -23,12 +30,19 @@ export function ProfileBanner({
       aria-hidden="true"
       data-own-look
       data-picture-state={uploaded ? 'upload' : loading ? 'loading' : 'preset'}
+      data-picture-preset={uploaded || loading ? undefined : preset.id}
       // The themes square every child, so the frame has to clip an uploaded
       // picture to its own rounded corners.
       className={cn('w-full overflow-hidden', className)}
       style={{
-        background:
+        backgroundColor:
           uploaded || loading ? 'var(--lm-surface-2)' : preset.background,
+        backgroundImage:
+          !uploaded && !loading && preset.id !== DEFAULT_BANNER
+            ? `url("/profile-art/${preset.id}.svg")`
+            : undefined,
+        backgroundPosition: 'center',
+        backgroundSize: 'cover',
       }}
     >
       {uploaded && (
@@ -44,28 +58,38 @@ export function ProfileBanner({
   )
 }
 
-export function AvatarGlyph({ id, size }: { id: string; size: number }) {
-  const preset = avatarPreset(id)
-  if (!preset) return null
+export function PresetAvatar({
+  preset,
+  name,
+  size,
+  className,
+}: {
+  preset: AvatarPreset
+  name: string
+  size: number
+  className?: string
+}) {
   return (
     <span
       aria-hidden="true"
       data-avatar
-      className="grid shrink-0 place-items-center rounded-full"
-      style={{ width: size, height: size, background: preset.background }}
+      data-picture-state="preset"
+      data-picture-preset={preset.id}
+      className={cn(
+        'grid shrink-0 place-items-center rounded-full bg-cover bg-center leading-none',
+        className,
+      )}
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: preset.background,
+        backgroundImage: `url("/profile-art/${preset.id}.svg")`,
+        color: preset.ink,
+        font: `750 ${size * 0.485}px/1 system-ui, sans-serif`,
+        textShadow: preset.inkShadow,
+      }}
     >
-      <svg
-        viewBox="0 0 24 24"
-        width={size * 0.5}
-        height={size * 0.5}
-        fill="none"
-        stroke={preset.ink}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d={preset.path} />
-      </svg>
+      {profileInitial(name)}
     </span>
   )
 }
@@ -94,6 +118,7 @@ export function ProfileAvatar({
 }) {
   const [google, setGoogle] = useState<{ url: string; loaded: boolean }>()
   const wanted = choice ?? GOOGLE_AVATAR
+  const preset = avatarPreset(wanted)
   const external =
     !uploaded &&
     !loading &&
@@ -146,15 +171,9 @@ export function ProfileAvatar({
         className={cn('inline-block shrink-0 rounded-full bg-surface-2', frame)}
       />
     )
-  if (avatarPreset(wanted))
+  if (preset)
     return (
-      <span
-        data-avatar
-        data-picture-state="preset"
-        className={cn('inline-flex rounded-full', frame)}
-      >
-        <AvatarGlyph id={wanted} size={size} />
-      </span>
+      <PresetAvatar preset={preset} name={name} size={size} className={frame} />
     )
   return (
     <span
@@ -167,7 +186,7 @@ export function ProfileAvatar({
         frame,
       )}
     >
-      {name.trim().charAt(0) || '?'}
+      {profileInitial(name)}
     </span>
   )
 }

@@ -3,6 +3,7 @@
 import { chromium, webkit } from '../../logs/node_modules/playwright/index.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
+import { checkPicturePresets } from './picturePresets.mjs'
 import {
   actors,
   inboxPath,
@@ -234,6 +235,8 @@ for (const engine of process.argv.includes('--chromium')
   try {
     for (const width of [375, 1440, 1920]) {
       for (const theme of ['light', 'dark']) {
+        if (width !== 1920)
+          await checkPicturePresets(browser, width, theme, screenshotDir)
         const fullFlow = width === 375 && theme === 'light'
         const fixture = pictureFixture()
         fixture.delayApproved(550)
@@ -342,7 +345,7 @@ for (const engine of process.argv.includes('--chromium')
           )
           assert.equal(
             await dialog
-              .getByRole('button', { name: 'Wave', exact: true })
+              .getByRole('button', { name: 'Blue ripple', exact: true })
               .getAttribute('aria-pressed'),
             'false',
           )
@@ -511,7 +514,7 @@ for (const engine of process.argv.includes('--chromium')
             dialog = await edit(owner)
             await hasColor(owner, editPhoto, color.green)
             const preset = dialog.getByRole('button', {
-              name: 'Star',
+              name: 'Plum dusk',
               exact: true,
             })
             declineConfirmation = true
@@ -523,12 +526,16 @@ for (const engine of process.argv.includes('--chromium')
             await preset.press('Enter')
             await selected(dialog, 'photo').waitFor({ state: 'detached' })
             await dialog
-              .getByRole('button', { name: 'Star', exact: true, pressed: true })
+              .getByRole('button', {
+                name: 'Plum dusk',
+                exact: true,
+                pressed: true,
+              })
               .waitFor()
             await saved(dialog)
             await dialog.waitFor({ state: 'detached' })
             await owner
-              .locator('header a[href="/me"] [data-picture-state="preset"] svg')
+              .locator('header a[href="/me"] [data-picture-preset="plum-dusk"]')
               .waitFor({ state: 'attached' })
             assert.equal(
               await owner

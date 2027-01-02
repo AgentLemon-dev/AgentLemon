@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Lemon arc -->
+  <rect x="0" y="0" width="128" height="128" fill="#efcd52"/>
+  <circle cx="107" cy="24" r="60" fill="#ffe69b" />
+  <circle cx="21" cy="112" r="39" fill="#c18e22" opacity=".34"/>
+</svg>

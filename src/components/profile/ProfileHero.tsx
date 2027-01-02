@@ -60,6 +60,7 @@ export function ProfileHero({
   hidePictureStatus,
   loadingDetails,
   name,
+  avatarName = name,
   handle,
   isPrivate = false,
   googleUrl,
@@ -74,6 +75,7 @@ export function ProfileHero({
   hidePictureStatus?: boolean
   loadingDetails?: boolean
   name: string
+  avatarName?: string
   handle: string | null
   isPrivate?: boolean
   googleUrl: string | null
@@ -114,7 +116,7 @@ export function ProfileHero({
               <ProfileAvatar
                 uploaded={pictures.photo.url}
                 loading={loadingDetails || pictures.photo.loading}
-                name={name}
+                name={avatarName}
                 googleUrl={googleUrl}
                 choice={details?.avatar}
                 size={96}
@@ -125,7 +127,7 @@ export function ProfileHero({
               <ProfileAvatar
                 uploaded={pictures.photo.url}
                 loading={loadingDetails || pictures.photo.loading}
-                name={name}
+                name={avatarName}
                 googleUrl={googleUrl}
                 choice={details?.avatar}
                 size={128}

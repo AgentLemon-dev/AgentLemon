@@ -8,6 +8,7 @@ import {
 import { useAuth } from '@/auth/AuthProvider'
 import { PICTURE_UPLOAD_WAIT, type Kind } from '@/lib/pictureFormat'
 import type { ProfileDetails } from '@/lib/profileDetails'
+import { avatarPreset } from '@/lib/profilePresets'
 import {
   decodePicture,
   OwnerPicturesContext,
@@ -31,6 +32,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
   const raw = usePictureState(uid, uid)
   const { job } = raw
   const [details, setDetails] = useState<ProfileDetails | null>()
+  const [displayName, setDisplayName] = useState<string | null>()
   const [uploads, setUploads] = useState<Upload[]>([])
   const [problems, setProblems] = useState<Partial<Record<Kind, string>>>({})
   // Promises from a previous sign-in must never mutate this user's queue.
@@ -62,6 +64,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
     active.current = true
     setScope(uid)
     setDetails(undefined)
+    setDisplayName(undefined)
     setUploads([])
     setProblems({})
     if (!uid) return
@@ -83,6 +86,27 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
       ownedUrls.clear()
     }
   }, [uid, active, timer, urls])
+
+  const usesInitial = Boolean(avatarPreset(details?.avatar))
+  useEffect(() => {
+    if (!uid || scope !== uid || !usesInitial || displayName !== undefined)
+      return
+    let current = true
+    void import('@/services/profiles')
+      .then((api) => api.getProfile(uid))
+      .then(
+        (profile) => {
+          if (current)
+            setDisplayName((name) => name ?? profile?.display_name ?? null)
+        },
+        () => {
+          if (current) setDisplayName((name) => name ?? null)
+        },
+      )
+    return () => {
+      current = false
+    }
+  }, [uid, scope, usesInitial, displayName])
 
   const unsent =
     scope === uid &&
@@ -337,6 +361,10 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
               uid,
               details,
               setDetails,
+              displayName,
+              setDisplayName: (name) => {
+                if (active.current) setDisplayName(name)
+              },
               enqueue,
               remove,
               problems,

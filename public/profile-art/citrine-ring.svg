@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Citrine ring -->
+  <rect x="0" y="0" width="128" height="128" fill="#dcc14e"/>
+  <circle cx="65" cy="65" r="55" fill="none" stroke="#c49e31" stroke-width="5"/>
+  <circle cx="65" cy="65" r="49" fill="none" stroke="#faf0aa" stroke-width="1.5"/>
+</svg>

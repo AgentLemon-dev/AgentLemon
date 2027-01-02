@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Amber wave -->
+  <rect x="0" y="0" width="128" height="128" fill="#613f22"/>
+  <path d="M0 43q41-31 76-9t52-8v18q-48 17-73 0t-55 14Z" fill="#916435" />
+  <path d="M-5 105q62-35 133 1v22H0Z" fill="#c9984d" opacity=".62"/>
+</svg>

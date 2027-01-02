@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1232 282">
+  <!-- Sunday grid -->
+  <rect x="0" y="0" width="1232" height="282" fill="#f2e7cb"/>
+  <rect x="420" y="0" width="118" height="103" fill="#eac34e"/>
+  <rect x="543" y="4" width="198" height="98" fill="#f5e8c8"/>
+  <rect x="747" y="0" width="181" height="102" fill="#292722"/>
+  <rect x="934" y="0" width="150" height="102" fill="#ecdbb2"/>
+  <rect x="1090" y="0" width="142" height="102" fill="#bd913e"/>
+  <rect x="420" y="108" width="118" height="70" fill="#282520"/>
+  <rect x="543" y="108" width="198" height="70" fill="#dfb347"/>
+  <rect x="747" y="108" width="181" height="70" fill="#f5e8c8"/>
+  <rect x="934" y="108" width="150" height="70" fill="#25231e"/>
+  <rect x="1090" y="108" width="142" height="70" fill="#ecdcb4"/>
+  <rect x="420" y="184" width="118" height="98" fill="#e5d5b3"/>
+  <rect x="543" y="184" width="198" height="98" fill="#2e2a23"/>
+  <rect x="747" y="184" width="181" height="98" fill="#e8bd4d"/>
+  <rect x="934" y="184" width="150" height="98" fill="#efe3c9"/>
+  <rect x="1090" y="184" width="142" height="98" fill="#2a2723"/>
+  <circle cx="841" cy="101" r="72" fill="#edd16b" />
+  <path d="M944 282a126 126 0 0 1 126-126v126Z" fill="#c79845" />
+  <path d="M0 181H419m-166-181v178" fill="none" stroke="#a88b55" stroke-width="1" opacity="0.33" stroke-linecap="round"/>
+</svg>
