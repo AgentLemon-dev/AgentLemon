@@ -6,6 +6,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -72,6 +73,7 @@ async function signIn(page, email) {
   await page.getByRole('dialog').getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
+  await termsSaved(page)
 }
 
 const launch = () =>
@@ -400,7 +402,7 @@ test('All-public share, own profile and a second account’s private copy', asyn
   await other.goto(`${preview}/u/${data.owner.handle}`)
   await other.getByRole('tab', { name: /Stacks/ }).click()
   await other.getByRole('button', { name: 'Copy to my stacks' }).click()
-  await other.getByText(/Copied as "Shared reading"/).waitFor()
+  await other.getByText(/Copied as Shared reading\./).waitFor()
   const copy = (await privateDoc(data.visitor, 'work_categories').get()).data()
   assert.equal(copy.categories[0].name, 'Shared reading')
   const [key] = Object.keys(copy.by_item)

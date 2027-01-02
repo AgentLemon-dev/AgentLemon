@@ -5,6 +5,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -70,7 +71,9 @@ for (const width of [1440, 375]) {
       const dialog = page.getByRole('dialog')
       await dialog.getByLabel('Email').fill(email)
       await dialog.getByLabel('Password', { exact: true }).fill(password)
+      await dialog.getByRole('checkbox').check()
       await dialog.locator('form button[type=submit]').click()
+      await termsSaved(page)
       return { uid, email, handle, page }
     }
     const shot = (page, name, fullPage = false) =>
@@ -89,7 +92,9 @@ for (const width of [1440, 375]) {
       review_status: 'approved',
     })
 
-    // The administrator's screen.
+    // The administrator's screen, loaded again so that it lists the member who
+    // joined after it first opened.
+    await boss.page.reload()
     await boss.page.getByRole('link', { name: /Member rules/ }).waitFor()
     await shot(boss.page, 'home', true)
     // Every card is plain at rest and takes the accent color under the pointer.

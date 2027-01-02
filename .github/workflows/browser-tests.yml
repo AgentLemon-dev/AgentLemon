@@ -1,0 +1,53 @@
+name: Browser tests
+
+# Opens the site in a real browser against a practice database and uses it:
+# sign in, save, copy, share. It reports on the change and never deploys.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - run: npm ci
+
+      - name: Install the browser
+        run: |
+          npm install --prefix logs --no-audit --no-fund playwright@1.63.0
+          logs/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Build the practice site
+        run: npm run build:emulator
+
+      - name: Use the site in the browser
+        run: npm run test:e2e
+        env:
+          E2E_SHARD: ${{ matrix.shard }}/4
+          AGENTLEMON_PLAYWRIGHT: ${{ github.workspace }}/logs/node_modules/playwright

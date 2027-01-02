@@ -38,6 +38,7 @@ async function signIn(page, email) {
   await page.goto(`${preview}/skills/new`)
   await page.locator('input[type=email]').fill(email)
   await page.locator('input[type=password]').fill(password)
+  await page.getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
 }
@@ -126,7 +127,7 @@ for (const width of [1440, 375]) {
     }
     await mine.waitForLoadState('load')
     await mine.waitForTimeout(1000)
-    await mine.getByRole('dialog').waitFor()
+    await mine.locator('dialog[open]').waitFor()
     if (shots) await mine.screenshot({ path: `${shots}/welcome-${width}.png` })
     assert.equal((await db.doc(`users/${tester.uid}`).get()).exists, false)
     assert.equal((await db.doc(`handles/${tester.handle}`).get()).exists, false)

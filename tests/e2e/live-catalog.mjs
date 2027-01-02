@@ -10,6 +10,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -96,6 +97,7 @@ for (const width of [1440, 375]) {
     await first.locator('input[type=password]').fill('a-practice-password')
     await first.locator('button[type=submit]').click()
     await first.locator('input[type=email]').waitFor({ state: 'detached' })
+    await termsSaved(first)
     const open = async (path) => {
       const page = await signedIn.newPage()
       await page.addInitScript(() =>

@@ -10,6 +10,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -47,6 +48,7 @@ async function signIn(page, handle) {
   await page.getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
+  await termsSaved(page)
 }
 
 function privateCopy(id, uid, handle) {
@@ -147,6 +149,7 @@ for (const width of [1440, 375]) {
     await page.getByRole('checkbox').check()
     await page.locator('button[type=submit]').click()
     await page.locator('input[type=email]').waitFor({ state: 'detached' })
+    await termsSaved(page)
 
     await page.goto(`${preview}/skills/${skillId}`)
     const bell = page.getByRole('button', { name: 'Updates, 2 new' })
@@ -525,6 +528,7 @@ for (const width of [1440, 375]) {
     await page.getByRole('checkbox').check()
     await page.locator('button[type=submit]').click()
     await page.locator('input[type=email]').waitFor({ state: 'detached' })
+    await termsSaved(page)
     await page.goto(`${preview}/skills/${skillId}`)
     const bell = page.getByRole('button', { name: 'Updates, 1 new' })
     await bell.waitFor()

@@ -8,6 +8,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -117,6 +118,7 @@ for (const width of [1440, 375]) {
           if (shots) await page.screenshot({ path: '/tmp/signin.png' })
           throw error
         })
+      await termsSaved(page)
       return page
     }
     const shot = async (page, name) => {
