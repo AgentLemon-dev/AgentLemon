@@ -7,7 +7,12 @@ import {
 } from 'firebase/firestore'
 import { getFirebaseServices } from '@/lib/firebase'
 import { useEmulators } from '@/lib/firebaseAuthInstance'
-import { PICTURE_UPLOAD_WAIT } from '@/lib/pictureFormat'
+import {
+  PICTURE_DAILY_LIMIT,
+  PICTURE_UPLOAD_WAIT,
+  PICTURES_A_DAY,
+  sentToday,
+} from '@/lib/pictureFormat'
 import type { Kind } from '@/lib/pictureFormat'
 import { wakeJobs } from './wakeJobs'
 
@@ -68,6 +73,10 @@ export async function cancelPicture(uid: string, id: string) {
   if (cancelled) wakeJobs({ kind: 'picture' })
 }
 
+/**
+ * Asks for a ticket, then uploads to it. Calling it again with the same id
+ * finishes a ticket whose upload was cut off, for example by a reload.
+ */
 export async function sendPicture(
   uid: string,
   kind: Kind,
@@ -76,16 +85,15 @@ export async function sendPicture(
 ) {
   const { db } = getFirebaseServices()
   const job = doc(db, 'picture_jobs', uid)
-  await runTransaction(db, async (t) => {
+  const resumed = await runTransaction(db, async (t) => {
     const old = (await t.get(job)).data()
+    if (old?.state === 'pending' && old.id === id) return true
     if (old?.state === 'pending' || old?.state === 'cancel')
       throw new Error(PICTURE_UPLOAD_WAIT)
-    const today = Math.floor(Date.now() / 86400000)
-    const count =
-      old && Math.floor(old.at.toMillis() / 86400000) === today
-        ? old.count + 1
-        : 1
+    const count = (old ? sentToday(old.count, old.at.toMillis()) : 0) + 1
+    if (count > PICTURES_A_DAY) throw new Error(PICTURE_DAILY_LIMIT)
     t.set(job, { id, kind, count, at: serverTimestamp(), state: 'pending' })
+    return false
   })
   try {
     const { api, file } = await object(`waiting/${uid}/${id}`)
@@ -94,8 +102,18 @@ export async function sendPicture(
       cacheControl: 'private, no-store',
     })
   } catch {
-    await cancelPicture(uid, id)
-    throw Error()
+    // The upload before the reload may have arrived. It cannot be sent twice.
+    const arrived =
+      resumed &&
+      (await loadWaitingPicture(uid, id).then(
+        () => true,
+        () => false,
+      ))
+    if (!arrived) {
+      await cancelPicture(uid, id)
+      // An old ticket can run out. The picture then asks for a new one.
+      throw Error(resumed ? PICTURE_UPLOAD_WAIT : undefined)
+    }
   }
   wakeJobs({ kind: 'picture' })
 }

@@ -1,5 +1,6 @@
 import { Link2, Lock, Plus } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
+import { Notice } from '@/components/studio/parts'
 import { Link } from '@/router/Router'
 import { PICTURE_PRIVATE_PREVIEW } from '@/lib/pictureFormat'
 import { linkLabel, safeLink, type ProfileDetails } from '@/lib/profileDetails'
@@ -142,6 +143,17 @@ export function ProfileHero({
           )}
         </div>
 
+        {!hidePictureStatus &&
+          (pictures.problems?.photo || pictures.problems?.banner) && (
+            // Next to the pictures, where someone sees one disappear.
+            <div className="mt-4 max-w-2xl">
+              <Notice tone="error" role="status">
+                {pictures.problems.photo && <p>{pictures.problems.photo}</p>}
+                {pictures.problems.banner && <p>{pictures.problems.banner}</p>}
+              </Notice>
+            </div>
+          )}
+
         <div className="mt-4 min-w-0">
           <h1
             tabIndex={-1}
@@ -245,15 +257,11 @@ export function ProfileHero({
         {!hidePictureStatus &&
           (pictures.photo.private ||
             pictures.banner.private ||
-            pictures.problems?.photo ||
-            pictures.problems?.banner ||
             pictures.job.notice) && (
             <div role="status" className="mt-3 text-sm">
               {(pictures.photo.private || pictures.banner.private) && (
                 <p>{PICTURE_PRIVATE_PREVIEW}</p>
               )}
-              {pictures.problems?.photo && <p>{pictures.problems.photo}</p>}
-              {pictures.problems?.banner && <p>{pictures.problems.banner}</p>}
               {pictures.job.notice && (
                 <p>Your {pictures.job.notice} was removed.</p>
               )}

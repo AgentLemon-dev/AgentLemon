@@ -6,6 +6,22 @@ export type Kind = keyof typeof formats
 
 export const PICTURE_UPLOAD_WAIT =
   'One picture can be checked at a time. Try again when this one finishes.'
+/** Must match the count in firestore.rules. Days start at midnight UTC. */
+export const PICTURES_A_DAY = 10
+const DAY = 86_400_000
+export const PICTURE_DAILY_LIMIT = 'picture-daily-limit'
+/** Pictures already sent today, from the last ticket's count and time. */
+export const sentToday = (count: number, at: number, now = Date.now()) =>
+  Math.floor(at / DAY) === Math.floor(now / DAY) ? count : 0
+export function dailyLimitMessage(now = Date.now()) {
+  const again = new Date((Math.floor(now / DAY) + 1) * DAY)
+  const time = again.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  return `You've reached today's limit of ${PICTURES_A_DAY} picture uploads. You can upload again after ${time}.`
+}
+
 export const PICTURE_PRIVATE_PREVIEW =
   'Only you can see the new picture while it waits.'
 

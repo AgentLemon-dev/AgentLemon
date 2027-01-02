@@ -356,12 +356,13 @@ for (const engine of process.argv.includes('--chromium')
             'false',
           )
           await dialog.getByText(privatePreview).waitFor()
+          // The waiting photo is saved in the browser, so leaving loses nothing.
           assert.equal(
             await owner.evaluate(() => {
               const event = new Event('beforeunload', { cancelable: true })
               return window.dispatchEvent(event)
             }),
-            false,
+            true,
           )
           await dialog.evaluate((el) => {
             el.scrollTop = 0
