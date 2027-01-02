@@ -73,6 +73,12 @@ async function open(name, { uploadsToday, width = 1440 } = {}) {
   await page.getByRole('dialog').getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
+  // Leaving before this is saved brings up the Terms prompt on the next page.
+  await until(
+    async () =>
+      (await db.doc(`users/${uid}/private/terms_agreement`).get()).exists,
+    'terms saved',
+  )
   await page.goto(site + '/me')
   return { page, uid }
 }
@@ -275,24 +281,60 @@ test('a limit reached in another tab says so where the picture was', async () =>
   await page.close()
 })
 
-test('a second tab does not send the waiting picture twice', async () => {
+const problem = (page) =>
+  page.getByText(/Could not upload|was not uploaded|can't be used/).count()
+
+test('two open tabs send the waiting picture once, without an error', async () => {
   const { page, uid } = await open('two')
   await send(page, 'photo', green)
   await send(page, 'banner', red)
+  await closeEditor(page)
+  await until(async () => !!(await job(uid))?.id, 'photo sent')
   const other = await page.context().newPage()
   await other.goto(site + '/me')
   await until(() => both(other, red, green), 'the other tab shows both')
+  // Both tabs hold the banner when the photo's check ends.
   await until(async () => {
     await review()
-    const now = await job(uid)
-    return now.kind === 'banner' && now.state === 'approved'
+    return (await job(uid)).kind === 'banner'
+  }, 'banner takes its turn')
+  await page.waitForTimeout(1500)
+  await until(async () => {
+    await review()
+    return (await job(uid)).state === 'approved'
   }, 'banner approved')
-  await page.waitForTimeout(3000)
-  const now = await job(uid)
-  assert.equal(now.count, 2)
-  assert.equal(now.state, 'approved')
-  assert.ok(await both(page, red, green))
-  assert.ok(await both(other, red, green))
+  await page.waitForTimeout(1500)
+  assert.equal((await job(uid)).count, 2)
+  for (const tab of [page, other]) {
+    assert.ok(await both(tab, red, green))
+    assert.equal(await problem(tab), 0)
+  }
+  await page.context().close()
+})
+
+test('a tab opened during a slow upload leaves that upload alone', async () => {
+  const { page, uid } = await open('slow')
+  await page.route('**/v0/b/**', async (route) => {
+    if (route.request().method() === 'POST') await page.waitForTimeout(4000)
+    await route.continue()
+  })
+  await send(page, 'banner', red)
+  await closeEditor(page)
+  await until(async () => (await job(uid))?.state === 'pending', 'ticket')
+  const other = await page.context().newPage()
+  await other.goto(site + '/me')
+  await until(() => shows(other, banner, red), 'the other tab shows it')
+  await page.waitForTimeout(5000)
+  await until(async () => {
+    await review()
+    return (await job(uid)).state === 'approved'
+  }, 'banner approved')
+  await page.waitForTimeout(1500)
+  assert.equal((await job(uid)).count, 1)
+  for (const tab of [page, other]) {
+    assert.ok(await shows(tab, banner, red))
+    assert.equal(await problem(tab), 0)
+  }
   await page.context().close()
 })
 

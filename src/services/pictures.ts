@@ -1,5 +1,6 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -85,15 +86,27 @@ export async function sendPicture(
 ) {
   const { db } = getFirebaseServices()
   const job = doc(db, 'picture_jobs', uid)
-  const resumed = await runTransaction(db, async (t) => {
+  let resumed = false
+  const busy = (data?: { state?: unknown }) =>
+    data?.state === 'pending' || data?.state === 'cancel'
+  await runTransaction(db, async (t) => {
     const old = (await t.get(job)).data()
-    if (old?.state === 'pending' && old.id === id) return true
-    if (old?.state === 'pending' || old?.state === 'cancel')
-      throw new Error(PICTURE_UPLOAD_WAIT)
+    if (old?.state === 'pending' && old.id === id) {
+      resumed = true
+      return
+    }
+    resumed = false
+    if (busy(old)) throw new Error(PICTURE_UPLOAD_WAIT)
     const count = (old ? sentToday(old.count, old.at.toMillis()) : 0) + 1
     if (count > PICTURES_A_DAY) throw new Error(PICTURE_DAILY_LIMIT)
     t.set(job, { id, kind, count, at: serverTimestamp(), state: 'pending' })
-    return false
+  }).catch(async (reason: unknown) => {
+    // Another device can take the turn between the read and the write. The
+    // rules then refuse this ticket, which only means it has to wait.
+    const code = reason instanceof Error && 'code' in reason && reason.code
+    if (code === 'permission-denied' && busy((await getDoc(job)).data()))
+      throw new Error(PICTURE_UPLOAD_WAIT)
+    throw reason
   })
   try {
     const { api, file } = await object(`waiting/${uid}/${id}`)
@@ -102,13 +115,12 @@ export async function sendPicture(
       cacheControl: 'private, no-store',
     })
   } catch {
-    // The upload before the reload may have arrived. It cannot be sent twice.
-    const arrived =
-      resumed &&
-      (await loadWaitingPicture(uid, id).then(
-        () => true,
-        () => false,
-      ))
+    // It may have arrived all the same, from before a reload or another tab.
+    // The rules refuse a second copy, so never cancel one that is there.
+    const arrived = await loadWaitingPicture(uid, id).then(
+      () => true,
+      () => false,
+    )
     if (!arrived) {
       await cancelPicture(uid, id)
       // An old ticket can run out. The picture then asks for a new one.

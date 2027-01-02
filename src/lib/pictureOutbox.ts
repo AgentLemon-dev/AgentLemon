@@ -68,6 +68,18 @@ export const keptUpload = (uid: string, kind: Kind) =>
     store.get(key(uid, kind)),
   )
 
+/**
+ * One tab at a time per account: every open tab shows the same waiting
+ * picture, and only one of them may send it. Freed when a tab closes.
+ */
+export const oneTabAtATime = (
+  uid: string,
+  work: () => Promise<void>,
+): Promise<void> =>
+  'locks' in navigator
+    ? navigator.locks.request('agentlemon-picture-' + uid, work)
+    : work()
+
 /** With an id, a newer picture kept under the same kind is left alone. */
 export async function dropUpload(uid: string, kind: Kind, id?: string) {
   if (id && (await keptUpload(uid, kind))?.id !== id) return

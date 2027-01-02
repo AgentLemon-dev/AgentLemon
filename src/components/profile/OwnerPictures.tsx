@@ -20,6 +20,7 @@ import {
   keepUpload,
   keptUpload,
   keptUploads,
+  oneTabAtATime,
 } from '@/lib/pictureOutbox'
 import type { ProfileDetails } from '@/lib/profileDetails'
 import { avatarPreset } from '@/lib/profilePresets'
@@ -286,9 +287,10 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
           : item,
       ),
     )
-    const work = (async () => {
+    const work = oneTabAtATime(uid, async () => {
       try {
         const api = await picturesApi()
+        if (!active.current) return
         // Another tab may have sent or removed it already.
         const gone =
           next.kept &&
@@ -307,7 +309,7 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
             item.id === next.id ? { ...item, state: 'sent' } : item,
           ),
         )
-        void dropUpload(uid, next.kind, next.id).catch(() => {})
+        await dropUpload(uid, next.kind, next.id).catch(() => {})
       } catch (reason) {
         if (!active.current) return
         if (canRetry(reason)) {
@@ -331,12 +333,16 @@ export function OwnerPicturesProvider({ children }: { children: ReactNode }) {
               ? `The ${next.kind} was not uploaded. ${dailyLimitMessage()}`
               : `Could not upload the ${next.kind}. Try again.`,
           }))
-          void dropUpload(uid, next.kind, next.id).catch(() => {})
+          await dropUpload(uid, next.kind, next.id).catch(() => {})
         }
-      } finally {
-        flight.current = undefined
       }
-    })()
+    })
+      .catch(() => {})
+      .finally(() => {
+        flight.current = undefined
+        // Look for the next picture, now that this one is out of the way.
+        update((items) => [...items])
+      })
     flight.current = { kind: next.kind, work }
   }, [
     scope,
