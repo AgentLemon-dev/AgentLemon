@@ -62,7 +62,7 @@ const services = {
     }
   `,
   '/src/services/profiles.ts': `
-    const owner = { uid: "sample", handle: "sample", display_name: "Sample profile", avatar_url: null };
+    const owner = { uid: "sample", handle: "sample", display_name: window.pictureTestProfileName, avatar_url: null };
     export const RESERVED_HANDLES = [];
     export const validHandle = () => true;
     export const getProfile = async uid => uid === owner.uid ? owner : null;
@@ -70,10 +70,8 @@ const services = {
     export const getRelationship = async () => null;
   `,
   '/src/services/profileDetails.ts': `
-    export const getProfileDetails = async () => ({
-      bio: 'I build tools for field notes and small research projects.',
-      links: ['https://example.invalid/field-notes'], banner: 'theme', avatar: 'wave'
-    });
+    export const getProfileDetails = uid => window.pictureFixture('details', uid);
+    export const saveProfileDetails = details => window.pictureFixture('save-details', details);
   `,
   '/src/services/follows.ts': `
     export const isAccountPrivate = async () => false;
@@ -135,10 +133,12 @@ const services = {
     export async function loadWaitingPicture(uid, id) {
       return fromBytes(await window.pictureFixture('waiting', uid, id));
     }
-    export async function sendPicture(uid, kind, blob) {
+    export async function sendPicture(uid, kind, blob, id) {
       const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+      await window.pictureFixture('send', uid, kind, bytes, id);
       window.pictureTestSent = blob;
-      await window.pictureFixture('send', uid, kind, bytes);
+      window.pictureTestSentKind = kind;
+      window.pictureTestSends = (window.pictureTestSends ?? 0) + 1;
     }
     export const cancelPicture = (uid, id) => window.pictureFixture('cancel', uid, id);
     export const removePicture = (uid, kind) => window.pictureFixture('remove', uid, kind);
@@ -171,7 +171,11 @@ function firestoreFixture(original) {
   `
 }
 
-export function pictureFixture() {
+export function pictureFixture({
+  initialDetails,
+  displayName = 'Sample profile',
+  googleUrl = null,
+} = {}) {
   const reports = makeReports()
   const pages = new Set()
   const records = new Map([
@@ -184,6 +188,16 @@ export function pictureFixture() {
   const jobPath = 'picture_jobs/sample'
   let next = 0
   let failTakeDown = false
+  let details = {
+    bio: 'I build tools for field notes and small research projects.',
+    links: ['https://example.invalid/field-notes'],
+    banner: 'theme',
+    avatar: 'wave',
+    ...initialDetails,
+  }
+  let approvedDelay = 0
+  let lastTicketTime = 0
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
   async function broadcast(event, detail) {
     await Promise.all(
@@ -244,11 +258,23 @@ export function pictureFixture() {
     })
     const [owner, kind, id] = args
     switch (action) {
+      case 'details':
+        return owner === actors.owner
+          ? details
+          : { bio: '', links: [], banner: 'theme', avatar: 'google' }
+      case 'save-details':
+        if (uid !== actors.owner) throw new Error('Owner only')
+        details = owner
+        return details
       case 'record':
-        if (owner.startsWith('picture_jobs/') && uid !== actors.owner)
+        if (
+          owner.startsWith('picture_jobs/') &&
+          owner !== 'picture_jobs/' + uid
+        )
           throw new Error('Owner only')
         return records.get(owner) ?? { missing: true }
       case 'approved': {
+        if (approvedDelay) await delay(approvedDelay)
         const image = records.get('picture_images/' + owner + '_' + kind)
         if (
           !uid ||
@@ -264,14 +290,17 @@ export function pictureFixture() {
         return waiting.get(kind)
       case 'send': {
         if (uid !== owner || records.get(jobPath)?.state === 'pending')
-          throw new Error('Picture already waiting')
-        const ticket = String(++next).padStart(32, '0')
+          throw new Error(
+            'One picture can be checked at a time. Try again when this one finishes.',
+          )
+        const ticket = args[3] ?? String(++next).padStart(32, '0')
+        lastTicketTime = Math.max(Date.now(), lastTicketTime + 1)
         waiting.set(ticket, id)
         await put(jobPath, {
           id: ticket,
           kind,
           state: 'pending',
-          at: Date.now(),
+          at: lastTicketTime,
         })
         break
       }
@@ -279,11 +308,17 @@ export function pictureFixture() {
         if (uid !== owner) throw new Error('Owner only')
         if (records.get(jobPath)?.id === kind) await verdict('cancelled')
         break
-      case 'remove':
+      case 'remove': {
         if (uid !== owner) throw new Error('Owner only')
-        await put('picture_images/' + owner + '_' + kind, { missing: true })
-        if (records.get(jobPath)?.kind === kind) await verdict('cancelled')
+        const path = 'picture_images/' + owner + '_' + kind
+        const image = records.get(path)
+        if (image?.id) await put(path, { ...image, removed: true })
+        const job = records.get(jobPath)
+        if (job?.kind === kind && job.state === 'pending')
+          await verdict('cancelled')
+        await put(path, { missing: true })
         break
+      }
       case 'takedown': {
         if (uid !== actors.admin || failTakeDown)
           throw new Error('Could not take down')
@@ -301,6 +336,9 @@ export function pictureFixture() {
   return {
     calls,
     reports,
+    delayApproved(ms) {
+      approvedDelay = ms
+    },
     seed,
     verdict,
     failTakeDown: (fail) => {
@@ -316,8 +354,10 @@ export function pictureFixture() {
         request(uid, action, ...args),
       )
       await page.addInitScript(
-        ({ user, theme }) => {
+        ({ user, theme, displayName }) => {
           window.pictureTestUser = user
+          window.pictureTestProfileName = displayName
+          if (user) localStorage.setItem('agentlemon:signed-in', '1')
           localStorage.setItem(
             'agentlemon.theme',
             theme === 'light' ? 't6' : 't5',
@@ -333,7 +373,16 @@ export function pictureFixture() {
               '2026-12-30+2026-12-30',
             )
         },
-        { user: uid ? authUser(uid) : null, theme },
+        {
+          user: uid
+            ? {
+                ...authUser(uid),
+                ...(uid === actors.owner && { avatarUrl: googleUrl }),
+              }
+            : null,
+          theme,
+          displayName,
+        },
       )
       await page.routeWebSocket('ws://127.0.0.1:5173/**', () => {})
       await page.route('**/*', async (route) => {

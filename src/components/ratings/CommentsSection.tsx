@@ -5,6 +5,8 @@ import { useAuth } from '@/auth/AuthProvider'
 import { formatRelativeTime } from '@/lib/format'
 import { hasBlockedWord } from '@/lib/blockedWords'
 import { forgetComment } from '@/lib/liveRatings'
+import { MemberAvatar } from '@/components/profile/MemberAvatar'
+import { ProfileAvatar } from '@/components/profile/ProfileVisuals'
 import {
   readProfileMemory,
   rememberProfile,
@@ -218,9 +220,25 @@ export function CommentsSection({
                 className="rounded-3xl bg-surface p-4 text-sm"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium text-fg">
-                    @{comment.author_handle}
-                  </span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {uid && comment.author_uid ? (
+                      <MemberAvatar
+                        uid={comment.author_uid}
+                        name={comment.author_handle}
+                        size={32}
+                      />
+                    ) : (
+                      <ProfileAvatar
+                        name={comment.author_handle}
+                        googleUrl={null}
+                        choice={null}
+                        size={32}
+                      />
+                    )}
+                    <span className="break-all font-medium text-fg">
+                      @{comment.author_handle}
+                    </span>
+                  </div>
                   <div className="flex items-center gap-3 text-xs text-fg-muted">
                     <time dateTime={comment.created_at}>
                       {formatRelativeTime(comment.created_at)}

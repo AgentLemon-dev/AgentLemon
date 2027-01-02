@@ -16,6 +16,7 @@ import {
   PUBLISHED_HANDLE_NOTE,
 } from './handleRules'
 import { rememberProfile } from './profileMemory'
+import { useOwnerPictures } from './usePictures'
 
 type Availability =
   | { state: 'idle' }
@@ -54,6 +55,7 @@ export function UsernameForm({
   avatarUrl,
   onSaved,
 }: UsernameFormProps) {
+  const owner = useOwnerPictures()
   const [name, setName] = useState(profile?.display_name ?? suggestedName)
   const [handle, setHandle] = useState(profile?.handle ?? '')
   const [touched, setTouched] = useState(false)
@@ -146,6 +148,7 @@ export function UsernameForm({
         })
       }
       rememberProfile(uid, handle)
+      if (owner?.uid === uid) owner.setDisplayName(display_name)
       setSaved(true)
       onSaved({ handle, display_name })
     } catch (err) {

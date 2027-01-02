@@ -18,23 +18,21 @@ import {
   AVATAR_PRESETS,
   BANNER_PRESETS,
   GOOGLE_AVATAR,
+  THEME_BANNER,
+  avatarPreset,
   bannerPreset,
 } from '@/lib/profilePresets'
 import { Link } from '@/router/Router'
-import {
-  PICTURE_PRIVATE_PREVIEW,
-  PICTURE_UPLOAD_WAIT,
-} from '@/lib/pictureFormat'
-import { PICTURE_UPLOAD_MESSAGE_ID, PictureEditor } from './PictureControls'
-import { AvatarGlyph, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
-import type { ProfilePictures } from './usePictures'
+import { PICTURE_PRIVATE_PREVIEW, type Kind } from '@/lib/pictureFormat'
+import { PictureEditor } from './PictureControls'
+import { PresetAvatar, ProfileAvatar, ProfileBanner } from './ProfileVisuals'
+import { useOwnerPictures, type ProfilePictures } from './usePictures'
 
 /**
  * Edit bio, links, banner and photo. Name, username and privacy stay in
  * Settings. Uploaded pictures have their own moderation queue.
  */
 export function EditProfileDialog({
-  uid,
   pictures,
   initial,
   name,
@@ -42,7 +40,6 @@ export function EditProfileDialog({
   onClose,
   onSaved,
 }: {
-  uid: string
   pictures: ProfilePictures
   initial: ProfileDetails
   name: string
@@ -50,6 +47,7 @@ export function EditProfileDialog({
   onClose: () => void
   onSaved: (details: ProfileDetails) => void
 }) {
+  const owner = useOwnerPictures()
   const dialog = useRef<HTMLDivElement>(null)
   const ids = { bio: useId(), links: useId() }
   const [bio, setBio] = useState(initial.bio)
@@ -57,7 +55,9 @@ export function EditProfileDialog({
     initial.links.length ? initial.links : [''],
   )
   const [banner, setBanner] = useState(bannerPreset(initial.banner).id)
-  const [avatar, setAvatar] = useState(initial.avatar)
+  const [avatar, setAvatar] = useState(
+    avatarPreset(initial.avatar)?.id ?? GOOGLE_AVATAR,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -103,6 +103,30 @@ export function EditProfileDialog({
     }
   }
 
+  const bannerUsesPreset = !pictures.banner.uploaded && !pictures.banner.loading
+  const photoUsesPreset = !pictures.photo.uploaded && !pictures.photo.loading
+
+  async function choosePreset(kind: Kind, select: () => void) {
+    if (pictures[kind].uploaded) {
+      if (
+        !window.confirm(`Remove your uploaded ${kind} and choose this picture?`)
+      )
+        return
+      setBusy(true)
+      setError('')
+      try {
+        if (!owner) throw Error()
+        await owner.remove(kind)
+      } catch {
+        setError(`Could not remove this ${kind}. Try again.`)
+        return
+      } finally {
+        setBusy(false)
+      }
+    }
+    select()
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-page/80 p-0 sm:items-center sm:p-6">
       <div
@@ -132,55 +156,54 @@ export function EditProfileDialog({
         <div className="mt-4 overflow-hidden rounded-2xl">
           <ProfileBanner
             uploaded={pictures.banner.url}
+            loading={pictures.banner.loading}
             id={banner}
             className="h-28"
           />
         </div>
 
-        {pictures.job.waiting && (
-          <div
-            id={PICTURE_UPLOAD_MESSAGE_ID}
-            tabIndex={-1}
-            role="status"
-            className="mt-3 text-sm"
-          >
-            {pictures.job.url && <p>{PICTURE_PRIVATE_PREVIEW}</p>}
-            <p>{PICTURE_UPLOAD_WAIT}</p>
-          </div>
-        )}
-        {pictures.job.problem && (
-          <p role="status" className="mt-3 text-sm text-danger-text">
-            {pictures.job.problem}
-          </p>
-        )}
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Banner</legend>
-          <PictureEditor uid={uid} kind="banner" pictures={pictures} />
-          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
-            {BANNER_PRESETS.map((preset) => (
+          <PictureEditor kind="banner" pictures={pictures} />
+          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
+            {pictures.banner.uploaded && (
+              <button
+                type="button"
+                aria-pressed="true"
+                aria-label="Uploaded banner"
+                className={choiceClass(true, 'h-11 overflow-hidden')}
+              >
+                <ProfileBanner
+                  id={banner}
+                  uploaded={pictures.banner.url}
+                  loading={pictures.banner.loading}
+                  className="h-full"
+                />
+                <Selected />
+              </button>
+            )}
+            {[THEME_BANNER, ...BANNER_PRESETS].map((preset) => (
               <button
                 key={preset.id}
                 type="button"
-                aria-pressed={banner === preset.id}
+                aria-pressed={bannerUsesPreset && banner === preset.id}
                 aria-label={preset.label}
                 title={preset.label}
-                onClick={() => setBanner(preset.id)}
-                className={cn(
-                  'relative h-11 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-fg',
-                  banner === preset.id &&
-                    'ring-2 ring-accent-fg ring-offset-2 ring-offset-surface',
+                disabled={
+                  busy || (pictures.banner.loading && !pictures.banner.uploaded)
+                }
+                onClick={() =>
+                  void choosePreset('banner', () => setBanner(preset.id))
+                }
+                className={choiceClass(
+                  bannerUsesPreset && banner === preset.id,
+                  'h-11',
                 )}
-                style={{ background: preset.background }}
               >
                 <span className="absolute inset-0 overflow-hidden">
                   <ProfileBanner id={preset.id} className="h-full" />
                 </span>
-                {banner === preset.id && (
-                  <Check
-                    className="absolute right-1 top-1 size-4 rounded-full bg-page p-0.5 text-fg"
-                    aria-hidden="true"
-                  />
-                )}
+                {bannerUsesPreset && banner === preset.id && <Selected />}
               </button>
             ))}
           </div>
@@ -188,29 +211,46 @@ export function EditProfileDialog({
 
         <fieldset className="mt-5">
           <legend className="font-medium text-fg">Photo</legend>
-          <div className="mt-2 flex items-center gap-3 text-sm text-fg-muted">
-            <ProfileAvatar
-              uploaded={pictures.photo.url}
-              name={name}
-              googleUrl={googleUrl}
-              choice={avatar}
-              size={64}
-            />
-            <span>Photo preview</span>
-          </div>
-          <PictureEditor uid={uid} kind="photo" pictures={pictures} />
+          <PictureEditor kind="photo" pictures={pictures} />
           <div className="mt-2 flex flex-wrap gap-2">
+            {pictures.photo.uploaded && (
+              <button
+                type="button"
+                aria-pressed="true"
+                aria-label="Uploaded photo"
+                data-avatar
+                className={choiceClass(
+                  true,
+                  'grid size-12 place-items-center rounded-full',
+                )}
+              >
+                <ProfileAvatar
+                  uploaded={pictures.photo.url}
+                  loading={pictures.photo.loading}
+                  name={name}
+                  googleUrl={googleUrl}
+                  choice={avatar}
+                  size={48}
+                />
+                <Selected />
+              </button>
+            )}
             {googleUrl && (
               <button
                 type="button"
-                aria-pressed={avatar === GOOGLE_AVATAR}
+                aria-pressed={photoUsesPreset && avatar === GOOGLE_AVATAR}
                 aria-label="Your Google photo"
                 title="Your Google photo"
-                onClick={() => setAvatar(GOOGLE_AVATAR)}
-                className={cn(
-                  'grid size-12 place-items-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-fg',
-                  avatar === GOOGLE_AVATAR &&
-                    'ring-2 ring-accent-fg ring-offset-2 ring-offset-surface',
+                data-avatar
+                disabled={
+                  busy || (pictures.photo.loading && !pictures.photo.uploaded)
+                }
+                onClick={() =>
+                  void choosePreset('photo', () => setAvatar(GOOGLE_AVATAR))
+                }
+                className={choiceClass(
+                  photoUsesPreset && avatar === GOOGLE_AVATAR,
+                  'grid size-12 place-items-center rounded-full',
                 )}
               >
                 <ProfileAvatar
@@ -219,23 +259,30 @@ export function EditProfileDialog({
                   choice={GOOGLE_AVATAR}
                   size={48}
                 />
+                {photoUsesPreset && avatar === GOOGLE_AVATAR && <Selected />}
               </button>
             )}
             {AVATAR_PRESETS.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
-                aria-pressed={avatar === preset.id}
+                aria-pressed={photoUsesPreset && avatar === preset.id}
                 aria-label={preset.label}
                 title={preset.label}
-                onClick={() => setAvatar(preset.id)}
-                className={cn(
-                  'grid size-12 place-items-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-fg',
-                  avatar === preset.id &&
-                    'ring-2 ring-accent-fg ring-offset-2 ring-offset-surface',
+                data-avatar
+                disabled={
+                  busy || (pictures.photo.loading && !pictures.photo.uploaded)
+                }
+                onClick={() =>
+                  void choosePreset('photo', () => setAvatar(preset.id))
+                }
+                className={choiceClass(
+                  photoUsesPreset && avatar === preset.id,
+                  'grid size-12 place-items-center rounded-full',
                 )}
               >
-                <AvatarGlyph id={preset.id} size={48} />
+                <PresetAvatar preset={preset} name={name} size={48} />
+                {photoUsesPreset && avatar === preset.id && <Selected />}
               </button>
             ))}
           </div>
@@ -246,6 +293,17 @@ export function EditProfileDialog({
           )}
         </fieldset>
 
+        {(pictures.photo.private || pictures.banner.private) && (
+          <p role="status" className="mt-3 text-sm">
+            {PICTURE_PRIVATE_PREVIEW}
+          </p>
+        )}
+        {(pictures.problems?.photo || pictures.problems?.banner) && (
+          <div role="status" className="mt-3 text-sm text-danger-text">
+            {pictures.problems.photo && <p>{pictures.problems.photo}</p>}
+            {pictures.problems.banner && <p>{pictures.problems.banner}</p>}
+          </div>
+        )}
         <div className="mt-5">
           <label htmlFor={ids.bio} className="block font-medium text-fg">
             Bio
@@ -356,5 +414,22 @@ export function EditProfileDialog({
         </div>
       </div>
     </div>
+  )
+}
+
+function choiceClass(selected: boolean, size: string) {
+  return cn(
+    'relative rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-fg',
+    size,
+    selected && 'ring-2 ring-accent-fg ring-offset-2 ring-offset-surface',
+  )
+}
+
+function Selected() {
+  return (
+    <Check
+      className="absolute right-1 top-1 size-4 rounded-full bg-page p-0.5 text-fg"
+      aria-hidden="true"
+    />
   )
 }

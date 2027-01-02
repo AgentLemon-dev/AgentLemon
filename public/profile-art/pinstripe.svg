@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Pinstripe -->
+  <rect x="0" y="0" width="128" height="128" fill="#20211f"/>
+  <path d="M0 0l-32 128" fill="none" stroke="#b99c5e" stroke-width="1.15" opacity="0.34" stroke-linecap="round"/>
+  <path d="M13 0l-32 128" fill="none" stroke="#514b34" stroke-width="1.15" opacity="0.57" stroke-linecap="round"/>
+  <path d="M26 0l-32 128" fill="none" stroke="#514b34" stroke-width="1.15" opacity="0.57" stroke-linecap="round"/>
+  <path d="M39 0l-32 128" fill="none" stroke="#b99c5e" stroke-width="1.15" opacity="0.34" stroke-linecap="round"/>
+  <path d="M52 0l-32 128" fill="none" stroke="#514b34" stroke-width="1.15" opacity="0.57" stroke-linecap="round"/>
+  <path d="M65 0l-32 128" fill="none" stroke="#514b34" stroke-width="1.15" opacity="0.57" stroke-linecap="round"/>
+  <path d="M78 0l-32 128" fill="none" stroke="#b99c5e" stroke-width="1.15" opacity="0.34" stroke-linecap="round"/>
+  <path d="M91 0l-32 128" fill="none" stroke="#514b34" stroke-width="1.15" opacity="0.57" stroke-linecap="round"/>
+  <path d="M104 0l-32 128" fill="none" stroke="#514b34" stroke-width="1.15" opacity="0.57" stroke-linecap="round"/>
+  <path d="M117 0l-32 128" fill="none" stroke="#b99c5e" stroke-width="1.15" opacity="0.34" stroke-linecap="round"/>
+  <path d="M130 0l-32 128" fill="none" stroke="#514b34" stroke-width="1.15" opacity="0.57" stroke-linecap="round"/>
+</svg>

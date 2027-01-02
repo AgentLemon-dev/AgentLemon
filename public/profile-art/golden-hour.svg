@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Golden hour -->
+  <rect x="0" y="0" width="128" height="128" fill="#ab612f"/>
+  <circle cx="30" cy="20" r="67" fill="#cb8850" />
+  <circle cx="84" cy="71" r="53" fill="none" stroke="#f3c58d" opacity=".45"/>
+</svg>

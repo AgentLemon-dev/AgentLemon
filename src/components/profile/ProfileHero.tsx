@@ -58,7 +58,9 @@ export interface HeroCount {
 export function ProfileHero({
   pictures,
   hidePictureStatus,
+  loadingDetails,
   name,
+  avatarName = name,
   handle,
   isPrivate = false,
   googleUrl,
@@ -71,7 +73,9 @@ export function ProfileHero({
 }: {
   pictures: ProfilePictures
   hidePictureStatus?: boolean
+  loadingDetails?: boolean
   name: string
+  avatarName?: string
   handle: string | null
   isPrivate?: boolean
   googleUrl: string | null
@@ -89,16 +93,6 @@ export function ProfileHero({
     .filter((link): link is URL => link !== null)
   return (
     <div className="pf-hand">
-      {!hidePictureStatus &&
-        (pictures.job.url || pictures.job.problem || pictures.job.notice) && (
-          <div role="status" className="mb-2 text-sm">
-            {pictures.job.url && <p>{PICTURE_PRIVATE_PREVIEW}</p>}
-            {pictures.job.problem && <p>{pictures.job.problem}</p>}
-            {pictures.job.notice && (
-              <p>Your {pictures.job.notice} was removed.</p>
-            )}
-          </div>
-        )}
       <CoveredPicture
         kind="banner"
         picture={pictures.banner}
@@ -106,6 +100,7 @@ export function ProfileHero({
       >
         <ProfileBanner
           uploaded={pictures.banner.url}
+          loading={loadingDetails || pictures.banner.loading}
           id={details?.banner}
           className={BANNER_FRAME}
         />
@@ -120,7 +115,8 @@ export function ProfileHero({
             <div className="sm:hidden">
               <ProfileAvatar
                 uploaded={pictures.photo.url}
-                name={name}
+                loading={loadingDetails || pictures.photo.loading}
+                name={avatarName}
                 googleUrl={googleUrl}
                 choice={details?.avatar}
                 size={96}
@@ -130,7 +126,8 @@ export function ProfileHero({
             <div className="hidden sm:block">
               <ProfileAvatar
                 uploaded={pictures.photo.url}
-                name={name}
+                loading={loadingDetails || pictures.photo.loading}
+                name={avatarName}
                 googleUrl={googleUrl}
                 choice={details?.avatar}
                 size={128}
@@ -245,6 +242,23 @@ export function ProfileHero({
             </div>
           ))}
         </dl>
+        {!hidePictureStatus &&
+          (pictures.photo.private ||
+            pictures.banner.private ||
+            pictures.problems?.photo ||
+            pictures.problems?.banner ||
+            pictures.job.notice) && (
+            <div role="status" className="mt-3 text-sm">
+              {(pictures.photo.private || pictures.banner.private) && (
+                <p>{PICTURE_PRIVATE_PREVIEW}</p>
+              )}
+              {pictures.problems?.photo && <p>{pictures.problems.photo}</p>}
+              {pictures.problems?.banner && <p>{pictures.problems.banner}</p>}
+              {pictures.job.notice && (
+                <p>Your {pictures.job.notice} was removed.</p>
+              )}
+            </div>
+          )}
         {note && <p className="mt-2 max-w-xl text-xs text-fg-muted">{note}</p>}
       </div>
     </div>

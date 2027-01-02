@@ -3,6 +3,7 @@
 import { chromium, webkit } from '../../logs/node_modules/playwright/index.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
+import { checkPicturePresets } from './picturePresets.mjs'
 import {
   actors,
   inboxPath,
@@ -16,7 +17,8 @@ const screenshotDir =
   process.env.PICTURE_SCREEN_DIR || 'docs/verification/profile-pictures'
 const banner = 'main .pf-hand > [data-own-look] > .bg-cover'
 const photo = 'main .pf-hand img[data-avatar]'
-const editBanner = '[role="dialog"] [data-own-look] > .bg-cover'
+const editBanner =
+  '[role="dialog"] button[aria-label="Uploaded banner"] .bg-cover'
 const editPhoto = '[role="dialog"] img[data-avatar]'
 const color = {
   blue: [22, 95, 179],
@@ -25,8 +27,8 @@ const color = {
 }
 const rejection = "This picture can't be used. Try a different one."
 const failure = "We couldn't check this picture. Try uploading it again."
-const busy =
-  'One picture can be checked at a time. Try again when this one finishes.'
+const navPhoto = '[data-site-header] a[href="/me"] img[data-avatar]'
+const privatePreview = 'Only you can see the new picture while it waits.'
 
 async function sampleJpeg(page, rgb) {
   const jpeg = await page.evaluate((rgb) => {
@@ -119,7 +121,7 @@ async function choose(dialog, kind, jpeg) {
   })
 }
 
-async function send(page, dialog, kind, jpeg) {
+async function send(page, dialog, kind, jpeg, queued = false) {
   await choose(dialog, kind, jpeg)
   await dialog.getByRole('slider', { name: 'Zoom' }).press('ArrowRight')
   await dialog.getByLabel('Horizontal').press('ArrowLeft')
@@ -127,8 +129,12 @@ async function send(page, dialog, kind, jpeg) {
     const frame = await dialog.getByLabel('Computer banner crop').boundingBox()
     assert.ok(Math.abs(frame.width / frame.height - 77 / 17.625) < 0.02)
   }
-  await dialog.getByRole('button', { name: 'Send ' + kind }).click()
-  await dialog.getByText(busy, { exact: true }).waitFor()
+  const before = await page.evaluate(() => window.pictureTestSends ?? 0)
+  const submit = dialog.getByRole('button', { name: 'Send ' + kind })
+  await submit.click()
+  await submit.waitFor({ state: 'detached' })
+  if (queued) return
+  await waitForSent(page, kind, before)
   const actual = await page.evaluate(async () => {
     const blob = window.pictureTestSent
     const image = await createImageBitmap(blob)
@@ -148,6 +154,69 @@ async function send(page, dialog, kind, jpeg) {
   assert.ok(!actual[3] && actual[2] <= (kind === 'banner' ? 500_000 : 200_000))
 }
 
+async function waitForSent(page, kind, before = 0) {
+  await page.waitForFunction(
+    ({ kind, before }) =>
+      window.pictureTestSentKind === kind && window.pictureTestSends > before,
+    { kind, before },
+  )
+}
+
+async function watchFrames(page, own) {
+  await page.addInitScript((own) => {
+    const frames = []
+    window.pictureFrames = frames
+    window.photoFrames = []
+    const add = () => {
+      for (const el of document.querySelectorAll(
+        'main .pf-hand [data-picture-state]' +
+          (own ? ', header a[href="/me"] [data-picture-state]' : ''),
+      )) {
+        if (el.getBoundingClientRect().width) {
+          frames.push(el.dataset.pictureState)
+          if (el.hasAttribute('data-avatar'))
+            window.photoFrames.push(el.dataset.pictureState)
+        }
+      }
+    }
+    window.snapshotPictureFrames = add
+    new MutationObserver(add).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-picture-state'],
+    })
+  }, own)
+}
+
+async function withoutPreset(page, requireLoading = false) {
+  await page.waitForFunction(() => window.pictureFrames?.includes('upload'))
+  const { frames, current } = await page.evaluate(() => {
+    window.snapshotPictureFrames()
+    return {
+      frames: window.pictureFrames,
+      current: Array.from(
+        document.querySelectorAll('main .pf-hand [data-picture-state]'),
+      ).map((el) => [
+        el.nodeName,
+        el.dataset.pictureState,
+        el.getBoundingClientRect().width,
+      ]),
+    }
+  })
+  assert.ok(
+    frames.includes('upload'),
+    JSON.stringify({ frames: frames.slice(-10), current }),
+  )
+  if (requireLoading) assert.ok(frames.includes('loading'))
+  assert.equal(frames.includes('preset'), false)
+}
+
+const saved = (dialog) =>
+  dialog.getByRole('button', { name: 'Save profile', exact: true }).click()
+const selected = (dialog, kind) =>
+  dialog.getByRole('button', { name: 'Uploaded ' + kind, exact: true })
+
 const row = (page, number) =>
   page.locator('article').filter({
     has: page.getByRole('heading', { name: new RegExp('^' + number) }),
@@ -166,11 +235,15 @@ for (const engine of process.argv.includes('--chromium')
   try {
     for (const width of [375, 1440, 1920]) {
       for (const theme of ['light', 'dark']) {
+        if (width !== 1920)
+          await checkPicturePresets(browser, width, theme, screenshotDir)
         const fullFlow = width === 375 && theme === 'light'
         const fixture = pictureFixture()
+        fixture.delayApproved(550)
         const pages = []
         const pageErrors = []
         const confirmations = []
+        let declineConfirmation = false
         async function makePage(actor) {
           const page = await browser.newPage({
             viewport: { width, height: 900 },
@@ -181,9 +254,16 @@ for (const engine of process.argv.includes('--chromium')
           page.on('pageerror', (error) => pageErrors.push(error.message))
           page.on('dialog', async (dialog) => {
             confirmations.push(dialog.message())
-            await dialog.accept()
+            if (declineConfirmation) {
+              declineConfirmation = false
+              await dialog.dismiss()
+            } else {
+              await dialog.accept()
+            }
           })
           await fixture.prepare(page, actor, theme)
+          if (actor === actors.owner || actor === actors.member)
+            await watchFrames(page, actor === actors.owner)
           return page
         }
         const snap = async (page, stage) => {
@@ -197,6 +277,11 @@ for (const engine of process.argv.includes('--chromium')
           await page.screenshot({
             path: `${screenshotDir}/flow-${engine.name()}-${width}-${theme}-${stage}.png`,
             animations: 'disabled',
+            mask:
+              stage === 'top-bar' && width === 375
+                ? [page.getByText('sample@example.invalid', { exact: true })]
+                : [],
+            maskColor: theme === 'light' ? '#ffffff' : '#141522',
           })
         }
         try {
@@ -226,6 +311,8 @@ for (const engine of process.argv.includes('--chromium')
             .getByRole('heading', { name: 'Sample profile', exact: true })
             .waitFor()
           await hasColor(member, photo, color.blue)
+          await withoutPreset(owner, true)
+          await withoutPreset(member, true)
           await snap(member, 'profile')
           if (guest)
             assert.equal(await guest.locator(banner + ', ' + photo).count(), 0)
@@ -237,81 +324,232 @@ for (const engine of process.argv.includes('--chromium')
           await hasColor(owner, editBanner, color.red)
           await hasColor(owner, banner, color.red)
           await hasColor(member, banner, color.blue)
-          await choose(dialog, 'photo', green)
-          await dialog.locator('#picture-upload-wait:focus').waitFor()
+          const sentBefore = fixture.calls.filter(
+            (call) => call.action === 'send',
+          ).length
+          await send(owner, dialog, 'photo', green, true)
+          await hasColor(owner, editPhoto, color.green)
+          await hasColor(owner, photo, color.green)
+          await hasColor(member, photo, color.blue)
           assert.equal(
-            await dialog.getByRole('button', { name: 'Send photo' }).count(),
-            0,
+            fixture.calls.filter((call) => call.action === 'send').length,
+            sentBefore,
           )
-          await dialog.getByText(busy, { exact: true }).waitFor()
-          await dialog
-            .getByText('Only you can see the new picture while it waits.')
-            .waitFor()
-          await dialog.evaluate((element) => {
-            element.scrollTop = 0
+          assert.equal(
+            await selected(dialog, 'photo').getAttribute('aria-pressed'),
+            'true',
+          )
+          assert.equal(
+            await selected(dialog, 'banner').getAttribute('aria-pressed'),
+            'true',
+          )
+          assert.equal(
+            await dialog
+              .getByRole('button', { name: 'Blue ripple', exact: true })
+              .getAttribute('aria-pressed'),
+            'false',
+          )
+          assert.equal(
+            await dialog
+              .getByRole('button', { name: 'Theme color', exact: true })
+              .getAttribute('aria-pressed'),
+            'false',
+          )
+          await dialog.getByText(privatePreview).waitFor()
+          assert.equal(
+            await owner.evaluate(() => {
+              const event = new Event('beforeunload', { cancelable: true })
+              return window.dispatchEvent(event)
+            }),
+            false,
+          )
+          await dialog.evaluate((el) => {
+            el.scrollTop = 0
           })
-          await snap(owner, 'edit')
+          if (width !== 1920) await snap(owner, 'both-selected')
+          await saved(dialog)
+          await dialog.waitFor({ state: 'detached' })
+
+          if (width >= 768) await hasColor(owner, navPhoto, color.green)
+          if (width === 375) {
+            await owner
+              .getByRole('button', { name: 'More', exact: true })
+              .click()
+            await hasColor(
+              owner,
+              '[role="dialog"] img[data-avatar]',
+              color.green,
+            )
+          }
+          if (width !== 1920) await snap(owner, 'top-bar')
+          if (width === 375) await owner.keyboard.press('Escape')
+
+          await fixture.verdict('rejected')
+          await waitForSent(owner, 'photo')
+          await owner
+            .getByText('Banner: ' + rejection, { exact: true })
+            .waitFor()
+          await owner.evaluate(() => {
+            window.pictureFrames.length = 0
+          })
+          const beforeApproval = await owner
+            .locator('main .pf-hand > [data-own-look]')
+            .boundingBox()
+          await fixture.verdict('approved')
+          await hasColor(member, photo, color.green)
+          const afterApproval = await owner
+            .locator('main .pf-hand > [data-own-look]')
+            .boundingBox()
+          assert.equal(afterApproval.y, beforeApproval.y)
+          await withoutPreset(owner)
+          assert.equal(
+            await owner.evaluate(() =>
+              window.pictureFrames.includes('loading'),
+            ),
+            false,
+          )
+          await fixture.seed('photo', Array.from(blue))
+          await hasColor(member, photo, color.blue)
+          await hasColor(owner, photo, color.blue)
 
           if (guest) {
-            // Both surfaces recover the same waiting file in a new document.
+            // Reverse the order, save, and let a rejection of the second
+            // picture leave the first picture's successful change in place.
+            dialog = await edit(owner)
+            await send(owner, dialog, 'photo', green)
+            await send(owner, dialog, 'banner', red, true)
+            await hasColor(owner, editBanner, color.red)
+            await hasColor(member, banner, color.blue)
+            await saved(dialog)
+            await dialog.waitFor({ state: 'detached' })
+            await fixture.verdict('approved')
+            await waitForSent(owner, 'banner')
+            await hasColor(member, photo, color.green)
+
+            // A ticket already accepted by Storage survives a reload.
             await owner.reload({ waitUntil: 'commit' })
             await hasColor(owner, banner, color.red)
+            await withoutPreset(owner, true)
             dialog = await edit(owner)
             await hasColor(owner, editBanner, color.red)
             await member.reload({ waitUntil: 'commit' })
             await guest.reload({ waitUntil: 'commit' })
             await hasColor(member, banner, color.blue)
-            if (guest)
-              assert.equal(
-                await guest.locator(banner + ', ' + photo).count(),
-                0,
-              )
-
+            await withoutPreset(member, true)
+            assert.equal(await guest.locator(banner + ', ' + photo).count(), 0)
             await fixture.verdict('rejected')
             await hasColor(owner, editBanner, color.blue)
-            await dialog.getByText(rejection, { exact: true }).waitFor()
+            await dialog
+              .getByText('Banner: ' + rejection, { exact: true })
+              .waitFor()
             assert.equal(
-              await owner.getByText(rejection, { exact: true }).count(),
+              await owner
+                .getByText('Banner: ' + rejection, { exact: true })
+                .count(),
               1,
             )
-            await hasColor(member, banner, color.blue)
-
-            await send(owner, dialog, 'photo', red)
-            await hasColor(owner, editPhoto, color.red)
-            await hasColor(member, photo, color.blue)
-            await fixture.verdict('failed')
-            await dialog.getByText(failure, { exact: true }).waitFor()
+            await fixture.seed('photo', Array.from(blue))
             await hasColor(owner, editPhoto, color.blue)
             await hasColor(member, photo, color.blue)
 
-            await send(owner, dialog, 'banner', green)
+            // Closing the editor also leaves the queued picture running.
+            await send(owner, dialog, 'photo', red)
+            await hasColor(owner, editPhoto, color.red)
+            await hasColor(member, photo, color.blue)
+            await send(owner, dialog, 'banner', green, true)
+            await dialog
+              .getByRole('button', { name: 'Close', exact: true })
+              .click()
+            await dialog.waitFor({ state: 'detached' })
+            await fixture.verdict('failed')
+            await waitForSent(owner, 'banner')
+            dialog = await edit(owner)
+            await dialog
+              .getByText('Photo: ' + failure, { exact: true })
+              .waitFor()
+            await hasColor(owner, editPhoto, color.blue)
+            await hasColor(member, photo, color.blue)
             await hasColor(owner, editBanner, color.green)
             await fixture.timeout()
-            await dialog.getByText(failure, { exact: true }).waitFor()
+            await dialog
+              .getByText('Banner: ' + failure, { exact: true })
+              .waitFor()
             await hasColor(owner, editBanner, color.blue)
             assert.ok(
               fixture.calls.some(
                 (call) => call.action === 'cancel' && call.uid === actors.owner,
               ),
             )
-            await dialog
-              .getByText(busy, { exact: true })
-              .waitFor({ state: 'hidden' })
 
+            // A reloaded owner keeps the private copy on screen until
+            // the approved object is decoded in the slow browser.
             await send(owner, dialog, 'photo', green)
-            await hasColor(owner, editPhoto, color.green)
+            await owner.reload({ waitUntil: 'commit' })
+            await hasColor(owner, photo, color.green)
+            await hasColor(owner, banner, color.blue)
             await hasColor(member, photo, color.blue)
+            const visiblePhoto = owner.locator(photo + ':visible')
+            const waitingUrl = await visiblePhoto.getAttribute('src')
+            await owner.evaluate(() => {
+              window.pictureFrames.length = 0
+              window.photoFrames.length = 0
+            })
             await fixture.verdict('approved')
             await hasColor(member, photo, color.green)
+            await owner.waitForFunction(
+              ({ selector, waitingUrl }) => {
+                const image = document.querySelector(selector)
+                return image && image.getAttribute('src') !== waitingUrl
+              },
+              { selector: photo, waitingUrl },
+            )
+            await withoutPreset(owner)
+            const frames = await owner.evaluate(() => window.photoFrames)
+            assert.equal(
+              frames.includes('loading'),
+              false,
+              JSON.stringify(frames.slice(0, 30)),
+            )
+
+            dialog = await edit(owner)
             await hasColor(owner, editPhoto, color.green)
+            const preset = dialog.getByRole('button', {
+              name: 'Plum dusk',
+              exact: true,
+            })
+            declineConfirmation = true
+            await preset.press('Enter')
+            assert.equal(
+              await selected(dialog, 'photo').getAttribute('aria-pressed'),
+              'true',
+            )
+            await preset.press('Enter')
+            await selected(dialog, 'photo').waitFor({ state: 'detached' })
+            await dialog
+              .getByRole('button', {
+                name: 'Plum dusk',
+                exact: true,
+                pressed: true,
+              })
+              .waitFor()
+            await saved(dialog)
+            await dialog.waitFor({ state: 'detached' })
+            await owner
+              .locator('header a[href="/me"] [data-picture-preset="plum-dusk"]')
+              .waitFor({ state: 'attached' })
+            assert.equal(
+              await owner
+                .locator('header a[href="/me"] img[data-avatar]')
+                .count(),
+              0,
+            )
+            await fixture.seed('photo', Array.from(green))
+            dialog = await edit(owner)
             await send(owner, dialog, 'banner', green)
             await hasColor(owner, editBanner, color.green)
             await dialog.getByRole('button', { name: 'Remove banner' }).click()
             await owner.locator(editBanner).waitFor({ state: 'detached' })
             await member.locator(banner).waitFor({ state: 'detached' })
-            await dialog
-              .getByText(busy, { exact: true })
-              .waitFor({ state: 'hidden' })
             assert.ok(
               fixture.calls
                 .filter((call) => call.action === 'waiting')

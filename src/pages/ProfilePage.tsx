@@ -19,6 +19,7 @@ import {
 import { ProfileHero, type HeroCount } from '@/components/profile/ProfileHero'
 import { PictureTakedowns } from '@/components/profile/PictureModeration'
 import {
+  useOwnerPictures,
   usePictures,
   type ProfilePictures,
 } from '@/components/profile/usePictures'
@@ -42,11 +43,13 @@ import { useLiveDelta } from '@/lib/liveCatalog'
 import { mergeLive } from '@/lib/liveMerge'
 import { useWithoutPulled } from '@/lib/pulledList'
 import type { ProfileDetails } from '@/lib/profileDetails'
+import { avatarPreset } from '@/lib/profilePresets'
 import type { ProfileSaves } from '@/lib/profileSaves'
 import { Link, useRoute } from '@/router/Router'
 import type { AgentManifest } from '@/types/agent'
 
 type Extras = {
+  viewer: string
   uid: string | null
   googleUrl: string | null
   displayName: string | null
@@ -70,6 +73,8 @@ const NOTHING: readonly SavedKey[] = []
 export default function ProfilePage() {
   const { route, location } = useRoute()
   const { status, user } = useAuth()
+  const me = status === 'signed-in' ? (user?.uid ?? null) : null
+  const own = useOwnerPictures()
   const handle = route.params.handle
   const [catalog, setCatalog] = useState<AgentManifest[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -78,7 +83,8 @@ export default function ProfilePage() {
     'agents' | 'skills' | 'councils' | 'stacks' | 'saved'
   >('agents')
   const [followers, setFollowers] = useState<number | null>(null)
-  const [extras, setExtras] = useState<Extras | null>(null)
+  const [loadedExtras, setExtras] = useState<Extras | null>(null)
+  const extras = loadedExtras?.viewer === me ? loadedExtras : null
   const lists = usePublicLists(handle)
   const blockedUsers = useBlockedUsers()
 
@@ -98,7 +104,6 @@ export default function ProfilePage() {
   useEffect(() => {
     setOpenId(null)
     setTab('agents')
-    setExtras(null)
   }, [location.key])
 
   const live = useLiveDelta(catalog !== null)
@@ -113,7 +118,6 @@ export default function ProfilePage() {
         : null,
     [catalog, handle, live, withoutPulled],
   )
-  const me = status === 'signed-in' ? (user?.uid ?? null) : null
   const reportNumber = new URLSearchParams(location.search).get(
     CONTENT_REPORT_QUERY,
   )
@@ -145,6 +149,7 @@ export default function ProfilePage() {
       if (!uid) {
         if (live)
           setExtras({
+            viewer: me,
             uid: null,
             googleUrl: null,
             displayName: null,
@@ -176,6 +181,7 @@ export default function ProfilePage() {
         ])
       if (live)
         setExtras({
+          viewer: me,
           uid,
           googleUrl: account?.avatar_url ?? null,
           displayName: account?.display_name ?? null,
@@ -204,10 +210,16 @@ export default function ProfilePage() {
   const liked = useVisibleLiked(extras?.saves?.items ?? NOTHING)
   const opened = profile?.agents.find((agent) => agent.id === openId) ?? null
   const status2 = failed ? 'error' : profile ? 'ready' : 'loading'
-  const name =
+  const displayName =
+    (me && extras?.uid === me && own?.displayName) ||
     extras?.displayName ||
     profile?.displayName ||
-    `@${displayAuthorHandle(handle)}`
+    ''
+  const name = displayName || `@${displayAuthorHandle(handle)}`
+  const details =
+    extras?.uid === me
+      ? (own?.details ?? extras?.details ?? null)
+      : (extras?.details ?? null)
 
   function total(
     kind: 'agents' | 'skills' | 'councils',
@@ -294,14 +306,25 @@ export default function ProfilePage() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pt-10">
         <ProfileHero
           pictures={pictures}
+          loadingDetails={
+            status === 'restoring' ||
+            Boolean(
+              me &&
+              (!extras ||
+                (extras.uid &&
+                  !extras.details &&
+                  !(extras.uid === me && own?.details))),
+            )
+          }
           name={name}
+          avatarName={avatarPreset(details?.avatar) ? displayName : name}
           handle={cleanHandle}
           isPrivate={extras?.isPrivate}
           // A hidden choice of picture must not be replaced by the sign-in photo.
           googleUrl={
             extras?.details?.photoHidden ? null : (extras?.googleUrl ?? null)
           }
-          details={extras?.details ?? null}
+          details={details}
           itemCounts={itemCounts}
           followCounts={
             followers === null

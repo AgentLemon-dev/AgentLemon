@@ -76,6 +76,7 @@ export function ReportedProfilePictures({
             googleUrl={result.googleUrl}
             choice={result.details?.avatar}
             uploaded={pictures.photo.url}
+            loading={pictures.photo.loading}
             size={96}
           />
         </CoveredPicture>
@@ -88,6 +89,7 @@ export function ReportedProfilePictures({
             <ProfileBanner
               id={result.details?.banner}
               uploaded={pictures.banner.url}
+              loading={pictures.banner.loading}
               className="h-24 rounded-xl border border-line"
             />
           </CoveredPicture>

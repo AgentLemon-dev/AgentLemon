@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { EditProfileDialog } from '@/components/profile/EditProfileDialog'
 import { ProfileHero, type HeroCount } from '@/components/profile/ProfileHero'
-import { usePictures } from '@/components/profile/usePictures'
+import { useOwnerPictures, usePictures } from '@/components/profile/usePictures'
 import { rememberProfile } from '@/components/profile/profileMemory'
 import { primaryButton, secondaryButton } from '@/components/studio/parts'
-import { EMPTY_DETAILS, type ProfileDetails } from '@/lib/profileDetails'
+import { EMPTY_DETAILS } from '@/lib/profileDetails'
+import { avatarPreset } from '@/lib/profilePresets'
 import { Link } from '@/router/Router'
 
 type Load =
@@ -20,7 +21,6 @@ type Load =
       isPrivate: boolean
       followers: number | null
       following: number | null
-      details: ProfileDetails
     }
 
 /**
@@ -31,6 +31,7 @@ type Load =
 export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
   const { user } = useAuth()
   const uid = user?.uid ?? null
+  const owner = useOwnerPictures()
   const pictures = usePictures(user?.uid, user?.uid)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const profileOff = useCompanyOff('profile')
@@ -40,19 +41,16 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
     if (!uid) return
     let live = true
     ;(async () => {
-      const [profiles, follows, detailsApi] = await Promise.all([
+      const [profiles, follows] = await Promise.all([
         import('@/services/profiles'),
         import('@/services/follows'),
-        import('@/services/profileDetails'),
       ])
-      const [profile, isPrivate, followers, following, details] =
-        await Promise.all([
-          profiles.getProfile(uid),
-          follows.isAccountPrivate(uid).catch(() => false),
-          follows.countFollowers(uid).catch(() => null),
-          follows.countFollowing().catch(() => null),
-          detailsApi.getProfileDetails(uid).catch(() => EMPTY_DETAILS),
-        ])
+      const [profile, isPrivate, followers, following] = await Promise.all([
+        profiles.getProfile(uid),
+        follows.isAccountPrivate(uid).catch(() => false),
+        follows.countFollowers(uid).catch(() => null),
+        follows.countFollowing().catch(() => null),
+      ])
       if (profile) rememberProfile(uid, profile.handle)
       if (live)
         setLoad({
@@ -62,7 +60,6 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
           isPrivate,
           followers,
           following,
-          details,
         })
     })().catch(() => live && setLoad({ kind: 'error' }))
     return () => {
@@ -72,8 +69,10 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
 
   if (!user) return null
   const ready = load.kind === 'ready' ? load : null
-  const name =
-    ready?.displayName || user.displayName || ready?.handle || 'Your profile'
+  const displayName =
+    owner?.displayName || ready?.displayName || user.displayName
+  const name = displayName || ready?.handle || 'Your profile'
+  const avatarName = avatarPreset(owner?.details?.avatar) ? displayName : name
   const avatar =
     user.avatarUrl && /^https:\/\//.test(user.avatarUrl) ? user.avatarUrl : null
 
@@ -83,10 +82,12 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
         pictures={pictures}
         hidePictureStatus={editing}
         name={name}
+        avatarName={avatarName}
         handle={ready?.handle ?? null}
         isPrivate={ready?.isPrivate}
         googleUrl={avatar}
-        details={ready?.details ?? null}
+        details={owner?.details ?? null}
+        loadingDetails={owner?.details == null}
         itemCounts={itemCounts}
         followCounts={[
           {
@@ -103,7 +104,7 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
         ]}
         actions={
           <>
-            {ready && !profileOff && (
+            {ready && owner?.details !== undefined && !profileOff && (
               <button
                 type="button"
                 onClick={() => setEditing(true)}
@@ -138,16 +139,15 @@ export function ProfileHeader({ itemCounts }: { itemCounts: HeroCount[] }) {
           )
         }
       />
-      {editing && ready && (
+      {editing && ready && owner && (
         <EditProfileDialog
-          uid={user.uid}
           pictures={pictures}
-          initial={ready.details}
-          name={name}
+          initial={owner.details ?? EMPTY_DETAILS}
+          name={displayName}
           googleUrl={avatar}
           onClose={() => setEditing(false)}
           onSaved={(details) => {
-            setLoad({ ...ready, details })
+            owner.setDetails(details)
             setEditing(false)
           }}
         />

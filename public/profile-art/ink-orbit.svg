@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Ink orbit -->
+  <rect x="0" y="0" width="128" height="128" fill="#292822"/>
+  <circle cx="89" cy="39" r="43" fill="none" stroke="#cfa148" stroke-width="1.2" opacity=".6"/>
+  <circle cx="89" cy="39" r="50" fill="none" stroke="#5d5238" stroke-width="1.2" opacity=".6"/>
+  <circle cx="89" cy="39" r="57" fill="none" stroke="#5d5238" stroke-width="1.2" opacity=".6"/>
+</svg>
