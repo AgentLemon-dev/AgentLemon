@@ -4,9 +4,6 @@ on:
     paths:
       - 'src/components/profile/**'
       - 'src/lib/picture*.ts'
-      - 'scripts/pictureReview.ts'
-      - 'firestore.rules'
-      - 'storage.rules'
       - 'src/services/pictures.ts'
       - 'tests/e2e/picture*'
       - '.github/workflows/picture-browser.yml'
@@ -29,14 +26,6 @@ jobs:
           npm run dev:emulator -- --host 127.0.0.1 &
           curl --retry 15 --retry-connrefused --retry-delay 1 --silent --fail http://127.0.0.1:5173/ >/dev/null
           node tests/e2e/pictures.mjs
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Upload through the real rules and review job
-        env:
-          AGENTLEMON_PLAYWRIGHT: ${{ github.workspace }}/logs/node_modules/playwright
-        run: npx firebase emulators:exec --only auth,firestore,storage --project demo-agentlemon "tsx --test tests/e2e/pictures-real.mjs"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

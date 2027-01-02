@@ -1,8 +1,7 @@
 // Uploads through the real site, the real security rules and the real review
 // job, with only the Google verdict replaced. pictures.mjs fakes the services,
 // so it cannot see a refused upload or a hand-over between two checks.
-// Start `npm run emulators` and `npm run dev:emulator`, then run
-// `npx tsx --test tests/e2e/pictures-real.mjs`.
+// `npm run test:e2e` runs it with the others, on every change.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test, { after, before } from 'node:test'
@@ -10,6 +9,7 @@ import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
+import { termsSaved } from './signedIn.mjs'
 
 process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
 process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'
@@ -18,7 +18,7 @@ const { runQueue } = await import('../../scripts/pictureReview.ts')
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
 )
-const site = 'http://127.0.0.1:5173'
+const site = process.env.AGENTLEMON_PREVIEW || 'http://127.0.0.1:4173'
 const app = initializeApp({ projectId: 'demo-agentlemon' })
 const accounts = getAuth(app)
 const db = getFirestore(app)
@@ -74,11 +74,7 @@ async function open(name, { uploadsToday, width = 1440 } = {}) {
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
   // Leaving before this is saved brings up the Terms prompt on the next page.
-  await until(
-    async () =>
-      (await db.doc(`users/${uid}/private/terms_agreement`).get()).exists,
-    'terms saved',
-  )
+  await termsSaved(page)
   await page.goto(site + '/me')
   return { page, uid }
 }
@@ -337,6 +333,55 @@ test('a tab opened during a slow upload leaves that upload alone', async () => {
   }
   await page.context().close()
 })
+
+const blue = [20, 90, 170]
+for (const [kind, other] of [
+  ['banner', 'photo'],
+  ['photo', 'banner'],
+])
+  test(`"Your ${kind} was removed" goes away once a new one passes`, async () => {
+    const { page, uid } = await open('note')
+    const selector = kind === 'banner' ? banner : photo
+    const note = page.getByText(`Your ${kind} was removed.`, { exact: true })
+    const upload = async (which, rgb, answer) => {
+      await send(page, which, rgb)
+      await closeEditor(page)
+      await until(async () => {
+        const now = await job(uid)
+        if (now?.kind !== which || now.state !== 'pending') return false
+        const file = bucket.file(`waiting/${uid}/${now.id}`)
+        return (await file.exists())[0]
+      }, which + ' waits')
+      // Time for a note that is cleared too early to disappear.
+      await page.waitForTimeout(500)
+      const whileWaiting = await note.count()
+      await review(answer)
+      assert.equal((await job(uid)).state, answer)
+      return whileWaiting
+    }
+
+    await upload(kind, red, 'approved')
+    const image = db.doc(`picture_images/${uid}_${kind}`)
+    const { hash } = (await image.get()).data()
+    await db.doc('picture_bans/' + hash).set({ locked: false, pending: true })
+    await review()
+    await note.waitFor()
+
+    // Another kind, a rejected picture and a waiting one all leave it up.
+    assert.equal(await upload(other, green, 'approved'), 1)
+    await page.waitForTimeout(500)
+    assert.equal(await note.count(), 1)
+    assert.equal(await upload(kind, green, 'rejected'), 1)
+    await page.getByText(/can't be used/).waitFor()
+    assert.equal(await note.count(), 1)
+    assert.equal(await upload(kind, blue, 'approved'), 1)
+    await note.waitFor({ state: 'detached' })
+    await until(() => shows(page, selector, blue), 'the new one shows')
+    await page.reload()
+    await until(() => shows(page, selector, blue), 'it shows after a reload')
+    assert.equal(await note.count(), 0)
+    await page.context().close()
+  })
 
 test('signing out clears a waiting picture from this browser', async () => {
   const { page } = await open('out')
