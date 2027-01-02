@@ -14,6 +14,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { InstallDialog } from '@/components/detail/InstallDialog'
 import { councilInstallText } from '@/lib/installText'
 import { useAuth } from '@/auth/AuthProvider'
+import { applyItemSeo } from '@/lib/seoTags'
 import { useOfficialUid } from '@/lib/useOfficialUid'
 import {
   ItemNeeds,
@@ -200,6 +201,14 @@ export default function CouncilPage() {
       active = false
     }
   }, [id, version, account, uid, status, revision])
+
+  // The public page keeps the council's name as its title once the app loads.
+  const publicName =
+    view?.public && view.council.id === id ? view.council.name : ''
+  useEffect(
+    () => (publicName ? applyItemSeo('council', id, publicName) : undefined),
+    [id, publicName],
+  )
 
   async function act(action: () => Promise<string>, refresh = false) {
     setBusy(true)

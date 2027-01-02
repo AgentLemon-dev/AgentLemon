@@ -18,6 +18,16 @@ export function ItemPrerender({ data }: { data: SeoPageData }) {
         version {data.version}
         {data.tags.length ? `. Topics: ${data.tags.join(', ')}` : ''}
       </p>
+      {!!data.members?.length && (
+        <>
+          <h2>Members</h2>
+          <ul>
+            {data.members.map((member) => (
+              <li key={member}>{member}</li>
+            ))}
+          </ul>
+        </>
+      )}
       <Blocks blocks={data.blocks} />
       {data.checks.length > 0 && (
         <>
