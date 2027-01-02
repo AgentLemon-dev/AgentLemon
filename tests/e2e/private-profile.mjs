@@ -6,6 +6,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -42,9 +43,11 @@ async function signIn(page, email) {
   await page.goto(`${preview}/skills/new`)
   await page.locator('input[type=email]').fill(email)
   await page.locator('input[type=password]').fill(password)
+  await page.getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.waitForURL(/\/skills\/new/)
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
+  await termsSaved(page)
 }
 
 // /u/<handle> reads authors from catalog.json, so add one agent per author.
@@ -86,7 +89,7 @@ for (const width of [1440, 375]) {
       await db.doc(`profile_stacks/${p.uid}`).set({
         stacks: [
           {
-            id: 'st-1',
+            id: 'work:c1',
             name: 'Study stack',
             app: 'claude',
             color: 'teal',
@@ -235,7 +238,7 @@ for (const width of [1440, 375]) {
     await db.doc(`profile_stacks/${closed.uid}`).update({
       stacks: [
         {
-          id: 'st-1',
+          id: 'work:c1',
           name: 'Study stack',
           app: 'claude',
           color: 'teal',

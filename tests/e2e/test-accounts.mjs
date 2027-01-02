@@ -5,6 +5,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -38,6 +39,7 @@ async function signIn(page, email) {
   await page.goto(`${preview}/skills/new`)
   await page.locator('input[type=email]').fill(email)
   await page.locator('input[type=password]').fill(password)
+  await page.getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
 }
@@ -82,6 +84,7 @@ for (const width of [1440, 375]) {
     adminPage.setDefaultTimeout(12000)
     adminPage.on('pageerror', (e) => errors.push(e.message))
     await signIn(adminPage, admin.email)
+    await termsSaved(adminPage)
     // The first-visit prompt would sit over the button for a few seconds.
     await adminPage.evaluate(() =>
       localStorage.setItem('agentlemon.firstVisit.seen', '1'),
@@ -106,6 +109,7 @@ for (const width of [1440, 375]) {
     const fanPage = await browser.newPage({ viewport: { width, height: 900 } })
     fanPage.setDefaultTimeout(12000)
     await signIn(fanPage, fan.email)
+    await termsSaved(fanPage)
     await fanPage.goto(`${preview}/settings`)
     await fanPage.getByRole('link', { name: 'Appearance' }).waitFor()
     assert.equal(
@@ -126,7 +130,7 @@ for (const width of [1440, 375]) {
     }
     await mine.waitForLoadState('load')
     await mine.waitForTimeout(1000)
-    await mine.getByRole('dialog').waitFor()
+    await mine.locator('dialog[open]').waitFor()
     if (shots) await mine.screenshot({ path: `${shots}/welcome-${width}.png` })
     assert.equal((await db.doc(`users/${tester.uid}`).get()).exists, false)
     assert.equal((await db.doc(`handles/${tester.handle}`).get()).exists, false)

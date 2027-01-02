@@ -7,6 +7,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -109,6 +110,7 @@ async function signInOnProfile(page, email, handle) {
   await page.getByRole('dialog').getByRole('checkbox').check()
   await page.locator('button[type=submit]').click()
   await page.locator('input[type=email]').waitFor({ state: 'detached' })
+  await termsSaved(page)
 }
 
 async function aiAppVisibleKeys(uid) {
@@ -362,25 +364,24 @@ test('copying shared stacks handles verified, edited, pending->pass/fail/pulled,
       page2.goto(`${preview}/stacks?layout=board`),
     ])
 
-    await page1.waitForTimeout(1500)
-    const allNotices = [
-      ...(await page1.locator('[role="status"]').allTextContents()),
-      ...(await page2.locator('[role="status"]').allTextContents()),
+    // Either tab may show either notice, whenever its settling finishes, so
+    // collect what both show until both have appeared.
+    const expected = [
+      "Movie Vibe Picker didn't pass AgentLemon's check, so it was removed from Exam prep.",
+      'pending-pulled-skill was removed from Exam prep because it was removed as harmful.',
     ]
-    assert.ok(
-      allNotices.some((t) =>
-        t.includes(
-          "Movie Vibe Picker didn't pass AgentLemon's check, so it was removed from Exam prep.",
-        ),
-      ),
-    )
-    assert.ok(
-      allNotices.some((t) =>
-        t.includes(
-          'pending-pulled-skill was removed from Exam prep because it was removed as harmful.',
-        ),
-      ),
-    )
+    const seen = []
+    for (let i = 0; i < 80; i++) {
+      for (const tab of [page1, page2])
+        seen.push(...(await tab.locator('[role="status"]').allTextContents()))
+      if (expected.every((text) => seen.some((t) => t.includes(text)))) break
+      await page1.waitForTimeout(250)
+    }
+    for (const text of expected)
+      assert.ok(
+        seen.some((t) => t.includes(text)),
+        `No notice said: ${text}`,
+      )
 
     // Wait for settling across both tabs to finish, then check AI app got EXACTLY ONE copy of pending-pass-skill.
     let aiAfterSettle = await aiAppVisibleKeys(visitor1.uid)

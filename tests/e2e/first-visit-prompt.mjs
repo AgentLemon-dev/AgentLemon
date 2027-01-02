@@ -124,8 +124,15 @@ test('keyboard users can minimize and open the Academy without motion', async (t
   await page.keyboard.press('Escape')
   await mini.waitFor()
   assert.ok(await focused(mini))
+  // Reduced motion leaves instant transitions that can linger for a frame.
+  // Only one that takes real time counts as movement.
   assert.equal(
-    await mini.evaluate((el) => el.parentElement.getAnimations().length),
+    await mini.evaluate(
+      (el) =>
+        el.parentElement
+          .getAnimations()
+          .filter((a) => a.effect.getComputedTiming().duration > 1).length,
+    ),
     0,
   )
   await page.keyboard.press('Enter')

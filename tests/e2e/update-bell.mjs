@@ -9,6 +9,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -66,6 +67,9 @@ for (const width of [1440, 375]) {
       viewport: { width, height: 900 },
       permissions: ['clipboard-read', 'clipboard-write'],
     })
+    await context.addInitScript(() =>
+      localStorage.setItem('agentlemon.firstVisit.seen', '1'),
+    )
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
     const errors = []
@@ -77,6 +81,7 @@ for (const width of [1440, 375]) {
     await page.locator('input[type=password]').fill(password)
     await page.locator('button[type=submit]').click()
     await page.locator('input[type=email]').waitFor({ state: 'detached' })
+    await termsSaved(page)
 
     // Nothing pinned: the bell is quiet.
     await page.goto(`${preview}/skills/${skillId}`)

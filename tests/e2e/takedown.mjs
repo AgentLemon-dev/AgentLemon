@@ -9,6 +9,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -126,8 +127,10 @@ for (const width of [1440, 375]) {
     const signIn = await open('/skills/new')
     await signIn.locator('input[type=email]').fill(`${handle}@example.com`)
     await signIn.locator('input[type=password]').fill('a-practice-password')
+    await signIn.getByRole('checkbox').check()
     await signIn.locator('button[type=submit]').click()
     await signIn.locator('input[type=email]').waitFor({ state: 'detached' })
+    await termsSaved(signIn)
     await signIn.close()
 
     // Before the take-down: the liked list has both, newer one included.

@@ -9,6 +9,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -103,6 +104,7 @@ for (const width of [1440, 375]) {
       if (await terms.count()) await terms.check()
       await page.locator('button[type=submit]').click()
       await page.locator('input[type=email]').waitFor({ state: 'detached' })
+      await termsSaved(page)
       return page
     }
     const sessions = {

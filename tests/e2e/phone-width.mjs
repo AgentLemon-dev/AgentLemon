@@ -7,6 +7,7 @@ import test from 'node:test'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { termsSaved } from './signedIn.mjs'
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.AGENTLEMON_PLAYWRIGHT || 'playwright',
@@ -102,6 +103,7 @@ test('nothing is wider than a phone screen', async (t) => {
           .check()
         await page.locator('button[type=submit]').click()
         await page.locator('[data-bottom-tabs] a[href="/me"]').waitFor()
+        await termsSaved(page)
       }
       for (const path of open) await fits(page, path, width)
       if (signedIn)
