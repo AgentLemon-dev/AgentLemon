@@ -522,7 +522,9 @@ for (const engine of process.argv.includes('--chromium')
             )
             await preset.press('Enter')
             await selected(dialog, 'photo').waitFor({ state: 'detached' })
-            assert.equal(await preset.getAttribute('aria-pressed'), 'true')
+            await dialog
+              .getByRole('button', { name: 'Star', exact: true, pressed: true })
+              .waitFor()
             await saved(dialog)
             await dialog.waitFor({ state: 'detached' })
             await owner
