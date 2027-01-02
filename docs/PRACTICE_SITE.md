@@ -1,6 +1,6 @@
 # Practice site
 
-Open [the practice site](https://agentlemon-practice.firebaseapp.com) on a computer or phone. The bar at the top identifies the pull request and the release time. Only one version is served at this address. The first release was made from a test pull request on 2027-01-02.
+Open [the practice site](https://agentlemon-practice.firebaseapp.com) on a computer or phone. The bar at the top identifies the pull request and the release time. Only one version is served at this address.
 
 ## Put a change there
 

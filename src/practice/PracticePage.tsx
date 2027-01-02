@@ -115,6 +115,11 @@ export default function PracticePage() {
           Open your private practice link for one-click sign-in.
         </p>
       )}
+      <p className="mt-4 text-sm text-fg-muted">
+        The address bar doesn’t carry the private part of the link, so copying
+        it won’t work somewhere else. Open the original link once in each
+        browser and on each phone.
+      </p>
       <p className="mt-4" role="status">
         {message || (user && `Signed in as ${user.displayName || user.email}.`)}
       </p>
